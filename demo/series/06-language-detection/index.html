@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en" data-default-theme="system">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Episode 6 — Language Classification Lab &amp; Arithmetic Entropy Histograms</title>
+  <meta name="demo-duration" content="112.5s" />
+  <meta name="demo-tts-provider" content="ffmpeg-flite" />
+  <meta name="demo-cue-count" content="10" />
+  <link rel="stylesheet" href="../../demo.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="site-header-top">
+        <nav class="breadcrumbs"><a href="../../index.html">Suite Overview</a> / <a href="../index.html">Demo Series</a></nav>
+        
+      </div>
+      <h1>Episode 6 — Language Classification Lab &amp; Arithmetic Entropy Histograms</h1>
+      <ul class="meta-list">
+        <li><strong>Generated:</strong> 2026-12-04T21:44:39.317Z</li>
+        <li><strong>Tests:</strong> 1/1 passed</li>
+        <li><strong>Screenshots:</strong> 8</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (112.5s, 10 cues via <code>ffmpeg-flite</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
+      </ul>
+    </div>
+  </header>
+  <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
+    <section class="report-section">
+      <h2>1. Episode 6: Language Classification Lab &amp; Arithmetic vs Huffman CLI benchmark <span class="status-badge passed">PASS (112.1s)</span></h2>
+        <p class="report-note">Showcases the interactive 6-language Studio Language Lab (<code>Arithmetic</code> &amp; <code>Range</code> fractional coders) interleaved with the 4-strategy CLI benchmark report (<code>demo/language-detection-report.html</code>).</p>
+        <div class="command-block">
+          <div class="command-label">Executed command: <code>node experiments/language-detection/run_experiment.mjs</code></div>
+          <pre><code>k=0: Huffman 80.0% -&gt; Arithmetic 93.3% (+46% margin) | k=2: Arithmetic &amp; Range 100.0% (30/30), 3.949 b/tok, margin +0.221 b/tok</code></pre>
+        </div>
+        <figure class="screenshot-card">
+          <figcaption>English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram.</figcaption>
+          <img src="screenshots/01-01-english-arithmetic-matched-svg.png" alt="English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI.</figcaption>
+          <img src="screenshots/02-02-histogram-formats.png" alt="Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail.</figcaption>
+          <img src="screenshots/03-03-german-on-english-arithmetic.png" alt="German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs.</figcaption>
+          <img src="screenshots/04-04-language-lab-german-arithmetic.png" alt="Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Language Lab classifying French with the fast byte-renormalizing Range Coder.</figcaption>
+          <img src="screenshots/05-05-language-lab-french-range.png" alt="Language Lab classifying French with the fast byte-renormalizing Range Coder." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms.</figcaption>
+          <img src="screenshots/06-06-research-report-overview.png" alt="CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Order x Strategy Ablation (k=0 accuracy jumps 80.0% -&gt; 93.3% with Arithmetic) and 4-Strategy Comparison.</figcaption>
+          <img src="screenshots/07-07-research-report-ablation-and-strategies.png" alt="Order x Strategy Ablation (k=0 accuracy jumps 80.0% -&gt; 93.3% with Arithmetic) and 4-Strategy Comparison." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs.</figcaption>
+          <img src="screenshots/08-08-research-report-histograms.png" alt="Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs." loading="lazy" />
+        </figure>
+    </section>
+  </main>
+  <footer class="site-footer">Generated by <code>entropy-codec</code> Playwright demo suite.</footer>
+</body>
+</html>

@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# Build the Entropy Codec WebAssembly Studio UI and deploy it to S3 + CloudFront.
+#
+# Usage:
+#   ./deploy.sh                  # check, build wasm, deploy web/ + library/
+#   ./deploy.sh --build-library  # also rebuild prebuilt codec library before deploying
+#   ./deploy.sh --infra          # also run terraform before deploying
+#   SKIP_CHECK=1 ./deploy.sh     # skip cargo test / no_std check
+#
+# Overridable via environment:
+#   BUCKET           (default: ecdc.cognotik.com)
+#   DISTRIBUTION_ID  (default: auto-detected from terraform output or CloudFront alias)
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+BUCKET="${BUCKET:-ecdc.cognotik.com}"
+DISTRIBUTION_ID="${DISTRIBUTION_ID:-}"
+RUN_INFRA=0
+BUILD_LIBRARY=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --infra) RUN_INFRA=1 ;;
+    --build-library) BUILD_LIBRARY=1 ;;
+    -h|--help) sed -n '2,/^set -/{/^set -/!p;}' "$0"; exit 0 ;;
+    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+require() {
+  command -v "$1" >/dev/null 2>&1 || die "Required command not found: $1"
+}
+
+preflight() {
+  require cargo
+  require rustup
+  require aws
+  aws sts get-caller-identity >/dev/null 2>&1 || die "AWS credentials are not configured"
+
+  if ! rustup target list --installed | grep -qx "wasm32-unknown-unknown"; then
+    log "Installing rustup target wasm32-unknown-unknown"
+    rustup target add wasm32-unknown-unknown || die "Failed to add wasm32-unknown-unknown target"
+  fi
+}
+
+check() {
+  if [[ "${SKIP_CHECK:-0}" == "1" ]]; then
+    log "Skipping checks (SKIP_CHECK=1)"
+    return
+  fi
+  log "Running workspace tests and #![no_std] check"
+  cargo test --workspace || die "Workspace tests failed"
+  cargo check -p entropy-codec --no-default-features || die "no_std check failed"
+}
+
+build() {
+  log "Building WebAssembly module (web/ecdc.wasm)"
+  bash ./web/build-wasm.sh || die "WASM build failed"
+  [[ -f ./web/index.html ]] || die "Missing ./web/index.html"
+  [[ -f ./web/ecdc.wasm ]] || die "Build did not produce ./web/ecdc.wasm"
+}
+
+build_library() {
+  if [[ "$BUILD_LIBRARY" == "1" || ! -f ./library/catalog.json || ! -f ./library/index.html ]]; then
+    log "Building prebuilt codec library (library/)"
+    bash ./library/build-library.sh || die "Prebuilt codec library build failed"
+  else
+    log "Using prebuilt codec library (library/catalog.json)"
+  fi
+  [[ -f ./library/catalog.json ]] || die "Missing ./library/catalog.json"
+  [[ -f ./library/index.html ]] || die "Missing ./library/index.html"
+}
+
+infra() {
+  require terraform
+  log "Applying terraform"
+  pushd terraform >/dev/null || die "Failed to enter terraform/"
+  terraform init -input=false || die "terraform init failed"
+  terraform apply -input=false -auto-approve || die "terraform apply failed"
+  popd >/dev/null
+}
+
+resolve_distribution_id() {
+  if [[ -n "$DISTRIBUTION_ID" ]]; then
+    return
+  fi
+
+  if command -v terraform >/dev/null 2>&1 && [[ -f terraform/terraform.tfstate ]]; then
+    local tf_id
+    tf_id="$(terraform -chdir=terraform output -raw cloudfront_distribution_id 2>/dev/null || true)"
+    if [[ -n "$tf_id" ]]; then
+      DISTRIBUTION_ID="$tf_id"
+      return
+    fi
+  fi
+
+  local cf_id
+  cf_id="$(aws cloudfront list-distributions \
+    --query "DistributionList.Items[?Aliases.Items && contains(Aliases.Items, '${BUCKET}')].Id | [0]" \
+    --output text 2>/dev/null || true)"
+  if [[ -n "$cf_id" && "$cf_id" != "None" ]]; then
+    DISTRIBUTION_ID="$cf_id"
+    return
+  fi
+
+  die "Could not determine CloudFront distribution ID for ${BUCKET}. Set DISTRIBUTION_ID or run with --infra."
+}
+
+deploy() {
+  log "Uploading web/ -> s3://${BUCKET}/"
+
+  # 1. Upload WASM binary with explicit application/wasm Content-Type for streaming instantiation.
+  aws s3 cp ./web/ecdc.wasm "s3://${BUCKET}/ecdc.wasm" \
+    --content-type "application/wasm" \
+    --cache-control "no-cache" \
+    || die "Failed to upload web/ecdc.wasm"
+
+  # 2. Sync remaining static Studio UI assets (HTML, ES6 modules, CSS).
+  #    Exclude build-wasm.sh, ecdc.wasm (uploaded above), error.html (managed by Terraform),
+  #    and library/* (synced separately below).
+  aws s3 sync ./web/ "s3://${BUCKET}/" \
+    --delete \
+    --exclude "build-wasm.sh" \
+    --exclude "ecdc.wasm" \
+    --exclude "error.html" \
+    --exclude "library/*" \
+    --cache-control "no-cache" \
+    || die "Failed to sync web/ to s3://${BUCKET}/"
+
+  # 3. Publish prebuilt codec library (.ecdc files, metadata.json, fetch.sh scripts, catalog.json, index.html).
+  log "Uploading library/ -> s3://${BUCKET}/library/"
+  aws s3 sync ./library/ "s3://${BUCKET}/library/" \
+    --delete \
+    --exclude ".cache/*" \
+    --exclude "*.ecdc" \
+    --exclude "*.sh" \
+    --cache-control "no-cache" \
+    || die "Failed to sync library/ metadata & UI to s3://${BUCKET}/library/"
+
+  aws s3 sync ./library/ "s3://${BUCKET}/library/" \
+    --exclude "*" \
+    --include "*.ecdc" \
+    --exclude ".cache/*" \
+    --content-type "application/octet-stream" \
+    --cache-control "public, max-age=3600" \
+    || die "Failed to sync library/ .ecdc files to s3://${BUCKET}/library/"
+
+  aws s3 sync ./library/ "s3://${BUCKET}/library/" \
+    --exclude "*" \
+    --include "*.sh" \
+    --exclude ".cache/*" \
+    --content-type "text/plain; charset=utf-8" \
+    --cache-control "no-cache" \
+    || die "Failed to sync library/ fetch scripts to s3://${BUCKET}/library/"
+
+  resolve_distribution_id
+  log "Invalidating CloudFront distribution ${DISTRIBUTION_ID}"
+  aws cloudfront create-invalidation \
+    --distribution-id "$DISTRIBUTION_ID" \
+    --paths "/*" \
+    --query 'Invalidation.Id' --output text \
+    || die "CloudFront invalidation failed"
+}
+
+main() {
+  preflight
+  check
+  build
+  build_library
+  if [[ "$RUN_INFRA" == "1" ]]; then
+    infra
+  fi
+  deploy
+  log "Deployed to https://${BUCKET}/ (Studio UI + https://${BUCKET}/library/)"
+}
+
+main

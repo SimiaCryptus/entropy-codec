@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Language Detection via Entropy Histograms — entropy-codec Research Report</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #192234;
+      --border: #25324a;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #111c33 60%, #171e38 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 28px 24px 24px;
+    }
+    .wrap { max-width: 1220px; margin: 0 auto; }
+    .eyebrow {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.8rem; letter-spacing: -0.02em; }
+    .lead { color: var(--muted); max-width: 84ch; margin: 0 0 14px; font-size: 0.96rem; }
+    .meta-bar {
+      display: flex; flex-wrap: wrap; gap: 16px;
+      font-size: 0.82rem; color: var(--muted); font-family: var(--mono);
+    }
+    .meta-bar a { color: var(--accent); text-decoration: none; }
+    .meta-bar a:hover { text-decoration: underline; }
+    main { max-width: 1220px; margin: 0 auto; padding: 24px 24px 64px; }
+    section { margin-bottom: 28px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.15rem;
+      letter-spacing: -0.01em;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    h3 { margin: 0 0 10px; font-size: 1rem; color: var(--text); }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi .label {
+      font-size: 0.74rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .kpi .value {
+      font-family: var(--mono); font-size: 1.55rem; font-weight: 700;
+      margin-top: 4px; color: var(--text);
+    }
+    .kpi .value.accent { color: var(--green); }
+    .kpi .sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    table {
+      width: 100%; border-collapse: collapse;
+      font-size: 0.84rem; font-family: var(--mono);
+    }
+    th, td {
+      padding: 9px 10px; text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-family: var(--sans); font-weight: 600; }
+    tr.best-row { background: rgba(56, 189, 248, 0.07); }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 700; font-family: var(--mono);
+    }
+    .pill.ok { background: rgba(52, 211, 153, 0.16); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.4); }
+    .pill.warn { background: rgba(251, 191, 36, 0.14); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.4); }
+    .pill.err { background: rgba(248, 113, 113, 0.16); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.4); }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .muted { color: var(--muted); font-weight: 400; font-size: 0.76rem; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 16px;
+    }
+    .heat-cell { text-align: center; font-weight: 600; }
+    .heat-cell.diag { border: 1px solid rgba(52, 211, 153, 0.55); color: #fff; }
+    .diag-ok { text-align: center; background: rgba(52, 211, 153, 0.18); color: var(--green); font-weight: 700; }
+    .diag-err { text-align: center; background: rgba(248, 113, 113, 0.22); color: var(--red); font-weight: 700; }
+    .zero { text-align: center; color: #475569; }
+    .showcase-group { margin-bottom: 22px; }
+    .sample-quote {
+      margin: 0 0 12px; padding: 10px 14px;
+      background: var(--bg); border-left: 3px solid var(--accent);
+      border-radius: 6px; font-size: 0.88rem; color: #cbd5e1;
+    }
+    .svg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+    }
+    .svg-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .svg-card.matched { border-color: rgba(52, 211, 153, 0.55); }
+    .svg-card.mismatched { border-color: rgba(251, 191, 36, 0.35); }
+    .svg-card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px; font-size: 0.9rem;
+    }
+    .svg-stats {
+      font-family: var(--mono); font-size: 0.78rem; color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .svg-frame svg { width: 100%; height: auto; display: block; border-radius: 6px; }
+    pre {
+      margin: 0; padding: 12px 14px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      font-family: var(--mono); font-size: 0.78rem; overflow-x: auto; color: #cbd5e1;
+      line-height: 1.48;
+    }
+    .snippet { font-family: var(--sans); color: var(--muted); font-size: 0.8rem; }
+    footer {
+      text-align: center; color: var(--muted); font-size: 0.82rem;
+      padding: 20px; border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header id="overview">
+    <div class="wrap">
+      <span class="eyebrow">CLI BENCHMARK &amp; RESEARCH REPORT · ecdc --arithmetic · --histogram</span>
+      <h1>Language Detection via Fractional Entropy &amp; Bit-Length Histograms</h1>
+      <p class="lead">
+        Empirical evaluation of <code>entropy-codec</code> Markov codecs—comparing <strong>Arithmetic</strong> and <strong>Range</strong>
+        coders (exact fractional cross-entropy <code>-log2(P)</code>) against dyadic prefix-free <strong>Canonical Huffman</strong> and
+        <strong>Garsia-Wachs</strong> across 6 closely related European languages (English, Spanish, French, German, Italian, Portuguese).
+      </p>
+      <div class="meta-bar">
+        <span>Generated: 2026-12-04T21:39:13.079Z</span>
+        <span>Languages: 6</span>
+        <span>Held-Out Test Samples: 30</span>
+        <span>Best: Arithmetic Coder (k=2)</span>
+        <span><a href="./series/index.html">&larr; Back to Demo Series</a></span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="kpis">
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="label">Best Classification Accuracy</div>
+          <div class="value accent">100.0%</div>
+          <div class="sub">30 / 30 held-out (Arithmetic Coder, k=2)</div>
+        </div>
+        <div class="kpi">
+          <div class="label">In-Language Mean Length</div>
+          <div class="value">3.949 b</div>
+          <div class="sub">Exact fractional bits/token on matched model</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Out-of-Language Mean</div>
+          <div class="value">4.323 b</div>
+          <div class="sub">Rightward shift on mismatched models</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Avg Separation Margin</div>
+          <div class="value accent">+0.221 b</div>
+          <div class="sub">Gap to closest runner-up language</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Avg Model Size (.ecdc)</div>
+          <div class="value">516.3 KB</div>
+          <div class="sub">Zero-dependency compiled Markov tables</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Experimental CLI Pipeline</h2>
+        <pre><code># 1. Train a compact byte-level Markov Arithmetic codec per language (k = 0, 1, 2)
+ecdc train train_en.txt -o model_en_arith_k2.ecdc --order 2 --arithmetic --max-states 256 --min-count 2
+
+# 2. Score any unseen text via fractional entropy histogram (JSON for automation, TXT/SVG for inspection)
+cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram json
+cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram txt
+cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o hist_en.svg
+
+# 3. Classify by minimum mean cross-entropy bits/token across candidate language codecs:
+#    L_hat(d) = argmin_k mean_bits(H(d | model_k))</code></pre>
+      </div>
+    </section>
+
+    <section id="ablation">
+      <div class="card">
+        <h2>Order &times; Strategy Ablation (Dyadic Huffman vs Fractional Arithmetic, k = 0, 1, 2)</h2>
+        <p class="muted" style="margin-top:0">
+          Eliminating Huffman's dyadic rounding noise via exact quantized CDFs lowers in-language cross-entropy and widens classification margins across every Markov order.
+        </p>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Markov Order</th>
+                <th>Coding Strategy</th>
+                <th>Accuracy</th>
+                <th>In-Language Mean</th>
+                <th>Out-of-Language Mean</th>
+                <th>Avg Margin (Runner-Up)</th>
+                <th>Avg Model Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+        <tr class="">
+          <td><strong>Order k = 0</strong></td>
+          <td>Canonical Huffman <span class="pill warn">Dyadic</span> </td>
+          <td><strong>80.0%</strong> (24/30)</td>
+          <td>4.303 b/tok</td>
+          <td>4.492 b/tok</td>
+          <td class="pos">+0.057 b/tok</td>
+          <td>1.5 KB</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Order k = 0</strong></td>
+          <td>Arithmetic Coder <span class="pill ok">Fractional</span> </td>
+          <td><strong>93.3%</strong> (28/30)</td>
+          <td>4.281 b/tok</td>
+          <td>4.481 b/tok</td>
+          <td class="pos">+0.083 b/tok</td>
+          <td>1.8 KB</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Order k = 1</strong></td>
+          <td>Canonical Huffman <span class="pill warn">Dyadic</span> </td>
+          <td><strong>96.7%</strong> (29/30)</td>
+          <td>4.104 b/tok</td>
+          <td>4.387 b/tok</td>
+          <td class="pos">+0.146 b/tok</td>
+          <td>67.5 KB</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Order k = 1</strong></td>
+          <td>Arithmetic Coder <span class="pill ok">Fractional</span> </td>
+          <td><strong>96.7%</strong> (29/30)</td>
+          <td>4.064 b/tok</td>
+          <td>4.352 b/tok</td>
+          <td class="pos">+0.150 b/tok</td>
+          <td>76.8 KB</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Order k = 2</strong></td>
+          <td>Canonical Huffman <span class="pill warn">Dyadic</span> </td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>3.988 b/tok</td>
+          <td>4.349 b/tok</td>
+          <td class="pos">+0.214 b/tok</td>
+          <td>452.9 KB</td>
+        </tr>
+
+        <tr class="best-row">
+          <td><strong>Order k = 2</strong></td>
+          <td>Arithmetic Coder <span class="pill ok">Fractional</span> <span class="pill ok">Best</span></td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>3.949 b/tok</td>
+          <td>4.323 b/tok</td>
+          <td class="pos">+0.221 b/tok</td>
+          <td>516.3 KB</td>
+        </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="strategies">
+      <div class="card">
+        <h2>4-Strategy Comparison at Order k = 2 (Prefix-Free vs Fractional Coders)</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Strategy</th>
+                <th>Sort-Preserving</th>
+                <th>Bit Model</th>
+                <th>Accuracy</th>
+                <th>In-Language Mean</th>
+                <th>Avg Margin</th>
+                <th>Avg .ecdc Size</th>
+                <th>6-Model Latency</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+        <tr class="">
+          <td><strong>Canonical Huffman</strong> </td>
+          <td><span class="muted">No</span></td>
+          <td><span class="pill warn">Integer Bits</span></td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>3.988 b/tok</td>
+          <td class="pos">+0.214 b/tok</td>
+          <td>452.9 KB</td>
+          <td>86.0 ms</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Garsia-Wachs</strong> </td>
+          <td><span class="pill ok">Yes</span></td>
+          <td><span class="pill warn">Integer Bits</span></td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>4.245 b/tok</td>
+          <td class="pos">+0.202 b/tok</td>
+          <td>452.9 KB</td>
+          <td>88.7 ms</td>
+        </tr>
+
+        <tr class="best-row">
+          <td><strong>Arithmetic Coder</strong> <span class="pill ok">Winner</span></td>
+          <td><span class="pill ok">Yes</span></td>
+          <td><span class="pill ok">Exact CDF</span></td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>3.949 b/tok</td>
+          <td class="pos">+0.221 b/tok</td>
+          <td>516.3 KB</td>
+          <td>58.7 ms</td>
+        </tr>
+
+        <tr class="">
+          <td><strong>Range Coder</strong> </td>
+          <td><span class="pill ok">Yes</span></td>
+          <td><span class="pill ok">Exact CDF</span></td>
+          <td><strong>100.0%</strong> (30/30)</td>
+          <td>3.949 b/tok</td>
+          <td class="pos">+0.221 b/tok</td>
+          <td>516.3 KB</td>
+          <td>59.0 ms</td>
+        </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="matrix">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Cross-Language Mean Bit-Length Matrix (Arithmetic Coder, k = 2)</h2>
+          <p class="muted" style="margin-top:0">Rows = true sample language; columns = candidate codec. Lower bits/token (diagonal) indicates stronger statistical match.</p>
+          <div style="overflow-x:auto">
+            <table>
+              <thead>
+                <tr><th>True \ Model</th><th>English<br/><span class="muted">(en)</span></th><th>Spanish<br/><span class="muted">(es)</span></th><th>French<br/><span class="muted">(fr)</span></th><th>German<br/><span class="muted">(de)</span></th><th>Italian<br/><span class="muted">(it)</span></th><th>Portuguese<br/><span class="muted">(pt)</span></th></tr>
+              </thead>
+              <tbody>
+                <tr><th>English (en)</th><td class="heat-cell diag" style="background:hsla(120, 72%, 42%, 0.32)">4.101</td><td class="heat-cell " style="background:hsla(43, 72%, 42%, 0.16)">4.586</td><td class="heat-cell " style="background:hsla(50, 72%, 42%, 0.16)">4.540</td><td class="heat-cell " style="background:hsla(70, 72%, 42%, 0.16)">4.414</td><td class="heat-cell " style="background:hsla(44, 72%, 42%, 0.16)">4.583</td><td class="heat-cell " style="background:hsla(30, 72%, 42%, 0.16)">4.668</td></tr>
+<tr><th>Spanish (es)</th><td class="heat-cell " style="background:hsla(108, 72%, 42%, 0.16)">4.177</td><td class="heat-cell diag" style="background:hsla(154, 72%, 42%, 0.32)">3.881</td><td class="heat-cell " style="background:hsla(119, 72%, 42%, 0.16)">4.101</td><td class="heat-cell " style="background:hsla(69, 72%, 42%, 0.16)">4.422</td><td class="heat-cell " style="background:hsla(126, 72%, 42%, 0.16)">4.059</td><td class="heat-cell " style="background:hsla(130, 72%, 42%, 0.16)">4.034</td></tr>
+<tr><th>French (fr)</th><td class="heat-cell " style="background:hsla(100, 72%, 42%, 0.16)">4.226</td><td class="heat-cell " style="background:hsla(120, 72%, 42%, 0.16)">4.100</td><td class="heat-cell diag" style="background:hsla(160, 72%, 42%, 0.32)">3.844</td><td class="heat-cell " style="background:hsla(79, 72%, 42%, 0.16)">4.358</td><td class="heat-cell " style="background:hsla(119, 72%, 42%, 0.16)">4.104</td><td class="heat-cell " style="background:hsla(107, 72%, 42%, 0.16)">4.181</td></tr>
+<tr><th>German (de)</th><td class="heat-cell " style="background:hsla(55, 72%, 42%, 0.16)">4.511</td><td class="heat-cell " style="background:hsla(15, 72%, 42%, 0.16)">4.763</td><td class="heat-cell " style="background:hsla(28, 72%, 42%, 0.16)">4.686</td><td class="heat-cell diag" style="background:hsla(118, 72%, 42%, 0.32)">4.109</td><td class="heat-cell " style="background:hsla(19, 72%, 42%, 0.16)">4.743</td><td class="heat-cell " style="background:hsla(0, 72%, 42%, 0.16)">4.861</td></tr>
+<tr><th>Italian (it)</th><td class="heat-cell " style="background:hsla(110, 72%, 42%, 0.16)">4.162</td><td class="heat-cell " style="background:hsla(131, 72%, 42%, 0.16)">4.027</td><td class="heat-cell " style="background:hsla(114, 72%, 42%, 0.16)">4.139</td><td class="heat-cell " style="background:hsla(80, 72%, 42%, 0.16)">4.350</td><td class="heat-cell diag" style="background:hsla(159, 72%, 42%, 0.32)">3.852</td><td class="heat-cell " style="background:hsla(116, 72%, 42%, 0.16)">4.123</td></tr>
+<tr><th>Portuguese (pt)</th><td class="heat-cell " style="background:hsla(111, 72%, 42%, 0.16)">4.155</td><td class="heat-cell " style="background:hsla(135, 72%, 42%, 0.16)">4.002</td><td class="heat-cell " style="background:hsla(112, 72%, 42%, 0.16)">4.151</td><td class="heat-cell " style="background:hsla(73, 72%, 42%, 0.16)">4.399</td><td class="heat-cell " style="background:hsla(125, 72%, 42%, 0.16)">4.066</td><td class="heat-cell diag" style="background:hsla(150, 72%, 42%, 0.32)">3.906</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Confusion Matrix (Arithmetic Coder, k = 2)</h2>
+          <p class="muted" style="margin-top:0">Rows = true language; columns = argmin predicted language across 30 strictly held-out documents.</p>
+          <div style="overflow-x:auto">
+            <table>
+              <thead>
+                <tr><th>True \ Pred</th><th>English<br/><span class="muted">(en)</span></th><th>Spanish<br/><span class="muted">(es)</span></th><th>French<br/><span class="muted">(fr)</span></th><th>German<br/><span class="muted">(de)</span></th><th>Italian<br/><span class="muted">(it)</span></th><th>Portuguese<br/><span class="muted">(pt)</span></th></tr>
+              </thead>
+              <tbody>
+                <tr><th>English</th><td class="diag-ok">5</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td></tr>
+<tr><th>Spanish</th><td class="zero">0</td><td class="diag-ok">5</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td></tr>
+<tr><th>French</th><td class="zero">0</td><td class="zero">0</td><td class="diag-ok">5</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td></tr>
+<tr><th>German</th><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="diag-ok">5</td><td class="zero">0</td><td class="zero">0</td></tr>
+<tr><th>Italian</th><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="diag-ok">5</td><td class="zero">0</td></tr>
+<tr><th>Portuguese</th><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="zero">0</td><td class="diag-ok">5</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="histograms">
+      <div class="card">
+        <h2>CLI-Generated SVG Histograms (Arithmetic vs Huffman &amp; Matched vs Mismatched)</h2>
+        <p class="muted" style="margin-top:0">
+          Every chart below was rendered directly by <code>ecdc encode --histogram svg</code>.
+          Arithmetic coding eliminates dyadic rounding overhead, pulling matched distributions further left while keeping mismatched languages sharply separated on the right.
+        </p>
+        
+      <div class="showcase-group">
+        <h3>Arithmetic Coder (Fractional Cross-Entropy) vs Canonical Huffman — English Sample</h3>
+        <blockquote class="sample-quote"><strong>Sample (English, en-2):</strong> "Software engineers debug performance bottlenecks by profiling memory allocations, inspecting flame graphs, and verifying latency distributions under realistic workloads."</blockquote>
+        <div class="svg-grid">
+          
+            <div class="svg-card matched">
+              <div class="svg-card-head">
+                <strong>English Arithmetic (Matched)</strong>
+                <span class="pill ok">FRACTIONAL · MATCHED</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>4.112 b/tok</strong> · Total: <strong>695 bits</strong> · Range: <strong>2..=11 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">169 tokens · 695 bits · mean 4.11 bits/tok · range 2..=11 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">15</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">30</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">44</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">59</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="71.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 3 tokens (1.8%)</title></rect>
+  <text x="91.60" y="253.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="91.60" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="126.93" y="66.78" width="39.74" height="201.22" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 56 tokens (33.1%)</title></rect>
+  <text x="146.80" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">56</text>
+  <text x="146.80" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="182.13" y="56.00" width="39.74" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 59 tokens (34.9%)</title></rect>
+  <text x="202.00" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">59</text>
+  <text x="202.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="237.33" y="160.20" width="39.74" height="107.80" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 30 tokens (17.8%)</title></rect>
+  <text x="257.20" y="156.20" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">30</text>
+  <text x="257.20" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="292.53" y="210.51" width="39.74" height="57.49" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 16 tokens (9.5%)</title></rect>
+  <text x="312.40" y="206.51" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">16</text>
+  <text x="312.40" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="347.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 3 tokens (1.8%)</title></rect>
+  <text x="367.60" y="253.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="367.60" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <text x="422.80" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="458.13" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <text x="478.00" y="260.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="478.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <text x="533.20" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
+  <rect x="568.53" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad)"><title>11 bits: 1 tokens (0.6%)</title></rect>
+  <text x="588.40" y="260.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="588.40" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+
+            <div class="svg-card matched">
+              <div class="svg-card-head">
+                <strong>English Huffman (Matched)</strong>
+                <span class="pill ok">DYADIC · MATCHED</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>4.148 b/tok</strong> · Total: <strong>701 bits</strong> · Range: <strong>2..=10 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">169 tokens · 701 bits · mean 4.15 bits/tok · range 2..=10 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">16</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">32</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">47</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">63</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="72.59" y="257.90" width="44.16" height="10.10" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 3 tokens (1.8%)</title></rect>
+  <text x="94.67" y="253.90" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="94.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="133.92" y="93.02" width="44.16" height="174.98" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 52 tokens (30.8%)</title></rect>
+  <text x="156.00" y="89.02" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">52</text>
+  <text x="156.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="195.25" y="56.00" width="44.16" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 63 tokens (37.3%)</title></rect>
+  <text x="217.33" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">63</text>
+  <text x="217.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="256.59" y="170.41" width="44.16" height="97.59" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 29 tokens (17.2%)</title></rect>
+  <text x="278.67" y="166.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">29</text>
+  <text x="278.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="317.92" y="207.43" width="44.16" height="60.57" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 18 tokens (10.7%)</title></rect>
+  <text x="340.00" y="203.43" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">18</text>
+  <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="379.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 1 tokens (0.6%)</title></rect>
+  <text x="401.33" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="401.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <rect x="440.59" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <text x="462.67" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="462.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="501.92" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <text x="524.00" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="524.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <rect x="563.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 1 tokens (0.6%)</title></rect>
+  <text x="585.33" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="585.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+
+            <div class="svg-card mismatched">
+              <div class="svg-card-head">
+                <strong>German Arithmetic (Mismatched)</strong>
+                <span class="pill warn">OUT-OF-LANGUAGE</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>4.386 b/tok</strong> · Total: <strong>741 bits</strong> · Range: <strong>2..=9 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">169 tokens · 741 bits · mean 4.39 bits/tok · range 2..=9 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">14</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">27</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">41</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">54</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="74.50" y="248.37" width="48.00" height="19.63" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 5 tokens (3.0%)</title></rect>
+  <text x="98.50" y="244.37" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <text x="98.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="143.50" y="99.19" width="48.00" height="168.81" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 43 tokens (25.4%)</title></rect>
+  <text x="167.50" y="95.19" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">43</text>
+  <text x="167.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="212.50" y="56.00" width="48.00" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 54 tokens (32.0%)</title></rect>
+  <text x="236.50" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">54</text>
+  <text x="236.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="281.50" y="134.52" width="48.00" height="133.48" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 34 tokens (20.1%)</title></rect>
+  <text x="305.50" y="130.52" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">34</text>
+  <text x="305.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="350.50" y="169.85" width="48.00" height="98.15" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 25 tokens (14.8%)</title></rect>
+  <text x="374.50" y="165.85" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">25</text>
+  <text x="374.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="419.50" y="252.30" width="48.00" height="15.70" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.4%)</title></rect>
+  <text x="443.50" y="248.30" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="443.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <rect x="488.50" y="264.07" width="48.00" height="3.93" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <text x="512.50" y="260.07" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="512.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="557.50" y="256.22" width="48.00" height="11.78" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 3 tokens (1.8%)</title></rect>
+  <text x="581.50" y="252.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="581.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+        </div>
+      </div>
+
+      <div class="showcase-group">
+        <h3>German Sample Encoded Under 3 Arithmetic Language Codecs (Order k = 2)</h3>
+        <blockquote class="sample-quote"><strong>Sample (German, de-2):</strong> "Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung, analysierten den Speicherverbrauch und prueften die Antwortzeiten unter realistischer Last."</blockquote>
+        <div class="svg-grid">
+          
+            <div class="svg-card matched">
+              <div class="svg-card-head">
+                <strong>German Arithmetic (Matched)</strong>
+                <span class="pill ok">IN-LANGUAGE</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>3.906 b/tok</strong> · Total: <strong>613 bits</strong> · Range: <strong>2..=12 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">157 tokens · 613 bits · mean 3.91 bits/tok · range 2..=12 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">14</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">28</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">41</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">55</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="71.03" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 21 tokens (13.4%)</title></rect>
+  <text x="89.09" y="183.05" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">21</text>
+  <text x="89.09" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="121.21" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 55 tokens (35.0%)</title></rect>
+  <text x="139.27" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">55</text>
+  <text x="139.27" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="171.39" y="98.40" width="36.13" height="169.60" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 44 tokens (28.0%)</title></rect>
+  <text x="189.45" y="94.40" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">44</text>
+  <text x="189.45" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="221.57" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 21 tokens (13.4%)</title></rect>
+  <text x="239.64" y="183.05" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">21</text>
+  <text x="239.64" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="271.75" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 4 tokens (2.5%)</title></rect>
+  <text x="289.82" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="289.82" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="321.93" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.5%)</title></rect>
+  <text x="340.00" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <rect x="372.12" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 2 tokens (1.3%)</title></rect>
+  <text x="390.18" y="256.29" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="390.18" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="422.30" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 4 tokens (2.5%)</title></rect>
+  <text x="440.36" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="440.36" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <text x="490.55" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
+  <text x="540.73" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
+  <rect x="572.84" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 2 tokens (1.3%)</title></rect>
+  <text x="590.91" y="256.29" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="590.91" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+
+            <div class="svg-card mismatched">
+              <div class="svg-card-head">
+                <strong>English Arithmetic (Mismatched)</strong>
+                <span class="pill warn">OUT-OF-LANGUAGE</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>4.370 b/tok</strong> · Total: <strong>686 bits</strong> · Range: <strong>2..=12 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">157 tokens · 686 bits · mean 4.37 bits/tok · range 2..=12 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">17</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">34</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">51</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">68</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="71.03" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 2 tokens (1.3%)</title></rect>
+  <text x="89.09" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="89.09" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="121.21" y="124.59" width="36.13" height="143.41" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 46 tokens (29.3%)</title></rect>
+  <text x="139.27" y="120.59" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">46</text>
+  <text x="139.27" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="171.39" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 68 tokens (43.3%)</title></rect>
+  <text x="189.45" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">68</text>
+  <text x="189.45" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="221.57" y="218.12" width="36.13" height="49.88" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 16 tokens (10.2%)</title></rect>
+  <text x="239.64" y="214.12" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">16</text>
+  <text x="239.64" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="271.75" y="230.59" width="36.13" height="37.41" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 12 tokens (7.6%)</title></rect>
+  <text x="289.82" y="226.59" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">12</text>
+  <text x="289.82" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="321.93" y="255.53" width="36.13" height="12.47" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.5%)</title></rect>
+  <text x="340.00" y="251.53" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <rect x="372.12" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <text x="390.18" y="260.88" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="390.18" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="422.30" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <text x="440.36" y="260.88" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
+  <text x="440.36" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <rect x="472.48" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 2 tokens (1.3%)</title></rect>
+  <text x="490.55" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="490.55" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
+  <rect x="522.66" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>11 bits: 2 tokens (1.3%)</title></rect>
+  <text x="540.73" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="540.73" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
+  <rect x="572.84" y="258.65" width="36.13" height="9.35" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 3 tokens (1.9%)</title></rect>
+  <text x="590.91" y="254.65" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="590.91" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+
+            <div class="svg-card mismatched">
+              <div class="svg-card-head">
+                <strong>Italian Arithmetic (Mismatched)</strong>
+                <span class="pill warn">OUT-OF-LANGUAGE</span>
+              </div>
+              <div class="svg-stats">
+                Mean: <strong>4.450 b/tok</strong> · Total: <strong>699 bits</strong> · Range: <strong>2..=14 bits</strong>
+              </div>
+              <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
+  <defs>
+    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="100%" height="100%" rx="10" fill="#0b0f17"/>
+  <text x="64" y="26" fill="#e6edf7" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600">Encoded Token Bit-Length Distribution</text>
+  <text x="64" y="43" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="11">157 tokens · 699 bits · mean 4.45 bits/tok · range 2..=14 bits</text>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="271" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">0</text>
+  <line x1="64" y1="215" x2="616" y2="215" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="218" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">16</text>
+  <line x1="64" y1="162" x2="616" y2="162" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="165" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">33</text>
+  <line x1="64" y1="109" x2="616" y2="109" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="112" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">49</text>
+  <line x1="64" y1="56" x2="616" y2="56" stroke="#1e2a3f" stroke-width="1"/>
+  <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">65</text>
+  <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
+  <rect x="69.94" y="241.91" width="30.57" height="26.09" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 8 tokens (5.1%)</title></rect>
+  <text x="85.23" y="237.91" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <text x="85.23" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <rect x="112.41" y="137.54" width="30.57" height="130.46" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 40 tokens (25.5%)</title></rect>
+  <text x="127.69" y="133.54" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">40</text>
+  <text x="127.69" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <rect x="154.87" y="56.00" width="30.57" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 65 tokens (41.4%)</title></rect>
+  <text x="170.15" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">65</text>
+  <text x="170.15" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <rect x="197.33" y="196.25" width="30.57" height="71.75" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 22 tokens (14.0%)</title></rect>
+  <text x="212.62" y="192.25" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">22</text>
+  <text x="212.62" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
+  <rect x="239.79" y="245.17" width="30.57" height="22.83" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 7 tokens (4.5%)</title></rect>
+  <text x="255.08" y="241.17" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <text x="255.08" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
+  <rect x="282.25" y="258.22" width="30.57" height="9.78" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 3 tokens (1.9%)</title></rect>
+  <text x="297.54" y="254.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
+  <text x="297.54" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
+  <rect x="324.71" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 2 tokens (1.3%)</title></rect>
+  <text x="340.00" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
+  <rect x="367.18" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 2 tokens (1.3%)</title></rect>
+  <text x="382.46" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="382.46" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
+  <rect x="409.64" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 2 tokens (1.3%)</title></rect>
+  <text x="424.92" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="424.92" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
+  <text x="467.38" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
+  <rect x="494.56" y="254.95" width="30.57" height="13.05" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 4 tokens (2.5%)</title></rect>
+  <text x="509.85" y="250.95" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
+  <text x="509.85" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
+  <text x="552.31" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">13</text>
+  <rect x="579.48" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>14 bits: 2 tokens (1.3%)</title></rect>
+  <text x="594.77" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
+  <text x="594.77" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">14</text>
+  <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
+  <text x="16" y="162" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11" transform="rotate(-90 16 162)">Token Count</text>
+</svg>
+</div>
+            </div>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section id="cli-output">
+      <div class="card">
+        <h2>Authentic CLI Output: TXT Bar Chart &amp; JSON Payloads (Arithmetic Coder, k = 2)</h2>
+        <div class="grid-2">
+          <div>
+            <h3>Matched: English Sample &rarr; English Codec (<code>--histogram txt</code>)</h3>
+            <pre><code>Bit-Length Histogram (169 tokens, 695 bits, mean 4.11 bits/token, range 2..=11 bits)
+  2 bits | ##                                       |        3 (  1.8%)
+  3 bits | ######################################   |       56 ( 33.1%)
+  4 bits | ######################################## |       59 ( 34.9%)
+  5 bits | ####################                     |       30 ( 17.8%)
+  6 bits | ###########                              |       16 (  9.5%)
+  7 bits | ##                                       |        3 (  1.8%)
+  8 bits |                                          |        0 (  0.0%)
+  9 bits | #                                        |        1 (  0.6%)
+ 10 bits |                                          |        0 (  0.0%)
+ 11 bits | #                                        |        1 (  0.6%)
+</code></pre>
+          </div>
+          <div>
+            <h3>Mismatched: English Sample &rarr; German Codec (<code>--histogram txt</code>)</h3>
+            <pre><code>Bit-Length Histogram (169 tokens, 741 bits, mean 4.39 bits/token, range 2..=9 bits)
+  2 bits | ####                                     |        5 (  3.0%)
+  3 bits | ################################         |       43 ( 25.4%)
+  4 bits | ######################################## |       54 ( 32.0%)
+  5 bits | #########################                |       34 ( 20.1%)
+  6 bits | ###################                      |       25 ( 14.8%)
+  7 bits | ###                                      |        4 (  2.4%)
+  8 bits | #                                        |        1 (  0.6%)
+  9 bits | ##                                       |        3 (  1.8%)
+</code></pre>
+          </div>
+        </div>
+        <h3 style="margin-top:16px">Machine-Readable Output (<code>--histogram json</code>)</h3>
+        <pre><code>{&quot;total_tokens&quot;:169,&quot;total_bits&quot;:695,&quot;min_bits&quot;:2,&quot;max_bits&quot;:11,&quot;mean_bits&quot;:4.112138,&quot;bins&quot;:[{&quot;bits&quot;:2,&quot;count&quot;:3,&quot;percent&quot;:1.7751},{&quot;bits&quot;:3,&quot;count&quot;:56,&quot;percent&quot;:33.1361},{&quot;bits&quot;:4,&quot;count&quot;:59,&quot;percent&quot;:34.9112},{&quot;bits&quot;:5,&quot;count&quot;:30,&quot;percent&quot;:17.7515},{&quot;bits&quot;:6,&quot;count&quot;:16,&quot;percent&quot;:9.4675},{&quot;bits&quot;:7,&quot;count&quot;:3,&quot;percent&quot;:1.7751},{&quot;bits&quot;:9,&quot;count&quot;:1,&quot;percent&quot;:0.5917},{&quot;bits&quot;:11,&quot;count&quot;:1,&quot;percent&quot;:0.5917}]}</code></pre>
+      </div>
+    </section>
+
+    <section id="samples">
+      <div class="card">
+        <h2>Held-Out Test Sample Predictions (Arithmetic Coder, k = 2)</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>True</th>
+                <th>Predicted</th>
+                <th>Result</th>
+                <th>Winning Mean</th>
+                <th>Margin</th>
+                <th>Excerpt</th>
+              </tr>
+            </thead>
+            <tbody>
+              
+      <tr>
+        <td><code>en-1</code></td>
+        <td>English</td>
+        <td>English</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.983 b</td>
+        <td class="pos">+0.438 b vs de</td>
+        <td class="snippet">The weather forecast calls for heavy rain and strong winds tomorrow aftern…</td>
+      </tr>
+
+      <tr>
+        <td><code>en-2</code></td>
+        <td>English</td>
+        <td>English</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.112 b</td>
+        <td class="pos">+0.274 b vs de</td>
+        <td class="snippet">Software engineers debug performance bottlenecks by profiling memory alloc…</td>
+      </tr>
+
+      <tr>
+        <td><code>en-3</code></td>
+        <td>English</td>
+        <td>English</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.157 b</td>
+        <td class="pos">+0.181 b vs de</td>
+        <td class="snippet">Please check the flight schedule before leaving for the airport.</td>
+      </tr>
+
+      <tr>
+        <td><code>en-4</code></td>
+        <td>English</td>
+        <td>English</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.199 b</td>
+        <td class="pos">+0.372 b vs de</td>
+        <td class="snippet">Astronomers observed a distant exoplanet orbiting within the habitable zon…</td>
+      </tr>
+
+      <tr>
+        <td><code>en-5</code></td>
+        <td>English</td>
+        <td>English</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.052 b</td>
+        <td class="pos">+0.305 b vs de</td>
+        <td class="snippet">Coffee beans roasted at higher temperatures develop bold smoky flavors wit…</td>
+      </tr>
+
+      <tr>
+        <td><code>es-1</code></td>
+        <td>Spanish</td>
+        <td>Spanish</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.874 b</td>
+        <td class="pos">+0.146 b vs pt</td>
+        <td class="snippet">El pronostico del tiempo anuncia lluvias intensas y vientos fuertes para m…</td>
+      </tr>
+
+      <tr>
+        <td><code>es-2</code></td>
+        <td>Spanish</td>
+        <td>Spanish</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.884 b</td>
+        <td class="pos">+0.190 b vs pt</td>
+        <td class="snippet">Los arquitectos disenaron un puente peatonal que cruza el rio principal y …</td>
+      </tr>
+
+      <tr>
+        <td><code>es-3</code></td>
+        <td>Spanish</td>
+        <td>Spanish</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.920 b</td>
+        <td class="pos">+0.101 b vs it</td>
+        <td class="snippet">Por favor revisa el horario del tren antes de salir hacia la estacion.</td>
+      </tr>
+
+      <tr>
+        <td><code>es-4</code></td>
+        <td>Spanish</td>
+        <td>Spanish</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.839 b</td>
+        <td class="pos">+0.137 b vs it</td>
+        <td class="snippet">Los astronomos descubrieron un planeta lejano que gira alrededor de una es…</td>
+      </tr>
+
+      <tr>
+        <td><code>es-5</code></td>
+        <td>Spanish</td>
+        <td>Spanish</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.890 b</td>
+        <td class="pos">+0.111 b vs pt</td>
+        <td class="snippet">La cocina mediterranea combina aceite de oliva, verduras frescas, legumbre…</td>
+      </tr>
+
+      <tr>
+        <td><code>fr-1</code></td>
+        <td>French</td>
+        <td>French</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.720 b</td>
+        <td class="pos">+0.172 b vs es</td>
+        <td class="snippet">Les previsions meteorologiques annoncent de fortes pluies et des rafales d…</td>
+      </tr>
+
+      <tr>
+        <td><code>fr-2</code></td>
+        <td>French</td>
+        <td>French</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.829 b</td>
+        <td class="pos">+0.275 b vs es</td>
+        <td class="snippet">Les architectes ont concu une passerelle pietonne qui traverse le fleuve e…</td>
+      </tr>
+
+      <tr>
+        <td><code>fr-3</code></td>
+        <td>French</td>
+        <td>French</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.114 b</td>
+        <td class="pos">+0.081 b vs it</td>
+        <td class="snippet">Veuillez verifier l'horaire du train avant de partir pour la gare.</td>
+      </tr>
+
+      <tr>
+        <td><code>fr-4</code></td>
+        <td>French</td>
+        <td>French</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.852 b</td>
+        <td class="pos">+0.262 b vs it</td>
+        <td class="snippet">Les astronomes ont observe une exoplanete lointaine en orbite autour d'une…</td>
+      </tr>
+
+      <tr>
+        <td><code>fr-5</code></td>
+        <td>French</td>
+        <td>French</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.701 b</td>
+        <td class="pos">+0.226 b vs es</td>
+        <td class="snippet">Les boulangeries artisanales preparent la pate des l'aube avec de la farin…</td>
+      </tr>
+
+      <tr>
+        <td><code>de-1</code></td>
+        <td>German</td>
+        <td>German</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.081 b</td>
+        <td class="pos">+0.426 b vs en</td>
+        <td class="snippet">Der Wetterbericht kuendigt fuer morgen Nachmittag kraeftigen Regen und sta…</td>
+      </tr>
+
+      <tr>
+        <td><code>de-2</code></td>
+        <td>German</td>
+        <td>German</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.906 b</td>
+        <td class="pos">+0.464 b vs en</td>
+        <td class="snippet">Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung, analysie…</td>
+      </tr>
+
+      <tr>
+        <td><code>de-3</code></td>
+        <td>German</td>
+        <td>German</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.422 b</td>
+        <td class="pos">+0.381 b vs en</td>
+        <td class="snippet">Bitte pruefen Sie den Fahrplan des Zuges vor der Abfahrt zum Bahnhof.</td>
+      </tr>
+
+      <tr>
+        <td><code>de-4</code></td>
+        <td>German</td>
+        <td>German</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.082 b</td>
+        <td class="pos">+0.331 b vs en</td>
+        <td class="snippet">Die Astronomen beobachteten einen fernen Exoplaneten in der bewohnbaren Zo…</td>
+      </tr>
+
+      <tr>
+        <td><code>de-5</code></td>
+        <td>German</td>
+        <td>German</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.053 b</td>
+        <td class="pos">+0.407 b vs en</td>
+        <td class="snippet">In vielen Staedten werden alte Industriegebiete schrittweise in lebendige …</td>
+      </tr>
+
+      <tr>
+        <td><code>it-1</code></td>
+        <td>Italian</td>
+        <td>Italian</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.893 b</td>
+        <td class="pos">+0.181 b vs es</td>
+        <td class="snippet">Le previsioni del tempo annunciano piogge intense e forti raffiche di vent…</td>
+      </tr>
+
+      <tr>
+        <td><code>it-2</code></td>
+        <td>Italian</td>
+        <td>Italian</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.938 b</td>
+        <td class="pos">+0.212 b vs es</td>
+        <td class="snippet">Gli architetti hanno progettato una passerella pedonale che attraversa il …</td>
+      </tr>
+
+      <tr>
+        <td><code>it-3</code></td>
+        <td>Italian</td>
+        <td>Italian</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.734 b</td>
+        <td class="pos">+0.183 b vs es</td>
+        <td class="snippet">Controlla gli orari del treno prima di partire verso la stazione centrale.</td>
+      </tr>
+
+      <tr>
+        <td><code>it-4</code></td>
+        <td>Italian</td>
+        <td>Italian</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.889 b</td>
+        <td class="pos">+0.165 b vs es</td>
+        <td class="snippet">Gli astronomi hanno individuato un pianeta lontano che ruota intorno a una…</td>
+      </tr>
+
+      <tr>
+        <td><code>it-5</code></td>
+        <td>Italian</td>
+        <td>Italian</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.809 b</td>
+        <td class="pos">+0.135 b vs es</td>
+        <td class="snippet">Le botteghe artigiane preparano il pane ogni mattina con farina macinata a…</td>
+      </tr>
+
+      <tr>
+        <td><code>pt-1</code></td>
+        <td>Portuguese</td>
+        <td>Portuguese</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.921 b</td>
+        <td class="pos">+0.131 b vs es</td>
+        <td class="snippet">A previsao do tempo indica chuvas fortes e rajadas de vento para amanha a …</td>
+      </tr>
+
+      <tr>
+        <td><code>pt-2</code></td>
+        <td>Portuguese</td>
+        <td>Portuguese</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.805 b</td>
+        <td class="pos">+0.115 b vs es</td>
+        <td class="snippet">Os engenheiros investigaram os gargalos de desempenho do sistema, mediram …</td>
+      </tr>
+
+      <tr>
+        <td><code>pt-3</code></td>
+        <td>Portuguese</td>
+        <td>Portuguese</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.818 b</td>
+        <td class="pos">+0.145 b vs es</td>
+        <td class="snippet">Por favor confira o horario do trem antes de sair para a estacao.</td>
+      </tr>
+
+      <tr>
+        <td><code>pt-4</code></td>
+        <td>Portuguese</td>
+        <td>Portuguese</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>4.103 b</td>
+        <td class="pos">+0.054 b vs es</td>
+        <td class="snippet">Os astronomos observaram um exoplaneta distante em orbita na zona habitave…</td>
+      </tr>
+
+      <tr>
+        <td><code>pt-5</code></td>
+        <td>Portuguese</td>
+        <td>Portuguese</td>
+        <td><span class="pill ok">PASS</span></td>
+        <td>3.883 b</td>
+        <td class="pos">+0.032 b vs es</td>
+        <td class="snippet">Os produtores de cafe colhem os graos maduros nas montanhas, realizam a se…</td>
+      </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Generated by <code>experiments/language-detection/run_experiment.mjs</code> using the native <code>ecdc</code> CLI.
+  </footer>
+</body>
+</html>

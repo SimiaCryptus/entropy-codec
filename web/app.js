@@ -1,0 +1,721 @@
+import { connectBackend } from './backend.js';
+
+const PRESETS = {
+  english:
+    'The quick brown fox jumps over the lazy dog. Compressive mapping between prefix-free codes ' +
+    'generalizes Huffman coding, n-gram Markov models, UTF-8 charsets, LLM tokenizers, and ' +
+    'sort-preserving alphabetic trees. In information theory, Shannon entropy bounds the expected ' +
+    'length of any prefix-free code. Higher-order Markov models capture local statistical structure ' +
+    'and reduce conditional entropy. The quick brown fox jumps over the lazy dog again and again.',
+  json:
+    '{"event":"request","status":200,"method":"GET","path":"/api/v1/items","latency_ms":12}\n' +
+    '{"event":"request","status":200,"method":"GET","path":"/api/v1/items","latency_ms":14}\n' +
+    '{"event":"request","status":201,"method":"POST","path":"/api/v1/items","latency_ms":28}\n' +
+    '{"event":"request","status":200,"method":"GET","path":"/api/v1/users","latency_ms":9}\n' +
+    '{"event":"request","status":404,"method":"GET","path":"/api/v1/missing","latency_ms":4}\n',
+  utf8:
+    'Hello, world! こんにちは世界! Привет мир! 🦀🔥🚀 αβγδεζ ' +
+    'Compressive UTF-8 prefix-free coding preserves Unicode scalar order: こんにちは, 世界, 漢字, 🦀!',
+};
+
+const textEnc = new TextEncoder();
+const textDec = new TextDecoder();
+
+let backend = null;
+let activeCodec = null; // { handle, alphabet, order, strategy, sort_preserving, framing, ... }
+let lastEncodedBytes = null;
+let lastPlainLen = 0;
+let lastHistogramContent = null;
+let lastHistogramFormat = 'svg';
+let lastGeneratedText = '';
+let labModels = null; // { key, strategy, order, models: [{ code, name, handle }] }
+
+const LAB_LANGUAGES = [
+  {
+    code: 'en',
+    name: 'English',
+    sample:
+      'Software engineers debug performance bottlenecks by profiling memory allocations and verifying latency distributions.',
+    corpus:
+      'Information theory provides a rigorous mathematical framework for quantifying the statistical structure of natural language. When a code is constructed from an empirical n-gram Markov model, common character transitions receive short bit lengths while surprising transitions require longer sequences. Throughout modern computing, engineers rely on probabilistic language models for compression, indexing, search, and classification. Articles such as the, a, and an, prepositions like of, in, to, for, with, and on, and endings including -tion, -ing, -ment, -ness, and -ed shape everyday prose. Consonant clusters such as th, ch, sh, wh, and gh appear constantly, while vowel combinations like ea, ou, ai, and oo define the cadence of English paragraphs.',
+  },
+  {
+    code: 'es',
+    name: 'Spanish',
+    sample:
+      'Los ingenieros analizaron el rendimiento del sistema y comprobaron las respuestas del servidor bajo carga constante.',
+    corpus:
+      'La teoria de la informacion ofrece un marco matematico riguroso para medir la estructura estadistica del lenguaje natural. Cuando se construye un codigo a partir de un modelo de Markov de n-gramas, las transiciones frecuentes entre caracteres reciben longitudes cortas mientras que las secuencias poco habituales necesitan mas bits. En la informatica moderna, los ingenieros utilizan modelos probabilisticos para la compresion, la indexacion, la busqueda y la clasificacion automatica. Abundan articulos como el, la, los, las, un y una, preposiciones como de, en, por, para, con y sobre, y terminaciones como -cion, -mente, -ado, -ido, -ando y -iendo.',
+  },
+  {
+    code: 'fr',
+    name: 'French',
+    sample:
+      'Les ingenieurs ont analyse les performances du serveur et verifie la latence des requetes sous forte charge.',
+    corpus:
+      "La theorie de l'information fournit un cadre mathematique rigoureux pour quantifier la structure statistique des langues naturelles. Lorsqu'un code est construit a partir d'un modele de Markov a n-grammes, les transitions frequentes entre caracteres recoivent des longueurs courtes tandis que les sequences rares exigent davantage de bits. Dans l'informatique contemporaine, les ingenieurs s'appuient sur des modeles probabilistes pour la compression, l'indexation, la recherche et la classification. La prose francaise emploie constamment le, la, les, un, une, des, du, dans, pour, avec, sur, ainsi que les terminaisons -tion, -ment, -eur, -euse, -ique et -aient.",
+  },
+  {
+    code: 'de',
+    name: 'German',
+    sample:
+      'Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung und prueften die Antwortzeiten unter realistischer Last.',
+    corpus:
+      'Die Informationstheorie liefert einen strengen mathematischen Rahmen zur Messung der statistischen Struktur natuerlicher Sprache. Wenn ein Code aus einem empirischen n-Gramm-Markov-Modell aufgebaut wird, erhalten haeufige Zeichenuebergaenge kurze Bitlaengen, waehrend seltene Kombinationen laengere Bitfolgen benoetigen. In der modernen Informatik nutzen Entwickler probabilistische Sprachmodelle fuer Kompression, Indexierung, Suche und automatische Klassifikation. In deutschen Texten treten Artikel wie der, die, das, ein, eine und den, Praepositionen wie von, mit, fuer, auf, aus, bei und ueber sowie Endungen wie -ung, -heit, -keit, -lich, -isch und Buchstabenfolgen wie sch, ch, ck, ei, ie, au, tz sehr haeufig auf.',
+  },
+  {
+    code: 'it',
+    name: 'Italian',
+    sample:
+      'Gli ingegneri hanno analizzato le prestazioni del sistema e verificato i tempi di risposta sotto carico elevato.',
+    corpus:
+      "La teoria dell'informazione fornisce un quadro matematico rigoroso per quantificare la struttura statistica del linguaggio naturale. Quando si costruisce un codice a partire da un modello di Markov a n-grammi, le transizioni frequenti tra caratteri ricevono lunghezze brevi mentre le sequenze rare richiedono piu bit. Nell'informatica moderna, gli ingegneri impiegano modelli probabilistici per la compressione, l'indicizzazione, la ricerca e la classificazione automatica. Nella prosa italiana ricorrono articoli come il, lo, la, gli, le, un e una, preposizioni come del, della, nel, nella, sul, con e per, terminazioni come -zione, -mente, -ato, -ito, -are e doppie consonanti come tt, ll, ss, nn, cc e pp.",
+  },
+  {
+    code: 'pt',
+    name: 'Portuguese',
+    sample:
+      'Os engenheiros analisaram o desempenho do servidor e verificaram os tempos de resposta durante picos de trafego.',
+    corpus:
+      'A teoria da informacao oferece um arcabouco matematico rigoroso para quantificar a estrutura estatistica da linguagem natural. Quando um codigo e construido a partir de um modelo de Markov de n-gramas, as transicoes mais frequentes entre caracteres recebem comprimentos curtos enquanto sequencias raras exigem mais bits. Na computacao moderna, engenheiros utilizam modelos probabilisticos para compressao, indexacao, busca e classificacao automatica. Na prosa em portugues aparecem artigos como o, a, os, as, um e uma, preposicoes como de, do, da, dos, das, em, no, na, para, por e com, alem de terminacoes como -cao, -mente, -ado, -ido, -ando, -endo e sequencias como nh, lh, ch, qu, ao e oe.',
+  },
+];
+
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, isError = false) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = isError ? 'toast show error' : 'toast show';
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
+}
+
+function renderMetrics(container, items) {
+  container.innerHTML = items
+    .map(
+      ([label, value]) =>
+        `<div class="metric"><div class="label">${label}</div><div class="value">${value}</div></div>`
+    )
+    .join('');
+}
+
+function updateCodecStatus(info) {
+  activeCodec = info;
+  $('btn-export-ecdc').disabled = !info;
+  if (!info) {
+    $('codec-status').innerHTML =
+      '<span>No active codec loaded yet. Train a model or import a <strong>.ecdc</strong> file.</span>';
+    return;
+  }
+  $('codec-status').innerHTML =
+    `<span>Active Codec <strong>#${info.handle}</strong></span>` +
+    `<span>Order: <strong>${info.order}</strong></span>` +
+    `<span>Alphabet: <strong>${info.alphabet}</strong></span>` +
+    `<span>Strategy: <strong>${info.strategy}</strong></span>` +
+    `<span>Sort-Preserving: <strong>${info.sort_preserving ? 'Yes' : 'No'}</strong></span>` +
+    `<span>Framing: <strong>${info.framing}</strong></span>` +
+    `<span>States: <strong>${info.num_states}</strong></span>`;
+
+  renderMetrics($('inspect-metrics'), [
+    ['States', info.num_states],
+    ['Markov Order', info.order],
+    ['Max Code Len', `${info.max_code_len} bits`],
+    ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
+    ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
+    ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
+  ]);
+}
+
+function setupTabs() {
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $(`tab-${btn.dataset.tab}`).classList.add('active');
+    });
+  });
+}
+
+async function handleTrain() {
+  if (!backend) return;
+  const corpusText = $('train-corpus').value;
+  if (!corpusText.length) {
+    toast('Corpus cannot be empty', true);
+    return;
+  }
+  try {
+    const info = await backend.train(textEnc.encode(corpusText), {
+      order: Number($('opt-order').value),
+      max_states: Number($('opt-max-states').value),
+      alphabet: $('opt-alphabet').value,
+      strategy: $('opt-strategy').value,
+      framing: $('opt-framing').value,
+    });
+    updateCodecStatus(info);
+    toast(`Trained codec #${info.handle} (${info.num_states} states)`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleEncode() {
+  if (!activeCodec) return toast('Train or import a codec first', true);
+  const text = $('codec-plaintext').value;
+  const bytes = textEnc.encode(text);
+  const useEos = activeCodec.framing === 'eos_delimited';
+  try {
+    const { bytes: enc, elapsedMs } = await backend.encode(activeCodec.handle, bytes, useEos);
+    lastEncodedBytes = enc;
+    lastPlainLen = activeCodec.alphabet === 'utf8' ? Array.from(text).length : bytes.length;
+    $('encoded-hex').textContent = enc.length ? toHex(enc) : '(empty)';
+    const ratio = enc.length > 0 ? (bytes.length / enc.length).toFixed(2) : '—';
+    renderMetrics($('encode-summary'), [
+      ['Input Size', `${bytes.length} B`],
+      ['Encoded Size', `${enc.length} B`],
+      ['Ratio', `${ratio}x`],
+      ['Latency', `${elapsedMs.toFixed(3)} ms`],
+    ]);
+    await handleEncodeHistogram(true);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleEncodeHistogram(silent = false) {
+  if (!activeCodec) {
+    if (!silent) toast('Train or import a codec first', true);
+    return;
+  }
+  const text = $('codec-plaintext').value;
+  const bytes = textEnc.encode(text);
+  const format = $('histogram-format').value;
+  try {
+    const { content, elapsedMs } = await backend.encodeHistogram(activeCodec.handle, bytes, format);
+    lastHistogramContent = content;
+    lastHistogramFormat = format;
+    $('btn-copy-histogram').disabled = false;
+    $('btn-download-histogram').disabled = false;
+
+    const container = $('histogram-output');
+    if (format === 'svg') {
+      container.innerHTML = `<div class="histogram-svg">${content}</div>`;
+    } else if (format === 'json') {
+      const pre = document.createElement('pre');
+      pre.className = 'histogram-pre';
+      try {
+        pre.textContent = JSON.stringify(JSON.parse(content), null, 2);
+      } catch {
+        pre.textContent = content;
+      }
+      container.innerHTML = '';
+      container.appendChild(pre);
+    } else {
+      const pre = document.createElement('pre');
+      pre.className = 'histogram-pre';
+      pre.textContent = content;
+      container.innerHTML = '';
+      container.appendChild(pre);
+    }
+
+    if (!silent) {
+      toast(`Generated ${format.toUpperCase()} histogram in ${elapsedMs.toFixed(3)} ms`);
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleDecode() {
+  if (!activeCodec || !lastEncodedBytes) {
+    return toast('Encode something first', true);
+  }
+  const useEos = activeCodec.framing === 'eos_delimited';
+  try {
+    const { bytes: dec, elapsedMs } = await backend.decode(
+      activeCodec.handle,
+      lastEncodedBytes,
+      lastPlainLen,
+      useEos
+    );
+    const text = textDec.decode(dec);
+    $('decoded-output').textContent = text;
+    toast(`Decoded ${dec.length} bytes in ${elapsedMs.toFixed(3)} ms`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleAnalyze() {
+  if (!activeCodec) return toast('Train or import a codec first', true);
+  const text = $('analyze-input').value;
+  try {
+    const res = await backend.analyze(activeCodec.handle, textEnc.encode(text));
+    renderMetrics($('analyze-metrics'), [
+      ['Symbols', res.symbol_count],
+      ['Bits / Symbol', res.bits_per_symbol.toFixed(3)],
+      ['Empirical H0', `${res.empirical_h0.toFixed(3)} b`],
+      [`Empirical H${activeCodec.order}`, `${res.empirical_h_order.toFixed(3)} b`],
+      ['Redundancy', `${res.redundancy_bits >= 0 ? '+' : ''}${res.redundancy_bits.toFixed(3)} b`],
+      ['Compression', `${res.compression_ratio.toFixed(2)}x`],
+    ]);
+
+    const hm = $('surprisal-heatmap');
+    const maxB = Math.max(res.max_bits || 8, 8);
+    hm.innerHTML = '';
+    for (const e of res.surprisal) {
+      const span = document.createElement('span');
+      span.className = 'hm-tok';
+      const t = Math.min(1, Math.max(0, e.b / maxB));
+      // Cool teal (low bits) -> warm amber -> hot crimson (high surprisal)
+      const hue = Math.round(175 * (1 - t));
+      span.style.background = `hsla(${hue}, 82%, 45%, 0.28)`;
+      span.style.borderBottom = `2px solid hsla(${hue}, 85%, 58%, 0.8)`;
+      let ch = '';
+      if (activeCodec.alphabet === 'utf8') {
+        ch = String.fromCodePoint(e.s);
+      } else {
+        ch = e.s >= 32 && e.s < 127 ? String.fromCharCode(e.s) : `\\x${e.s.toString(16).padStart(2, '0')}`;
+      }
+      span.textContent = ch;
+      span.title = `idx=${e.i} sym=${e.s} state=${e.st} cost=${e.b} bits`;
+      hm.appendChild(span);
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleSortCheck() {
+  if (!activeCodec) return toast('Train or import a codec first', true);
+  try {
+    const res = await backend.sortCheck(activeCodec.handle, $('sort-keys').value);
+    const banner = $('sort-banner');
+    if (res.preserved) {
+      banner.innerHTML =
+        `<div class="banner ok">PASS — Exact lexicographical order preserved across all ${res.items.length} keys.</div>`;
+    } else {
+      const hint = !res.sort_preserving_strategy
+        ? ' (Switch strategy to Garsia-Wachs, Gilbert-Moore, Arithmetic, or Range for sort-preservation.)'
+        : !res.eos_framing
+        ? ' (Enable EOS-Delimited framing for variable-length prefix pairs.)'
+        : '';
+      banner.innerHTML =
+        `<div class="banner fail">FAIL — Encoded byte order differs from original key order.${hint}</div>`;
+    }
+
+    const tbody = $('sort-table-body');
+    tbody.innerHTML = res.items
+      .map(
+        (it) =>
+          `<tr>` +
+          `<td>${it.key.replace(/</g, '&lt;')}</td>` +
+          `<td style="color:var(--accent)">${it.hex}</td>` +
+          `<td>${it.bytes}</td>` +
+          `<td>${it.orig_rank}</td>` +
+          `<td style="color:${it.orig_rank === it.enc_rank ? 'var(--green)' : 'var(--red)'}">${it.enc_rank}</td>` +
+          `</tr>`
+      )
+      .join('');
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function handleBench() {
+  if (!activeCodec) return toast('Train or import a codec first', true);
+  const corpusBytes = textEnc.encode($('train-corpus').value);
+  const iters = Math.max(1, Number($('bench-iters').value) || 100);
+  const useEos = activeCodec.framing === 'eos_delimited';
+  try {
+    const res = await backend.bench(activeCodec.handle, corpusBytes, iters, useEos);
+    renderMetrics($('bench-metrics'), [
+      ['Backend', backend.mode === 'native' ? 'Native Rust' : 'WASM'],
+      ['Encode Speed', `${res.encode_mb_s.toFixed(2)} MB/s`],
+      ['Decode Speed', `${res.decode_mb_s.toFixed(2)} MB/s`],
+      ['Compression', `${res.ratio.toFixed(2)}x`],
+      ['Raw -> Encoded', `${res.raw_bytes} -> ${res.encoded_bytes} B`],
+    ]);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function boot() {
+  setupTabs();
+  $('train-corpus').value = PRESETS.english;
+
+  document.querySelectorAll('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.preset;
+      $('train-corpus').value = PRESETS[key];
+      if (key === 'utf8') $('opt-alphabet').value = 'utf8';
+      else $('opt-alphabet').value = 'bytes';
+    });
+  });
+
+  $('btn-train').addEventListener('click', handleTrain);
+  $('btn-encode').addEventListener('click', handleEncode);
+  $('btn-encode-histogram').addEventListener('click', () => handleEncodeHistogram(false));
+  $('histogram-format').addEventListener('change', () => {
+    if (activeCodec && lastHistogramContent !== null) {
+      handleEncodeHistogram(true);
+    }
+  });
+  $('btn-copy-histogram').addEventListener('click', async () => {
+    if (lastHistogramContent === null) return;
+    try {
+      await navigator.clipboard.writeText(lastHistogramContent);
+      toast(`Copied ${lastHistogramFormat.toUpperCase()} histogram to clipboard`);
+    } catch {
+      toast('Clipboard copy failed', true);
+    }
+  });
+  $('btn-download-histogram').addEventListener('click', () => {
+    if (lastHistogramContent === null) return;
+    const mime =
+      lastHistogramFormat === 'svg'
+        ? 'image/svg+xml;charset=utf-8'
+        : lastHistogramFormat === 'json'
+        ? 'application/json;charset=utf-8'
+        : 'text/plain;charset=utf-8';
+    const blob = new Blob([lastHistogramContent], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bit-length-histogram.${lastHistogramFormat}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast(`Downloaded bit-length-histogram.${lastHistogramFormat}`);
+  });
+  $('btn-decode').addEventListener('click', handleDecode);
+  $('btn-roundtrip').addEventListener('click', async () => {
+    await handleEncode();
+    await handleDecode();
+  });
+  $('btn-analyze').addEventListener('click', handleAnalyze);
+  $('btn-sort-check').addEventListener('click', handleSortCheck);
+  $('btn-bench').addEventListener('click', handleBench);
+
+  async function handleGenerate() {
+    if (!activeCodec || !backend) return toast('Train or import a codec first', true);
+    const symbols = Math.max(1, Math.min(8192, Number($('gen-symbols').value) || 256));
+    const seed = Math.max(0, Number($('gen-seed').value) || 0);
+    const stopOnEos = $('gen-stop-eos').value === '1';
+    const source = $('gen-source').value;
+    let randomBytes = null;
+    if (source === 'crypto' && globalThis.crypto?.getRandomValues) {
+      randomBytes = new Uint8Array(Math.max(256, symbols * 4 + 128));
+      globalThis.crypto.getRandomValues(randomBytes);
+    }
+    try {
+      const res = await backend.generate(activeCodec.handle, {
+        symbols,
+        seed,
+        stopOnEos,
+        randomBytes,
+      });
+      lastGeneratedText = res.text || '';
+      $('btn-copy-generated').disabled = !lastGeneratedText.length;
+      $('gen-output').textContent = lastGeneratedText || '(empty)';
+      const spacedHex = (res.hex_bits || '').replace(/(.{2})/g, '$1 ').trim();
+      $('gen-hex').textContent = spacedHex || '—';
+      const avgBits = res.symbols > 0 ? (res.bits_consumed / res.symbols).toFixed(2) : '—';
+      renderMetrics($('gen-metrics'), [
+        ['Symbols', res.symbols],
+        ['Output Bytes', `${res.bytes} B`],
+        ['Random Bits Used', `${res.bits_consumed} b`],
+        ['Avg Bits / Sym', `${avgBits} b`],
+        ['Hit EOS', res.hit_eos ? 'Yes' : 'No'],
+        ['Latency', `${(res.elapsedMs ?? 0).toFixed(3)} ms`],
+      ]);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  $('btn-generate').addEventListener('click', handleGenerate);
+  $('btn-generate-random').addEventListener('click', () => {
+    const nextSeed = Math.floor(Math.random() * 0xffffffff);
+    $('gen-seed').value = String(nextSeed);
+    $('gen-source').value = 'seed';
+    handleGenerate();
+  });
+  $('btn-copy-generated').addEventListener('click', async () => {
+    if (!lastGeneratedText) return;
+    try {
+      await navigator.clipboard.writeText(lastGeneratedText);
+      toast('Copied generated output to clipboard');
+    } catch {
+      toast('Clipboard write failed', true);
+    }
+  });
+
+  $('btn-load-corpus-file').addEventListener('click', () => $('corpus-file-input').click());
+  $('corpus-file-input').addEventListener('change', async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    $('train-corpus').value = await file.text();
+    toast(`Loaded ${file.name} (${file.size} bytes)`);
+  });
+
+  $('btn-import-ecdc').addEventListener('click', () => $('import-ecdc-input').click());
+  $('import-ecdc-input').addEventListener('change', async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file || !backend) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const info = await backend.loadCodec(bytes);
+      updateCodecStatus(info);
+      toast(`Imported ${file.name} as codec #${info.handle}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-export-ecdc').addEventListener('click', async () => {
+    if (!activeCodec || !backend) return;
+    try {
+      const bytes = await backend.saveCodec(activeCodec.handle);
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `codec-order${activeCodec.order}-${activeCodec.strategy}.ecdc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast(`Exported ${bytes.length} bytes (.ecdc)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Language Classification Lab handlers
+  async function ensureLabModels(forceRetrain = false) {
+    const strategy = $('lab-strategy').value;
+    const order = Number($('lab-order').value) || 0;
+    const key = `${strategy}:${order}`;
+    if (!forceRetrain && labModels && labModels.key === key) {
+      return labModels;
+    }
+    $('lab-model-status').textContent = `Training 6 ${strategy} (k=${order}) language codecs…`;
+    const t0 = performance.now();
+    const models = [];
+    for (const lang of LAB_LANGUAGES) {
+      const info = await backend.train(textEnc.encode(lang.corpus), {
+        order,
+        max_states: 256,
+        alphabet: 'bytes',
+        strategy,
+        framing: 'eos_delimited',
+      });
+      models.push({ code: lang.code, name: lang.name, handle: info.handle });
+    }
+    const elapsed = performance.now() - t0;
+    labModels = { key, strategy, order, models };
+    $('lab-model-status').textContent =
+      `Ready: 6 ${strategy} codecs (k=${order}) trained in ${elapsed.toFixed(1)} ms`;
+    return labModels;
+  }
+
+  async function handleLabClassify(forceRetrain = false) {
+    const text = $('lab-input').value.trim();
+    if (!text) return toast('Enter text to classify', true);
+    try {
+      const suite = await ensureLabModels(forceRetrain);
+      const bytes = textEnc.encode(text);
+      const t0 = performance.now();
+      const scores = [];
+      for (const m of suite.models) {
+        const { content: jsonText } = await backend.encodeHistogram(m.handle, bytes, 'json');
+        const hist = JSON.parse(jsonText);
+        scores.push({
+          code: m.code,
+          name: m.name,
+          handle: m.handle,
+          mean_bits: hist.mean_bits,
+          total_bits: hist.total_bits,
+          total_tokens: hist.total_tokens,
+        });
+      }
+      scores.sort((a, b) => a.mean_bits - b.mean_bits);
+      const elapsedMs = performance.now() - t0;
+
+      const winner = scores[0];
+      const runnerUp = scores[1];
+      const margin = runnerUp.mean_bits - winner.mean_bits;
+      const maxMean = scores[scores.length - 1].mean_bits;
+      const minMean = winner.mean_bits;
+
+      $('lab-banner').innerHTML =
+        `<div class="banner ok">Predicted: <strong>${winner.name} (${winner.code.toUpperCase()})</strong>` +
+        ` — ${winner.mean_bits.toFixed(3)} bits/token (margin +${margin.toFixed(3)} b/tok over ${runnerUp.name})</div>`;
+
+      renderMetrics($('lab-metrics'), [
+        ['Predicted Language', `${winner.name} (${winner.code.toUpperCase()})`],
+        ['Winning Mean', `${winner.mean_bits.toFixed(3)} b/tok`],
+        ['Runner-Up Margin', `+${margin.toFixed(3)} b/tok`],
+        ['Strategy / Order', `${suite.strategy} (k=${suite.order})`],
+        ['6-Model Latency', `${elapsedMs.toFixed(2)} ms`],
+      ]);
+
+      $('lab-ranking-body').innerHTML = scores
+        .map((s, idx) => {
+          const delta = s.mean_bits - minMean;
+          const pct = maxMean > minMean ? 25 + ((s.mean_bits - minMean) / (maxMean - minMean)) * 75 : 50;
+          const barColor = idx === 0 ? 'var(--green)' : idx === 1 ? 'var(--accent)' : 'var(--amber)';
+          return (
+            `<tr>` +
+            `<td>#${idx + 1}</td>` +
+            `<td><strong>${s.name}</strong> <span style="color:var(--muted)">(${s.code})</span></td>` +
+            `<td style="font-family:var(--mono);color:${idx === 0 ? 'var(--green)' : 'var(--text)'}">${s.mean_bits.toFixed(3)}</td>` +
+            `<td style="font-family:var(--mono)">${s.total_bits}</td>` +
+            `<td style="font-family:var(--mono);color:${idx === 0 ? 'var(--green)' : 'var(--muted)'}">${idx === 0 ? 'WINNER' : `+${delta.toFixed(3)}`}</td>` +
+            `<td style="min-width:140px"><div style="height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden"><div style="width:${pct.toFixed(1)}%;height:100%;background:${barColor}"></div></div></td>` +
+            `</tr>`
+          );
+        })
+        .join('');
+
+      const [winSvg, runSvg] = await Promise.all([
+        backend.encodeHistogram(winner.handle, bytes, 'svg'),
+        backend.encodeHistogram(runnerUp.handle, bytes, 'svg'),
+      ]);
+      $('lab-hist-winner-title').textContent = `Winner: ${winner.name} (${winner.mean_bits.toFixed(3)} b/tok)`;
+      $('lab-hist-winner').innerHTML = winSvg.content;
+      $('lab-hist-runnerup-title').textContent = `Runner-Up: ${runnerUp.name} (${runnerUp.mean_bits.toFixed(3)} b/tok)`;
+      $('lab-hist-runnerup').innerHTML = runSvg.content;
+      toast(`Classified as ${winner.name} (+${margin.toFixed(3)} b/tok margin) in ${elapsedMs.toFixed(1)} ms`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  document.querySelectorAll('[data-lab-sample]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.dataset.labSample;
+      const entry = LAB_LANGUAGES.find((l) => l.code === code);
+      if (entry) $('lab-input').value = entry.sample;
+    });
+  });
+  $('btn-lab-classify').addEventListener('click', () => handleLabClassify(false));
+  $('btn-lab-retrain').addEventListener('click', () => handleLabClassify(true));
+  $('lab-strategy').addEventListener('change', () => {
+    if (labModels) handleLabClassify(false);
+  });
+  $('lab-order').addEventListener('change', () => {
+    if (labModels) handleLabClassify(false);
+  });
+
+  let libraryCodecs = [];
+
+  async function loadCodecFromUrl(url, label, sample) {
+    if (!backend) return false;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to fetch codec (${res.status}): ${url}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const info = await backend.loadCodec(bytes);
+    updateCodecStatus(info);
+    if (sample) {
+      $('codec-plaintext').value = sample;
+      $('analyze-input').value = sample;
+    }
+    toast(`Loaded ${label || url} (#${info.handle}, ${info.num_states} states)`);
+    return true;
+  }
+
+  async function initPrebuiltLibrary() {
+    const sel = $('prebuilt-codec-select');
+    if (!sel) return;
+    try {
+      const res = await fetch('./library/catalog.json');
+      if (!res.ok) return;
+      const catalog = await res.json();
+      if (!Array.isArray(catalog.codecs) || !catalog.codecs.length) return;
+      libraryCodecs = catalog.codecs.filter(
+        (c) => !c.encoding || c.encoding === 'bytes' || c.encoding === 'utf8'
+      );
+      const groups = [
+        ['human-language', 'Human Languages'],
+        ['computer-language', 'Computer Languages'],
+        ['structured-data', 'Structured Data & Docs'],
+      ];
+      const codecRelUrl = (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}`;
+      const groupedHtml = groups
+        .map(([cat, label]) => {
+          const items = libraryCodecs.filter((c) => (c.category || 'general') === cat);
+          if (!items.length) return '';
+          const opts = items
+            .map((c) => {
+              const depthTag = c.depth ? ` · n=${c.depth}` : '';
+              return `<option value="${codecRelUrl(c)}">${c.name}${depthTag} (${c.efficacy.compression_ratio.toFixed(2)}x)</option>`;
+            })
+            .join('');
+          return `<optgroup label="${label}">${opts}</optgroup>`;
+        })
+        .join('');
+      sel.innerHTML = '<option value="">Prebuilt Codecs…</option>' + groupedHtml;
+      sel.hidden = false;
+      sel.addEventListener('change', async () => {
+        const relUrl = sel.value;
+        if (!relUrl) return;
+        const entry = libraryCodecs.find((c) => codecRelUrl(c) === relUrl);
+        try {
+          const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : relUrl;
+          await loadCodecFromUrl(`./${relUrl}`, label, entry?.sample);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    } catch {
+      // Optional static library not present on this host.
+    }
+  }
+
+  const badge = $('backend-badge');
+  try {
+    backend = await connectBackend();
+    const health = await backend.health();
+    const libraryPromise = initPrebuiltLibrary();
+    if (backend.mode === 'native') {
+      badge.className = 'badge native';
+      badge.textContent = '⚡ Native Server';
+    } else {
+      badge.className = 'badge wasm';
+      badge.textContent = '🕸️ WebAssembly';
+    }
+
+    await libraryPromise;
+    const requestedCodec = new URLSearchParams(window.location.search).get('codec');
+    if (requestedCodec && !/^[a-z]+:/i.test(requestedCodec) && !requestedCodec.startsWith('//')) {
+      const normalized = requestedCodec.replace(/^\.?\//, '');
+      const entry = libraryCodecs.find(
+        (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}` === normalized
+      );
+      try {
+        const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : normalized;
+        await loadCodecFromUrl(`./${normalized}`, label, entry?.sample);
+        const sel = $('prebuilt-codec-select');
+        if (sel && entry) sel.value = normalized;
+      } catch (err) {
+        toast(err.message, true);
+        await handleTrain();
+      }
+    } else if (backend.mode === 'native' && health.preloaded_codec) {
+      updateCodecStatus(health.preloaded_codec);
+    } else {
+      await handleTrain();
+    }
+  } catch (err) {
+    badge.className = 'badge err';
+    badge.textContent = 'Backend Unavailable';
+    toast(err.message, true);
+  }
+}
+
+boot();

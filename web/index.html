@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ecdc — Entropy Codec Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div>
+        <h1>ecdc &middot; Entropy Codec Studio</h1>
+        <div class="subtitle">Compressive Markov Prefix-Free Code Mapping</div>
+      </div>
+      <span id="backend-badge" class="badge">Connecting…</span>
+    </div>
+    <div class="header-actions">
+      <select id="prebuilt-codec-select" class="btn" hidden aria-label="Load prebuilt codec">
+        <option value="">Prebuilt Codecs…</option>
+      </select>
+      <a class="btn" id="btn-library" href="./library/">Codec Library</a>
+      <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
+      <button class="btn" id="btn-import-ecdc">Import .ecdc</button>
+      <button class="btn" id="btn-export-ecdc" disabled>Export .ecdc</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="codec-status" class="status-bar">
+      <span>No active codec loaded yet. Train a model below or import a <strong>.ecdc</strong> file.</span>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="train">1. Train &amp; Inspect</button>
+      <button class="tab-btn" data-tab="codec">2. Encode / Decode</button>
+      <button class="tab-btn" data-tab="analyze">3. Entropy &amp; Surprisal</button>
+      <button class="tab-btn" data-tab="sort">4. Sort-Preservation</button>
+      <button class="tab-btn" data-tab="bench">5. Benchmark</button>
+      <button class="tab-btn" data-tab="generate">6. Generate</button>
+      <button class="tab-btn" data-tab="classify">7. Language Lab</button>
+    </nav>
+
+    <!-- Tab 1: Train & Inspect -->
+    <section id="tab-train" class="panel active">
+      <div class="card">
+        <h2>
+          <span>Model Configuration</span>
+          <span class="btn-row" style="margin:0">
+            <button class="btn" data-preset="english">Preset: English</button>
+            <button class="btn" data-preset="json">Preset: JSON</button>
+            <button class="btn" data-preset="utf8">Preset: Multilingual UTF-8</button>
+          </span>
+        </h2>
+
+        <div class="form-grid">
+          <label>
+            Markov Order (k)
+            <input id="opt-order" type="number" min="0" max="4" value="2" />
+          </label>
+          <label>
+            Max States
+            <input id="opt-max-states" type="number" min="1" max="8192" value="256" />
+          </label>
+          <label>
+            Alphabet
+            <select id="opt-alphabet">
+              <option value="bytes" selected>Bytes (0..255)</option>
+              <option value="utf8">UTF-8 (Unicode)</option>
+            </select>
+          </label>
+          <label>
+            Coding Strategy
+            <select id="opt-strategy">
+              <option value="garsia_wachs" selected>Garsia-Wachs (Sort-Preserving)</option>
+              <option value="huffman">Canonical Huffman (Optimal Prefix)</option>
+              <option value="gilbert_moore">Gilbert-Moore (Sort-Preserving)</option>
+              <option value="arithmetic">Arithmetic Coder (Sort-Preserving, Fractional)</option>
+              <option value="range">Range Coder (Fast, Sort-Preserving)</option>
+            </select>
+          </label>
+          <label>
+            Framing
+            <select id="opt-framing">
+              <option value="eos_delimited" selected>EOS-Delimited (Self-Framing)</option>
+              <option value="length_declared">Length-Declared (No EOS)</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Training Corpus
+          <textarea id="train-corpus"></textarea>
+        </label>
+
+        <div class="btn-row">
+          <button class="btn primary" id="btn-train">Train &amp; Compile Codec</button>
+          <input type="file" id="corpus-file-input" hidden />
+          <button class="btn" id="btn-load-corpus-file">Load Corpus File…</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Compiled Codec Inspection</h2>
+        <div id="inspect-metrics" class="metrics-grid"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Encode / Decode -->
+    <section id="tab-codec" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Plaintext Input</h2>
+          <textarea id="codec-plaintext">The quick brown fox jumps over the lazy dog.</textarea>
+          <div class="btn-row">
+            <button class="btn primary" id="btn-encode">Encode &rarr;</button>
+            <button class="btn" id="btn-roundtrip">Verify Round-Trip</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Encoded Bitstream (Hex)</h2>
+          <div id="encode-summary" class="metrics-grid"></div>
+          <div id="encoded-hex" class="hex-box">—</div>
+          <div class="btn-row">
+            <button class="btn primary" id="btn-decode">&larr; Decode Back</button>
+          </div>
+          <div id="decoded-output" class="hex-box" style="margin-top:10px;color:var(--green)">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Encoded Token Bit-Length Histogram</span>
+          <span class="btn-row" style="margin:0">
+            <select id="histogram-format" aria-label="Histogram format">
+              <option value="svg" selected>SVG Chart</option>
+              <option value="txt">TXT Bar Chart</option>
+              <option value="json">JSON Data</option>
+            </select>
+            <button class="btn primary" id="btn-encode-histogram">Output Histogram</button>
+            <button class="btn" id="btn-copy-histogram" disabled>Copy</button>
+            <button class="btn" id="btn-download-histogram" disabled>Download</button>
+          </span>
+        </h2>
+        <div id="histogram-output" class="histogram-box">
+          <span style="color:var(--muted)">Click <strong>Encode &rarr;</strong> or <strong>Output Histogram</strong> to inspect the encoded token bit-length distribution in SVG, TXT, or JSON.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Entropy & Surprisal -->
+    <section id="tab-analyze" class="panel">
+      <div class="card">
+        <h2>Evaluation Sample</h2>
+        <textarea id="analyze-input">The quick brown fox jumps over the lazy dog. ZZZ999 unexpected burst!</textarea>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-analyze">Analyze Entropy &amp; Surprisal</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Information-Theoretic Metrics</h2>
+        <div id="analyze-metrics" class="metrics-grid"></div>
+        <h2 style="margin-top:14px">
+          <span>Per-Symbol Surprisal Heatmap</span>
+          <span style="font-size:0.76rem;color:var(--muted);font-weight:400">Hover any symbol for state &amp; bit length</span>
+        </h2>
+        <div id="surprisal-heatmap" class="heatmap">—</div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Sort-Preservation -->
+    <section id="tab-sort" class="panel">
+      <div class="card">
+        <h2>Lexicographical Sort-Order Keys (one per line)</h2>
+        <textarea id="sort-keys">a
+ab
+abc
+abd
+alpha
+beta
+the
+the quick
+the quick brown
+zebra</textarea>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-sort-check">Verify Lexicographical Order</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Verification Result</h2>
+        <div id="sort-banner"></div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Encoded Hex</th>
+                <th>Bytes</th>
+                <th>Original Rank</th>
+                <th>Encoded Rank</th>
+              </tr>
+            </thead>
+            <tbody id="sort-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Benchmark -->
+    <section id="tab-bench" class="panel">
+      <div class="card">
+        <h2>Throughput Benchmark</h2>
+        <div class="form-grid" style="max-width:420px">
+          <label>
+            Iterations
+            <input id="bench-iters" type="number" min="1" max="5000" value="200" />
+          </label>
+        </div>
+        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
+          Benchmarks encode and decode throughput on the current Training Corpus using the active backend
+          (native Rust server vs. browser WebAssembly).
+        </p>
+        <button class="btn primary" id="btn-bench">Run Benchmark</button>
+      </div>
+      <div class="card">
+        <h2>Results</h2>
+        <div id="bench-metrics" class="metrics-grid"></div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Generative Output (Random Bitstream Decode) -->
+    <section id="tab-generate" class="panel">
+      <div class="card">
+        <h2>Generative Random-Bitstream Decoding</h2>
+        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
+          Feeds a uniform random bitstream into the active Markov prefix-free decoder, sampling
+          synthetic output from the codec's dyadic distribution <code>P(s | c) = 2<sup>-&ell;</sup></code>.
+        </p>
+        <div class="form-grid">
+          <label>
+            Symbols to Generate
+            <input id="gen-symbols" type="number" min="1" max="8192" value="256" />
+          </label>
+          <label>
+            PRNG Seed (SplitMix64)
+            <input id="gen-seed" type="number" min="0" max="9007199254740991" value="42" />
+          </label>
+          <label>
+            Random Source
+            <select id="gen-source">
+              <option value="seed" selected>Deterministic Seed (SplitMix64)</option>
+              <option value="crypto">Browser CSPRNG (crypto.getRandomValues)</option>
+            </select>
+          </label>
+          <label>
+            EOS Handling
+            <select id="gen-stop-eos">
+              <option value="0" selected>Skip EOS (generate full length)</option>
+              <option value="1">Stop on EOS codeword</option>
+            </select>
+          </label>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="btn-generate">Generate Output</button>
+          <button class="btn" id="btn-generate-random">Random Seed &amp; Generate</button>
+          <button class="btn" id="btn-copy-generated" disabled>Copy Output</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sampling Metrics</h2>
+        <div id="gen-metrics" class="metrics-grid"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Decoded Generative Output</h2>
+          <pre id="gen-output" class="hex-box" style="white-space:pre-wrap;color:var(--green);min-height:140px">—</pre>
+        </div>
+        <div class="card">
+          <h2>Consumed Random Bitstream (Hex)</h2>
+          <div id="gen-hex" class="hex-box" style="min-height:140px">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 7: Language Classification Lab -->
+    <section id="tab-classify" class="panel">
+      <div class="card">
+        <h2>
+          <span>Multi-Language Classification Lab</span>
+          <span class="btn-row" style="margin:0">
+            <button class="btn" data-lab-sample="en">Sample: EN</button>
+            <button class="btn" data-lab-sample="es">Sample: ES</button>
+            <button class="btn" data-lab-sample="fr">Sample: FR</button>
+            <button class="btn" data-lab-sample="de">Sample: DE</button>
+            <button class="btn" data-lab-sample="it">Sample: IT</button>
+            <button class="btn" data-lab-sample="pt">Sample: PT</button>
+          </span>
+        </h2>
+        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
+          Trains 6 compact byte-level Markov codecs (English, Spanish, French, German, Italian, Portuguese) and classifies
+          any input text by minimum mean encoded bits/token. Compare <strong>Arithmetic</strong> / <strong>Range</strong>
+          (exact fractional cross-entropy) against <strong>Canonical Huffman</strong> and <strong>Garsia-Wachs</strong>.
+        </p>
+
+        <div class="form-grid" style="max-width:680px">
+          <label>
+            Coding Strategy
+            <select id="lab-strategy">
+              <option value="arithmetic" selected>Arithmetic Coder (Fractional, Sort-Preserving)</option>
+              <option value="range">Range Coder (Fast, Fractional)</option>
+              <option value="huffman">Canonical Huffman (Dyadic Prefix)</option>
+              <option value="garsia_wachs">Garsia-Wachs (Alphabetic Prefix)</option>
+            </select>
+          </label>
+          <label>
+            Markov Order (k)
+            <input id="lab-order" type="number" min="0" max="3" value="2" />
+          </label>
+        </div>
+
+        <label>
+          Text to Classify
+          <textarea id="lab-input">Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung und prueften die Antwortzeiten unter realistischer Last.</textarea>
+        </label>
+
+        <div class="btn-row">
+          <button class="btn primary" id="btn-lab-classify">Train &amp; Classify</button>
+          <button class="btn" id="btn-lab-retrain">Retrain 6 Models</button>
+          <span id="lab-model-status" style="font-size:0.82rem;color:var(--muted)">Models not trained yet.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Classification Result</h2>
+        <div id="lab-banner"></div>
+        <div id="lab-metrics" class="metrics-grid" style="margin-top:10px"></div>
+        <div style="overflow-x:auto;margin-top:12px">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Language</th>
+                <th>Mean Bits / Token</th>
+                <th>Total Bits</th>
+                <th>Delta vs Winner</th>
+                <th>Relative Cost</th>
+              </tr>
+            </thead>
+            <tbody id="lab-ranking-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2 id="lab-hist-winner-title">Winner Bit-Length Histogram (SVG)</h2>
+          <div id="lab-hist-winner" class="histogram-box">
+            <span style="color:var(--muted)">Run <strong>Train &amp; Classify</strong> to compare winner vs runner-up histograms.</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2 id="lab-hist-runnerup-title">Runner-Up Bit-Length Histogram (SVG)</h2>
+          <div id="lab-hist-runnerup" class="histogram-box">
+            <span style="color:var(--muted)">Runner-up language histogram will appear here.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+// Zero-dependency ES6 WebAssembly bridge for `ecdc.wasm` (entropy-codec-wasm).
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export class WasmBackend {
+  constructor(instance) {
+    this.mode = 'wasm';
+    this.instance = instance;
+    this.exp = instance.exports;
+  }
+
+  static async init(wasmUrl = './ecdc.wasm') {
+    let instance;
+    try {
+      if (WebAssembly.instantiateStreaming) {
+        const res = await fetch(wasmUrl);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} fetching ${wasmUrl}`);
+        }
+        try {
+          const out = await WebAssembly.instantiateStreaming(res.clone(), {});
+          instance = out.instance;
+        } catch {
+          // Fallback for static servers without application/wasm MIME type
+          const buf = await res.arrayBuffer();
+          const out = await WebAssembly.instantiate(buf, {});
+          instance = out.instance;
+        }
+      } else {
+        const res = await fetch(wasmUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${wasmUrl}`);
+        const buf = await res.arrayBuffer();
+        const out = await WebAssembly.instantiate(buf, {});
+        instance = out.instance;
+      }
+    } catch (err) {
+      throw new Error(
+        `Failed to load WebAssembly module (${wasmUrl}): ${err.message}. ` +
+        `Build it with: cargo build --release --target wasm32-unknown-unknown -p entropy-codec-wasm ` +
+        `and copy target/wasm32-unknown-unknown/release/ecdc_wasm.wasm to web/ecdc.wasm`
+      );
+    }
+    return new WasmBackend(instance);
+  }
+
+  _withInputBytes(bytes, fn) {
+    const len = bytes.length;
+    const ptr = len > 0 ? this.exp.ecdc_wasm_alloc(len) : 0;
+    try {
+      if (len > 0) {
+        new Uint8Array(this.exp.memory.buffer, ptr, len).set(bytes);
+      }
+      return fn(ptr, len);
+    } finally {
+      if (len > 0) {
+        this.exp.ecdc_wasm_dealloc(ptr, len);
+      }
+    }
+  }
+
+  _readResultBytes() {
+    const ptr = this.exp.ecdc_wasm_result_ptr();
+    const len = this.exp.ecdc_wasm_result_len();
+    return new Uint8Array(this.exp.memory.buffer, ptr, len).slice();
+  }
+
+  _readError() {
+    const ptr = this.exp.ecdc_wasm_error_ptr();
+    const len = this.exp.ecdc_wasm_error_len();
+    if (len === 0) return 'Unknown WASM error';
+    return decoder.decode(new Uint8Array(this.exp.memory.buffer, ptr, len));
+  }
+
+  async health() {
+    return { mode: 'wasm', version: '0.1.0', threads: false, preloaded_codec: null };
+  }
+
+  async train(corpusBytes, opts) {
+    const alphaId = opts.alphabet === 'utf8' ? 1 : 0;
+    const stratId =
+      opts.strategy === 'gilbert_moore'
+        ? 1
+        : opts.strategy === 'garsia_wachs'
+        ? 2
+        : opts.strategy === 'arithmetic'
+        ? 3
+        : opts.strategy === 'range'
+        ? 4
+        : 0;
+    const framingId = opts.framing === 'length_declared' ? 0 : 1;
+
+    const handle = this._withInputBytes(corpusBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_train(
+        ptr,
+        len,
+        opts.order ?? 1,
+        opts.max_states ?? 256,
+        alphaId,
+        stratId,
+        framingId
+      )
+    );
+    if (handle < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  async loadCodec(ecdcBytes) {
+    const handle = this._withInputBytes(ecdcBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_load_codec(ptr, len)
+    );
+    if (handle < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  async saveCodec(handle) {
+    const rc = this.exp.ecdc_wasm_save_codec(handle);
+    if (rc < 0) throw new Error(this._readError());
+    return this._readResultBytes();
+  }
+
+  async inspect(handle) {
+    const rc = this.exp.ecdc_wasm_inspect(handle);
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  async encode(handle, inputBytes, useEos) {
+    const t0 = performance.now();
+    const rc = this._withInputBytes(inputBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_encode(handle, ptr, len, useEos ? 1 : 0)
+    );
+    const elapsedMs = performance.now() - t0;
+    if (rc < 0) throw new Error(this._readError());
+    return { bytes: this._readResultBytes(), elapsedMs };
+  }
+
+  async encodeHistogram(handle, inputBytes, format = 'svg') {
+    const fmtId = format === 'txt' ? 1 : format === 'svg' ? 2 : 0;
+    const t0 = performance.now();
+    const rc = this._withInputBytes(inputBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_encode_histogram(handle, ptr, len, fmtId)
+    );
+    const elapsedMs = performance.now() - t0;
+    if (rc < 0) throw new Error(this._readError());
+    const content = decoder.decode(this._readResultBytes());
+    return { content, format, elapsedMs };
+  }
+
+  async decode(handle, encodedBytes, expectedLen, useEos) {
+    const t0 = performance.now();
+    const rc = this._withInputBytes(encodedBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_decode(handle, ptr, len, expectedLen ?? 0, useEos ? 1 : 0)
+    );
+    const elapsedMs = performance.now() - t0;
+    if (rc < 0) throw new Error(this._readError());
+    return { bytes: this._readResultBytes(), elapsedMs };
+  }
+
+  async analyze(handle, inputBytes) {
+    const rc = this._withInputBytes(inputBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_analyze(handle, ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  async sortCheck(handle, keysText) {
+    const bytes = encoder.encode(keysText);
+    const rc = this._withInputBytes(bytes, (ptr, len) =>
+      this.exp.ecdc_wasm_sort_check(handle, ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  async bench(handle, inputBytes, iters = 100, useEos = false) {
+    let encBytes = new Uint8Array(0);
+    const t0 = performance.now();
+    for (let i = 0; i < iters; i++) {
+      const r = await this.encode(handle, inputBytes, useEos);
+      encBytes = r.bytes;
+    }
+    const encSec = (performance.now() - t0) / 1000;
+
+    const t1 = performance.now();
+    for (let i = 0; i < iters; i++) {
+      await this.decode(handle, encBytes, inputBytes.length, useEos);
+    }
+    const decSec = (performance.now() - t1) / 1000;
+
+    const totalMb = (inputBytes.length * iters) / (1024 * 1024);
+    return {
+      raw_bytes: inputBytes.length,
+      encoded_bytes: encBytes.length,
+      ratio: encBytes.length > 0 ? inputBytes.length / encBytes.length : 1,
+      encode_mb_s: encSec > 0 ? totalMb / encSec : 0,
+      decode_mb_s: decSec > 0 ? totalMb / decSec : 0,
+      iters,
+    };
+  }
+
+  async generate(handle, { symbols = 256, seed = 42, stopOnEos = false, randomBytes = null } = {}) {
+    const t0 = performance.now();
+    const seedLo = seed >>> 0;
+    const seedHi = Math.floor(seed / 0x100000000) >>> 0;
+    const rc = randomBytes && randomBytes.length
+      ? this._withInputBytes(randomBytes, (ptr, len) =>
+          this.exp.ecdc_wasm_generate(handle, ptr, len, symbols, seedLo, seedHi, stopOnEos ? 1 : 0)
+        )
+      : this.exp.ecdc_wasm_generate(handle, 0, 0, symbols, seedLo, seedHi, stopOnEos ? 1 : 0);
+    const elapsedMs = performance.now() - t0;
+    if (rc < 0) throw new Error(this._readError());
+    const data = JSON.parse(decoder.decode(this._readResultBytes()));
+    data.elapsedMs = elapsedMs;
+    return data;
+  }
+}

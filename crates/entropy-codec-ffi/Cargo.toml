@@ -1,0 +1,14 @@
+[package]
+name = "entropy-codec-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "C-ABI linkable library for entropy-codec"
+
+[lib]
+name = "entropy_codec"
+crate-type = ["cdylib", "staticlib"]
+doc = false
+
+[dependencies]
+entropy-codec = { path = "../entropy-codec", default-features = false }

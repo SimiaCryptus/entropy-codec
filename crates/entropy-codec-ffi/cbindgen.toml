@@ -1,0 +1,4 @@
+language = "C"
+include_guard = "ENTROPY_CODEC_H"
+cpp_compat = true
+tab_width = 4

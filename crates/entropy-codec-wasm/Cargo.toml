@@ -1,0 +1,13 @@
+[package]
+name = "entropy-codec-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency WebAssembly bindings for entropy-codec"
+
+[lib]
+name = "ecdc_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+entropy-codec = { path = "../entropy-codec", default-features = false }

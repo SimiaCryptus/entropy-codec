@@ -1,0 +1,1023 @@
+mod server;
+
+use std::env;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::process;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use entropy_codec::{
+    analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, trace_surprisal, AlphabetKind,
+    ByteBpeTokenizer, ByteCode, CodeStrategy, CodecConfig, CompiledCodec, Framing,
+    HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer, Transcoder, Utf8Code, VarIntCode,
+};
+
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("ecdc error: {}", err);
+        process::exit(1);
+    }
+}
+
+fn usage() {
+    eprintln!(
+        "\
+ecdc — entropy-codec CLI (EOS-delimited framing by default)
+
+USAGE:
+  ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
+  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--histogram <json|txt|svg>]
+  ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--length <N>]
+  ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>]
+  ecdc analyze --codec <model.ecdc> [--bpe <merges.txt>] <input> [--json] [--surprisal]
+  ecdc inspect <model.ecdc>
+  ecdc bench --codec <model.ecdc> [--bpe <merges.txt>] <input> [--iters <N>]
+  ecdc generate --codec <model.ecdc> [--bpe <merges.txt>] [--symbols <N>] [--seed <U64>] [--random-in <file>] [--stop-on-eos] [-o <output>]
+  ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
+
+TRAIN OPTIONS:
+  --order <N>                             Markov order (default: 1)
+  --alphabet <bytes|ascii|utf8|tokens>    Alphabet type (default: bytes)
+  --bpe-vocab <N>                         Target vocab size for --alphabet tokens (default: 512)
+  --bpe-out <path>                        Output path for BPE merge table (default: <model>.bpe.txt)
+  --sort-preserving                       Use Garsia-Wachs optimal alphabetic codes
+  --gilbert-moore                         Use Gilbert-Moore alphabetic codes
+  --arithmetic                            Use bit-renormalizing arithmetic coder (sort-preserving)
+  --range                                 Use byte-renormalizing range coder (fast, sort-preserving)
+  --cdf-bits <N>                          CDF precision bits for --arithmetic/--range (10..=15, default: 14)
+  --max-states <N>                        Maximum Markov states (default: 256)
+  --min-count <N>                         Minimum context count (default: 4)
+  --max-code-len <N>                      Maximum codeword length in bits (default: 15)
+  --length-declared                       Compile without EOS sentinel (default: EOS-delimited)"
+    );
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
+        usage();
+        return Ok(());
+    }
+
+    match args[0].as_str() {
+        "train" => cmd_train(&args[1..]),
+        "encode" => cmd_encode(&args[1..]),
+        "decode" => cmd_decode(&args[1..]),
+        "transcode" => cmd_transcode(&args[1..]),
+        "analyze" => cmd_analyze(&args[1..]),
+        "inspect" => cmd_inspect(&args[1..]),
+        "bench" => cmd_bench(&args[1..]),
+        "generate" => cmd_generate(&args[1..]),
+        "ui" => cmd_ui(&args[1..]),
+        other => Err(format!("unknown subcommand '{}'. Run `ecdc --help`.", other)),
+    }
+}
+
+fn save_bpe_file(path: &str, bpe: &ByteBpeTokenizer) -> Result<(), String> {
+    let mut out = String::new();
+    out.push_str("# entropy-codec ByteBpeTokenizer merges (left right -> 256 + line_idx)\n");
+    for &(a, b) in bpe.merges() {
+        out.push_str(&format!("{} {}\n", a, b));
+    }
+    fs::write(path, out).map_err(|e| format!("failed to write BPE merges '{}': {}", path, e))
+}
+
+fn load_bpe_file(path: &str) -> Result<ByteBpeTokenizer, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("failed to read BPE merges '{}': {}", path, e))?;
+    let mut merges = Vec::new();
+    for (lineno, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let a: u32 = parts
+            .next()
+            .ok_or_else(|| format!("invalid BPE merge on line {}", lineno + 1))?
+            .parse()
+            .map_err(|_| format!("invalid token ID on line {}", lineno + 1))?;
+        let b: u32 = parts
+            .next()
+            .ok_or_else(|| format!("invalid BPE merge on line {}", lineno + 1))?
+            .parse()
+            .map_err(|_| format!("invalid token ID on line {}", lineno + 1))?;
+        merges.push((a, b));
+    }
+    ByteBpeTokenizer::from_merges(&merges).map_err(|e| e.to_string())
+}
+
+fn bytes_to_ascii_syms(data: &[u8]) -> Result<Vec<u32>, String> {
+    let mut syms = Vec::with_capacity(data.len());
+    for (idx, &b) in data.iter().enumerate() {
+        if b >= 128 {
+            return Err(format!("non-ASCII byte 0x{:02x} at offset {}", b, idx));
+        }
+        syms.push(b as u32);
+    }
+    Ok(syms)
+}
+
+fn ascii_syms_to_bytes(syms: &[u32]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(syms.len());
+    for &s in syms {
+        if s >= 128 {
+            return Err(format!("decoded symbol {} out of 7-bit ASCII range", s));
+        }
+        out.push(s as u8);
+    }
+    Ok(out)
+}
+
+fn cmd_train(args: &[String]) -> Result<(), String> {
+    let mut inputs = Vec::new();
+    let mut output: Option<String> = None;
+    let mut order = 1usize;
+    let mut alphabet_mode = String::from("bytes");
+    let mut bpe_vocab = 512u32;
+    let mut bpe_out: Option<String> = None;
+    let mut strategy = CodeStrategy::CanonicalHuffman;
+    let mut max_states = 256usize;
+    let mut min_count = 4u64;
+    let mut max_code_len = 15u8;
+    let mut cdf_bits = entropy_codec::DEFAULT_CDF_BITS;
+    let mut framing = Framing::EosDelimited; // CLI default
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => {
+                i += 1;
+                output = Some(args.get(i).ok_or("missing value for -o")?.clone());
+            }
+            "--order" => {
+                i += 1;
+                order = args
+                    .get(i)
+                    .ok_or("missing value for --order")?
+                    .parse()
+                    .map_err(|_| "invalid --order")?;
+            }
+            "--alphabet" => {
+                i += 1;
+                alphabet_mode = args.get(i).ok_or("missing value for --alphabet")?.clone();
+                if !matches!(
+                    alphabet_mode.as_str(),
+                    "bytes" | "ascii" | "utf8" | "tokens"
+                ) {
+                    return Err(format!("unsupported alphabet '{}'", alphabet_mode));
+                }
+            }
+            "--bpe-vocab" => {
+                i += 1;
+                bpe_vocab = args
+                    .get(i)
+                    .ok_or("missing value for --bpe-vocab")?
+                    .parse()
+                    .map_err(|_| "invalid --bpe-vocab")?;
+            }
+            "--bpe-out" => {
+                i += 1;
+                bpe_out = Some(args.get(i).ok_or("missing value for --bpe-out")?.clone());
+            }
+            "--sort-preserving" => strategy = CodeStrategy::GarsiaWachs,
+            "--gilbert-moore" => strategy = CodeStrategy::GilbertMoore,
+            "--arithmetic" => strategy = CodeStrategy::Arithmetic,
+            "--range" => strategy = CodeStrategy::Range,
+            "--cdf-bits" => {
+                i += 1;
+                cdf_bits = args
+                    .get(i)
+                    .ok_or("missing value for --cdf-bits")?
+                    .parse()
+                    .map_err(|_| "invalid --cdf-bits")?;
+            }
+            "--max-states" => {
+                i += 1;
+                max_states = args
+                    .get(i)
+                    .ok_or("missing value for --max-states")?
+                    .parse()
+                    .map_err(|_| "invalid --max-states")?;
+            }
+            "--min-count" => {
+                i += 1;
+                min_count = args
+                    .get(i)
+                    .ok_or("missing value for --min-count")?
+                    .parse()
+                    .map_err(|_| "invalid --min-count")?;
+            }
+            "--max-code-len" => {
+                i += 1;
+                max_code_len = args
+                    .get(i)
+                    .ok_or("missing value for --max-code-len")?
+                    .parse()
+                    .map_err(|_| "invalid --max-code-len")?;
+            }
+            "--length-declared" => framing = Framing::LengthDeclared,
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            path => inputs.push(path.to_string()),
+        }
+        i += 1;
+    }
+
+    let out_path = output.ok_or("missing required -o <model.ecdc>")?;
+    if inputs.is_empty() {
+        return Err("at least one corpus input file is required".into());
+    }
+
+    let mut raw_chunks = Vec::with_capacity(inputs.len());
+    for path in &inputs {
+        let data = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+        raw_chunks.push((path.as_str(), data));
+    }
+
+    let (alphabet, trained_bpe) = match alphabet_mode.as_str() {
+        "bytes" => (AlphabetKind::Bytes, None),
+        "ascii" => (AlphabetKind::Tokens { vocab_size: 128 }, None),
+        "utf8" => (AlphabetKind::Utf8, None),
+        "tokens" => {
+            if bpe_vocab < 257 {
+                return Err("--bpe-vocab must be >= 257".into());
+            }
+            // Train BPE on up to 64 KiB of the corpus for fast, representative merge learning.
+            let mut sample = Vec::new();
+            for (_, chunk) in &raw_chunks {
+                if sample.len() >= 65_536 {
+                    break;
+                }
+                let take = (65_536 - sample.len()).min(chunk.len());
+                sample.extend_from_slice(&chunk[..take]);
+            }
+            let bpe = ByteBpeTokenizer::train(&sample, bpe_vocab);
+            let bpe_path = bpe_out.unwrap_or_else(|| {
+                if let Some(stem) = out_path.strip_suffix(".ecdc") {
+                    format!("{}.bpe.txt", stem)
+                } else {
+                    format!("{}.bpe.txt", out_path)
+                }
+            });
+            save_bpe_file(&bpe_path, &bpe)?;
+            eprintln!(
+                "Trained Byte-BPE tokenizer -> {} (vocab_size={}, merges={})",
+                bpe_path,
+                bpe.vocab_size(),
+                bpe.merges().len()
+            );
+            (
+                AlphabetKind::Tokens {
+                    vocab_size: bpe.vocab_size(),
+                },
+                Some(bpe),
+            )
+        }
+        _ => unreachable!(),
+    };
+
+    let mut mcfg = MarkovConfig {
+        alphabet,
+        order,
+        max_states,
+        min_context_count: min_count,
+        ..MarkovConfig::default()
+    };
+    if alphabet == AlphabetKind::Utf8 && max_states == 256 {
+        mcfg.max_states = 512;
+    }
+
+    let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
+    for (path, data) in &raw_chunks {
+        match alphabet {
+            AlphabetKind::Bytes => trainer.feed_bytes(data),
+            AlphabetKind::Utf8 => {
+                let text = String::from_utf8(data.clone())
+                    .map_err(|_| format!("'{}' is not valid UTF-8", path))?;
+                trainer.feed_str(&text);
+            }
+            AlphabetKind::Tokens { vocab_size } => {
+                if let Some(ref bpe) = trained_bpe {
+                    let tokens = bpe.encode_bytes(data);
+                    trainer.feed_symbols(&tokens);
+                } else if vocab_size == 128 {
+                    let syms = bytes_to_ascii_syms(data)?;
+                    trainer.feed_symbols(&syms);
+                } else {
+                    return Err("tokens alphabet requires BPE tokenizer".into());
+                }
+            }
+        }
+    }
+
+    let model = trainer.build().map_err(|e| e.to_string())?;
+    let ccfg = CodecConfig {
+        strategy,
+        framing,
+        max_code_len,
+        cdf_bits,
+        ..CodecConfig::default()
+    };
+    let codec = CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?;
+    let serialized = codec.to_bytes();
+    fs::write(&out_path, &serialized)
+        .map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
+
+    eprintln!(
+        "Trained codec -> {} ({} bytes, {} states, order={}, strategy={:?}, framing={:?})",
+        out_path,
+        serialized.len(),
+        codec.num_states(),
+        codec.order(),
+        codec.strategy(),
+        codec.framing()
+    );
+    Ok(())
+}
+
+fn read_input(path: Option<&str>) -> Result<Vec<u8>, String> {
+    match path {
+        Some(p) => fs::read(p).map_err(|e| format!("failed to read '{}': {}", p, e)),
+        None => {
+            let mut buf = Vec::new();
+            io::stdin()
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("stdin read failed: {}", e))?;
+            Ok(buf)
+        }
+    }
+}
+
+fn write_output(path: Option<&str>, data: &[u8]) -> Result<(), String> {
+    match path {
+        Some(p) => fs::write(p, data).map_err(|e| format!("failed to write '{}': {}", p, e)),
+        None => io::stdout()
+            .write_all(data)
+            .map_err(|e| format!("stdout write failed: {}", e)),
+    }
+}
+
+fn load_codec_file(path: &str) -> Result<CompiledCodec, String> {
+    let bytes = fs::read(path).map_err(|e| format!("failed to read codec '{}': {}", path, e))?;
+    CompiledCodec::from_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+fn cmd_encode(args: &[String]) -> Result<(), String> {
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut histogram_fmt: Option<HistogramFormat> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            "--histogram" => {
+                i += 1;
+                let fmt_str = args
+                    .get(i)
+                    .ok_or("missing value for --histogram (expected json, txt, or svg)")?;
+                histogram_fmt = Some(HistogramFormat::parse(fmt_str).ok_or_else(|| {
+                    format!(
+                        "invalid --histogram format '{}' (expected json, txt, or svg)",
+                        fmt_str
+                    )
+                })?);
+            }
+            arg if arg.starts_with("--histogram=") => {
+                let fmt_str = &arg["--histogram=".len()..];
+                histogram_fmt = Some(HistogramFormat::parse(fmt_str).ok_or_else(|| {
+                    format!(
+                        "invalid --histogram format '{}' (expected json, txt, or svg)",
+                        fmt_str
+                    )
+                })?);
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            p => input_path = Some(p.to_string()),
+        }
+        i += 1;
+    }
+
+    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let input = read_input(input_path.as_deref())?;
+
+    if let Some(fmt) = histogram_fmt {
+        let hist = match codec.alphabet() {
+            AlphabetKind::Bytes => codec.encode_bytes_histogram(&input),
+            AlphabetKind::Utf8 => {
+                let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
+                codec.encode_str_histogram(&s)
+            }
+            AlphabetKind::Tokens { vocab_size } => {
+                let syms = if let Some(bp) = bpe_path.as_deref() {
+                    load_bpe_file(bp)?.encode_bytes(&input)
+                } else if vocab_size == 128 {
+                    bytes_to_ascii_syms(&input)?
+                } else {
+                    return Err("tokens codec requires --bpe <merges.txt>".into());
+                };
+                codec.encode_symbols_histogram(&syms)
+            }
+        }
+        .map_err(|e| e.to_string())?;
+
+        let mut rendered = hist.render(fmt);
+        if fmt == HistogramFormat::Json && !rendered.ends_with('\n') {
+            rendered.push('\n');
+        }
+        return write_output(output_path.as_deref(), rendered.as_bytes());
+    }
+
+    let encoded = match (codec.alphabet(), codec.framing()) {
+        (AlphabetKind::Bytes, Framing::EosDelimited) => codec.encode_bytes_eos(&input),
+        (AlphabetKind::Bytes, Framing::LengthDeclared) => codec.encode_bytes(&input),
+        (AlphabetKind::Utf8, Framing::EosDelimited) => {
+            let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
+            codec.encode_str_eos(&s)
+        }
+        (AlphabetKind::Utf8, Framing::LengthDeclared) => {
+            let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
+            codec.encode_str(&s)
+        }
+        (AlphabetKind::Tokens { vocab_size }, framing) => {
+            let syms = if let Some(bp) = bpe_path.as_deref() {
+                load_bpe_file(bp)?.encode_bytes(&input)
+            } else if vocab_size == 128 {
+                bytes_to_ascii_syms(&input)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            };
+            match framing {
+                Framing::EosDelimited => codec.encode_symbols_eos(&syms),
+                Framing::LengthDeclared => codec.encode_symbols(&syms),
+            }
+        }
+    }
+    .map_err(|e| e.to_string())?;
+
+    write_output(output_path.as_deref(), &encoded)
+}
+
+fn cmd_decode(args: &[String]) -> Result<(), String> {
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut length: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            "--length" | "-n" => {
+                i += 1;
+                length = Some(
+                    args.get(i)
+                        .ok_or("missing --length")?
+                        .parse()
+                        .map_err(|_| "invalid --length")?,
+                );
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            p => input_path = Some(p.to_string()),
+        }
+        i += 1;
+    }
+
+    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let input = read_input(input_path.as_deref())?;
+
+    let decoded = match (codec.alphabet(), codec.framing(), length) {
+        (AlphabetKind::Bytes, Framing::EosDelimited, None) => codec.decode_bytes_eos(&input),
+        (AlphabetKind::Bytes, _, Some(n)) => codec.decode_bytes_exact(&input, n),
+        (AlphabetKind::Bytes, Framing::LengthDeclared, None) => {
+            return Err("length-declared codec requires --length <N> to decode".into());
+        }
+        (AlphabetKind::Utf8, Framing::EosDelimited, None) => {
+            codec.decode_str_eos(&input).map(|s| s.into_bytes())
+        }
+        (AlphabetKind::Utf8, _, Some(n)) => {
+            codec.decode_str_exact(&input, n).map(|s| s.into_bytes())
+        }
+        (AlphabetKind::Utf8, Framing::LengthDeclared, None) => {
+            return Err("length-declared UTF-8 codec requires --length <chars>".into());
+        }
+        (AlphabetKind::Tokens { vocab_size }, framing, len) => {
+            let syms = match (framing, len) {
+                (Framing::EosDelimited, None) => codec.decode_symbols_eos(&input),
+                (_, Some(n)) => codec.decode_symbols_exact(&input, n),
+                (Framing::LengthDeclared, None) => {
+                    return Err("length-declared tokens codec requires --length <N>".into());
+                }
+            }
+            .map_err(|e| e.to_string())?;
+            let bytes = if let Some(bp) = bpe_path.as_deref() {
+                load_bpe_file(bp)?
+                    .decode_bytes(&syms)
+                    .map_err(|e| e.to_string())?
+            } else if vocab_size == 128 {
+                ascii_syms_to_bytes(&syms)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            };
+            Ok(bytes)
+        }
+    }
+    .map_err(|e| e.to_string())?;
+
+    write_output(output_path.as_deref(), &decoded)
+}
+
+fn cmd_transcode(args: &[String]) -> Result<(), String> {
+    let mut from: Option<String> = None;
+    let mut to: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--from" => {
+                i += 1;
+                from = Some(args.get(i).ok_or("missing --from")?.clone());
+            }
+            "--to" => {
+                i += 1;
+                to = Some(args.get(i).ok_or("missing --to")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            p => input_path = Some(p.to_string()),
+        }
+        i += 1;
+    }
+
+    let from = from.ok_or("missing --from")?;
+    let to = to.ok_or("missing --to")?;
+    let input = read_input(input_path.as_deref())?;
+
+    let (out, _count) = match (from.as_str(), to.as_str()) {
+        ("bytes", "varint") => Transcoder::new(ByteCode, VarIntCode).transcode_all(&input),
+        ("varint", "bytes") => Transcoder::new(VarIntCode, ByteCode).transcode_all(&input),
+        ("utf8", "varint") => Transcoder::new(Utf8Code, VarIntCode).transcode_all(&input),
+        ("varint", "utf8") => Transcoder::new(VarIntCode, Utf8Code).transcode_all(&input),
+        ("bytes", "bytes") => Transcoder::new(ByteCode, ByteCode).transcode_all(&input),
+        ("utf8", "utf8") => Transcoder::new(Utf8Code, Utf8Code).transcode_all(&input),
+        _ => {
+            return Err(format!(
+                "unsupported transcode pair '{}' -> '{}'",
+                from, to
+            ))
+        }
+    }
+    .map_err(|e| e.to_string())?;
+
+    write_output(output_path.as_deref(), &out)
+}
+
+fn cmd_analyze(args: &[String]) -> Result<(), String> {
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut json = false;
+    let mut show_surprisal = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing --bpe")?.clone());
+            }
+            "--json" => json = true,
+            "--surprisal" => show_surprisal = true,
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            p => input_path = Some(p.to_string()),
+        }
+        i += 1;
+    }
+
+    let input = read_input(input_path.as_deref())?;
+    let Some(cpath) = codec_path else {
+        let stats = analyze_bytes(&input, 2);
+        if json {
+            println!(
+                "{{\"symbols\":{},\"unique\":{},\"h0\":{:.6},\"h1\":{:.6},\"h2\":{:.6}}}",
+                stats.symbol_count,
+                stats.unique_symbols,
+                stats.conditional_entropies[0],
+                stats.conditional_entropies[1],
+                stats.conditional_entropies[2]
+            );
+        } else {
+            println!("Symbols: {}", stats.symbol_count);
+            println!("Unique:  {}", stats.unique_symbols);
+            for (k, h) in stats.conditional_entropies.iter().enumerate() {
+                println!("H_{}:     {:.4} bits/sym", k, h);
+            }
+        }
+        return Ok(());
+    };
+
+    let codec = load_codec_file(&cpath)?;
+    let (metrics, syms) = match codec.alphabet() {
+        AlphabetKind::Bytes => {
+            let m = evaluate_codec_bytes(&codec, &input).map_err(|e| e.to_string())?;
+            let syms: Vec<u32> = input.iter().map(|&b| b as u32).collect();
+            (m, syms)
+        }
+        AlphabetKind::Utf8 => {
+            let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
+            let syms: Vec<u32> = s.chars().map(|c| c as u32).collect();
+            let m = evaluate_codec_symbols(&codec, &syms, s.len()).map_err(|e| e.to_string())?;
+            (m, syms)
+        }
+        AlphabetKind::Tokens { vocab_size } => {
+            let raw_bytes = input.len();
+            let syms = if let Some(bp) = bpe_path.as_deref() {
+                load_bpe_file(bp)?.encode_bytes(&input)
+            } else if vocab_size == 128 {
+                bytes_to_ascii_syms(&input)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            };
+            let m = evaluate_codec_symbols(&codec, &syms, raw_bytes).map_err(|e| e.to_string())?;
+            (m, syms)
+        }
+    };
+
+    if json {
+        println!(
+            "{{\"symbols\":{},\"total_bits\":{},\"bits_per_symbol\":{:.6},\"empirical_h0\":{:.6},\"empirical_h_order\":{:.6},\"redundancy_bits\":{:.6},\"compression_ratio\":{:.6}}}",
+            metrics.symbol_count,
+            metrics.total_bits,
+            metrics.bits_per_symbol,
+            metrics.empirical_h0,
+            metrics.empirical_h_order,
+            metrics.redundancy_bits,
+            metrics.compression_ratio
+        );
+    } else {
+        println!("Symbols:           {}", metrics.symbol_count);
+        println!("Total bits:        {} ({} bytes)", metrics.total_bits, (metrics.total_bits + 7) / 8);
+        println!("Bits / symbol:     {:.4}", metrics.bits_per_symbol);
+        println!("Empirical H_0:     {:.4} bits/sym", metrics.empirical_h0);
+        println!(
+            "Empirical H_{}:     {:.4} bits/sym",
+            codec.order(),
+            metrics.empirical_h_order
+        );
+        println!("Redundancy:        {:+.4} bits/sym", metrics.redundancy_bits);
+        println!("Compression ratio: {:.3}x", metrics.compression_ratio);
+    }
+
+    if show_surprisal {
+        let trace = trace_surprisal(&codec, &syms).map_err(|e| e.to_string())?;
+        println!(
+            "Surprisal trace: mean={:.3} bits, max={:.2} bits (showing top 10 highest-cost positions)",
+            trace.mean_bits, trace.max_surprisal_bits
+        );
+        let mut ranked = trace.entries;
+        ranked.sort_by(|a, b| {
+            b.surprisal_bits
+                .total_cmp(&a.surprisal_bits)
+                .then_with(|| a.index.cmp(&b.index))
+        });
+        for e in ranked.into_iter().take(10) {
+            if codec.strategy().is_arithmetic() {
+                println!(
+                    "  idx={:<6} sym={:<6} state={:<4} bits={:.3}",
+                    e.index, e.symbol, e.state, e.surprisal_bits
+                );
+            } else {
+                println!(
+                    "  idx={:<6} sym={:<6} state={:<4} bits={}",
+                    e.index, e.symbol, e.state, e.code_bits
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+fn cmd_inspect(args: &[String]) -> Result<(), String> {
+    let path = args.first().ok_or("usage: ecdc inspect <model.ecdc>")?;
+    let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+    let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
+
+    println!("File:             {} ({} bytes on disk)", path, raw.len());
+    println!("Alphabet:         {:?}", codec.alphabet());
+    println!("Markov order:     {}", codec.order());
+    println!("Strategy:         {:?}", codec.strategy());
+    println!("Sort-preserving:  {}", codec.strategy().is_sort_preserving());
+    println!("Framing:          {:?}", codec.framing());
+    println!("States:           {}", codec.num_states());
+    if codec.strategy().is_arithmetic() {
+        println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
+    } else {
+        println!("Max code length:  {} bits", codec.max_code_len());
+    }
+    println!("Runtime memory:   {} bytes", codec.memory_footprint_bytes());
+    Ok(())
+}
+
+fn cmd_bench(args: &[String]) -> Result<(), String> {
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut iters = 20usize;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing --bpe")?.clone());
+            }
+            "--iters" => {
+                i += 1;
+                iters = args
+                    .get(i)
+                    .ok_or("missing --iters")?
+                    .parse()
+                    .map_err(|_| "invalid --iters")?;
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            p => input_path = Some(p.to_string()),
+        }
+        i += 1;
+    }
+
+    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let input = read_input(input_path.as_deref())?;
+    let total_mb = (input.len() * iters) as f64 / (1024.0 * 1024.0);
+
+    match codec.alphabet() {
+        AlphabetKind::Bytes => {
+            let mut enc_buf = vec![0u8; input.len() * 3 + 64];
+            let mut dec_buf = vec![0u8; input.len()];
+
+            let t0 = Instant::now();
+            let mut enc_len = 0;
+            for _ in 0..iters {
+                enc_len = codec
+                    .encode_bytes_into(&input, &mut enc_buf)
+                    .map_err(|e| e.to_string())?;
+            }
+            let enc_dt = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            for _ in 0..iters {
+                codec
+                    .decode_bytes_into_exact(&enc_buf[..enc_len], &mut dec_buf)
+                    .map_err(|e| e.to_string())?;
+            }
+            let dec_dt = t1.elapsed().as_secs_f64();
+
+            assert_eq!(dec_buf, input);
+            println!(
+                "Input: {} bytes -> Encoded: {} bytes ({:.2}x)",
+                input.len(),
+                enc_len,
+                input.len() as f64 / enc_len.max(1) as f64
+            );
+            println!("Encode: {:.2} MB/s ({} iters)", total_mb / enc_dt, iters);
+            println!("Decode: {:.2} MB/s ({} iters)", total_mb / dec_dt, iters);
+        }
+        AlphabetKind::Utf8 => {
+            let text = String::from_utf8(input.clone()).map_err(|_| "input is not valid UTF-8")?;
+            let syms: Vec<u32> = text.chars().map(|c| c as u32).collect();
+            let t0 = Instant::now();
+            let mut enc = Vec::new();
+            for _ in 0..iters {
+                enc = codec.encode_symbols(&syms).map_err(|e| e.to_string())?;
+            }
+            let enc_dt = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            let mut dec = Vec::new();
+            for _ in 0..iters {
+                dec = codec
+                    .decode_symbols_exact(&enc, syms.len())
+                    .map_err(|e| e.to_string())?;
+            }
+            let dec_dt = t1.elapsed().as_secs_f64();
+            assert_eq!(dec, syms);
+            println!(
+                "Input: {} bytes -> Encoded: {} bytes ({:.2}x)",
+                input.len(),
+                enc.len(),
+                input.len() as f64 / enc.len().max(1) as f64
+            );
+            println!("Encode: {:.2} MB/s ({} iters)", total_mb / enc_dt, iters);
+            println!("Decode: {:.2} MB/s ({} iters)", total_mb / dec_dt, iters);
+        }
+        AlphabetKind::Tokens { vocab_size } => {
+            let syms = if let Some(bp) = bpe_path.as_deref() {
+                load_bpe_file(bp)?.encode_bytes(&input)
+            } else if vocab_size == 128 {
+                bytes_to_ascii_syms(&input)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            };
+            let t0 = Instant::now();
+            let mut enc = Vec::new();
+            for _ in 0..iters {
+                enc = codec.encode_symbols(&syms).map_err(|e| e.to_string())?;
+            }
+            let enc_dt = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            let mut dec = Vec::new();
+            for _ in 0..iters {
+                dec = codec
+                    .decode_symbols_exact(&enc, syms.len())
+                    .map_err(|e| e.to_string())?;
+            }
+            let dec_dt = t1.elapsed().as_secs_f64();
+            assert_eq!(dec, syms);
+            println!(
+                "Input: {} bytes -> Encoded: {} bytes ({:.2}x)",
+                input.len(),
+                enc.len(),
+                input.len() as f64 / enc.len().max(1) as f64
+            );
+            println!("Encode: {:.2} MB/s ({} iters)", total_mb / enc_dt, iters);
+            println!("Decode: {:.2} MB/s ({} iters)", total_mb / dec_dt, iters);
+        }
+    }
+    Ok(())
+}
+
+fn cmd_generate(args: &[String]) -> Result<(), String> {
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut random_in: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut symbols: usize = 256;
+    let mut seed: Option<u64> = None;
+    let mut stop_on_eos = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing --bpe")?.clone());
+            }
+            "--symbols" | "-n" => {
+                i += 1;
+                symbols = args
+                    .get(i)
+                    .ok_or("missing --symbols")?
+                    .parse()
+                    .map_err(|_| "invalid --symbols")?;
+            }
+            "--seed" => {
+                i += 1;
+                seed = Some(
+                    args.get(i)
+                        .ok_or("missing --seed")?
+                        .parse()
+                        .map_err(|_| "invalid --seed")?,
+                );
+            }
+            "--random-in" => {
+                i += 1;
+                random_in = Some(args.get(i).ok_or("missing --random-in")?.clone());
+            }
+            "--stop-on-eos" => stop_on_eos = true,
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            flag => return Err(format!("unknown flag '{}'", flag)),
+        }
+        i += 1;
+    }
+
+    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let used_seed = seed.unwrap_or_else(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x5EED_CAFE_BABE_1234)
+    });
+
+    let gen = if let Some(ref rand_path) = random_in {
+        let rand_bytes = fs::read(rand_path)
+            .map_err(|e| format!("failed to read random input '{}': {}", rand_path, e))?;
+        codec
+            .generate_symbols_from_bytes(&rand_bytes, symbols, stop_on_eos)
+            .map_err(|e| e.to_string())?
+    } else {
+        codec
+            .generate_symbols(symbols, used_seed, stop_on_eos)
+            .map_err(|e| e.to_string())?
+    };
+
+    let out_bytes: Vec<u8> = match codec.alphabet() {
+        AlphabetKind::Bytes => gen.symbols.iter().map(|&s| s as u8).collect(),
+        AlphabetKind::Utf8 => {
+            let mut s = String::with_capacity(gen.symbols.len());
+            for &cp in &gen.symbols {
+                if let Some(ch) = char::from_u32(cp) {
+                    s.push(ch);
+                }
+            }
+            s.into_bytes()
+        }
+        AlphabetKind::Tokens { vocab_size } => {
+            if let Some(bp) = bpe_path.as_deref() {
+                load_bpe_file(bp)?
+                    .decode_bytes(&gen.symbols)
+                    .map_err(|e| e.to_string())?
+            } else if vocab_size == 128 {
+                ascii_syms_to_bytes(&gen.symbols)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            }
+        }
+    };
+
+    eprintln!(
+        "Generated {} symbols ({} bytes) from {} random bits (seed={}, hit_eos={})",
+        gen.symbols.len(),
+        out_bytes.len(),
+        gen.bits_consumed,
+        used_seed,
+        gen.hit_eos
+    );
+    write_output(output_path.as_deref(), &out_bytes)
+}
+
+fn cmd_ui(args: &[String]) -> Result<(), String> {
+    let mut host = String::from("127.0.0.1");
+    let mut port = 7878u16;
+    let mut codec_path: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--host" => {
+                i += 1;
+                host = args.get(i).ok_or("missing --host")?.clone();
+            }
+            "--port" | "-p" => {
+                i += 1;
+                port = args
+                    .get(i)
+                    .ok_or("missing --port")?
+                    .parse()
+                    .map_err(|_| "invalid --port")?;
+            }
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            flag => return Err(format!("unknown flag '{}'", flag)),
+        }
+        i += 1;
+    }
+
+    server::run_ui_server(&host, port, codec_path.as_deref())
+}

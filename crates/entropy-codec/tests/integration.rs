@@ -1,0 +1,803 @@
+use entropy_codec::{
+    analyze_bytes, evaluate_codec_bytes, kl_divergence_bytes, trace_surprisal, ByteBpeTokenizer,
+    ByteCode, CodeStrategy, CodecConfig, CompiledCodec, FixedWidthCode, Framing, MarkovConfig,
+    MarkovTrainer, StaticPrefixCode, Tokenizer, Transcoder, Utf8Code, VarIntCode,
+};
+
+const SAMPLE_CORPUS: &[u8] = b"\
+The quick brown fox jumps over the lazy dog. \
+Compressive mapping between prefix-free codes generalizes Huffman coding, \
+n-gram Markov models, UTF-8 charsets, LLM tokenizers, and sort-preserving alphabetic trees. \
+In information theory, Shannon entropy bounds the expected length of any prefix-free code. \
+Higher-order Markov models capture local statistical structure and reduce conditional entropy. \
+The quick brown fox jumps over the lazy dog again and again.";
+
+/// Deterministic xorshift64 PRNG for property/fuzz tests without external crates.
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn range(&mut self, max: usize) -> usize {
+        (self.next() as usize) % max
+    }
+}
+
+#[test]
+fn markov_orders_and_strategies_roundtrip_length_declared_and_eos() {
+    let strategies = [
+        CodeStrategy::CanonicalHuffman,
+        CodeStrategy::GilbertMoore,
+        CodeStrategy::GarsiaWachs,
+    ];
+    let framings = [Framing::LengthDeclared, Framing::EosDelimited];
+
+    for &order in &[0usize, 1, 2, 3] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &strategies {
+            for &framing in &framings {
+                let codec = CompiledCodec::compile(
+                    &model,
+                    CodecConfig::default()
+                        .with_strategy(strategy)
+                        .with_framing(framing),
+                )
+                .unwrap();
+
+                // Verify serialization round-trip preserves exact codec behavior
+                let bytes = codec.to_bytes();
+                let reloaded = CompiledCodec::from_bytes(&bytes).unwrap();
+
+                let inputs: &[&[u8]] = &[
+                    b"",
+                    b"a",
+                    b"The quick brown fox jumps over the lazy dog.",
+                    &[0u8, 1, 2, 127, 128, 254, 255],
+                    SAMPLE_CORPUS,
+                ];
+
+                for &inp in inputs {
+                    // Length-declared always works on any codec
+                    let enc = reloaded.encode_bytes(inp).unwrap();
+                    let dec = reloaded.decode_bytes_exact(&enc, inp.len()).unwrap();
+                    assert_eq!(dec.as_slice(), inp);
+
+                    // Zero-alloc slice path
+                    let mut enc_buf = vec![0u8; inp.len() * 3 + 16];
+                    let enc_n = reloaded.encode_bytes_into(inp, &mut enc_buf).unwrap();
+                    assert_eq!(&enc_buf[..enc_n], enc.as_slice());
+                    let mut dec_buf = vec![0u8; inp.len()];
+                    reloaded
+                        .decode_bytes_into_exact(&enc_buf[..enc_n], &mut dec_buf)
+                        .unwrap();
+                    assert_eq!(dec_buf.as_slice(), inp);
+
+                    // EOS-delimited when configured
+                    if framing == Framing::EosDelimited {
+                        let enc_eos = reloaded.encode_bytes_eos(inp).unwrap();
+                        let dec_eos = reloaded.decode_bytes_eos(&enc_eos).unwrap();
+                        assert_eq!(dec_eos.as_slice(), inp);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn higher_order_markov_improves_compression() {
+    let mut ratios = Vec::new();
+    for order in 0..=2 {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+        let codec = CompiledCodec::compile(&model, CodecConfig::huffman()).unwrap();
+        let metrics = evaluate_codec_bytes(&codec, SAMPLE_CORPUS).unwrap();
+        ratios.push(metrics.compression_ratio);
+    }
+    assert!(
+        ratios[0] > 1.3,
+        "order-0 should compress English text, got {:.2}x",
+        ratios[0]
+    );
+    assert!(
+        ratios[1] > ratios[0],
+        "order-1 ({:.2}x) should beat order-0 ({:.2}x)",
+        ratios[1],
+        ratios[0]
+    );
+    assert!(
+        ratios[2] > ratios[1],
+        "order-2 ({:.2}x) should beat order-1 ({:.2}x)",
+        ratios[2],
+        ratios[1]
+    );
+}
+
+#[test]
+fn sort_preserving_markov_bytes_property() {
+    let mut rng = Rng(0xDEAD_BEEF_CAFE_1234);
+
+    for &order in &[0usize, 1, 2] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &[CodeStrategy::GarsiaWachs, CodeStrategy::GilbertMoore] {
+            // EOS-delimited guarantees exact lexicographical order for ALL variable-length strings,
+            // including when one string is a strict prefix of another!
+            let codec = CompiledCodec::compile(
+                &model,
+                CodecConfig::default()
+                    .with_strategy(strategy)
+                    .with_framing(Framing::EosDelimited),
+            )
+            .unwrap();
+
+            let mut keys: Vec<Vec<u8>> = vec![
+                b"".to_vec(),
+                b"a".to_vec(),
+                b"ab".to_vec(),
+                b"abc".to_vec(),
+                b"abd".to_vec(),
+                b"the".to_vec(),
+                b"the ".to_vec(),
+                b"the quick".to_vec(),
+                b"the quick brown".to_vec(),
+                vec![0, 0, 0],
+                vec![0, 0, 1],
+                vec![255],
+                vec![255, 0],
+                vec![255, 255],
+            ];
+            for _ in 0..80 {
+                let len = rng.range(24);
+                let mut k = Vec::with_capacity(len);
+                for _ in 0..len {
+                    k.push((rng.next() & 0xFF) as u8);
+                }
+                keys.push(k);
+            }
+
+            let encoded: Vec<Vec<u8>> = keys
+                .iter()
+                .map(|k| codec.encode_bytes_eos(k).unwrap())
+                .collect();
+
+            for i in 0..keys.len() {
+                for j in 0..keys.len() {
+                    assert_eq!(
+                        keys[i].cmp(&keys[j]),
+                        encoded[i].cmp(&encoded[j]),
+                        "sort-order mismatch (order={}, strategy={:?}) for {:?} vs {:?}",
+                        order,
+                        strategy,
+                        keys[i],
+                        keys[j]
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn utf8_sparse_sort_preserving_and_huffman_roundtrip() {
+    let corpus = "Hello, world! こんにちは世界! Привет мир! 🦀🔥🚀 αβγδεζ";
+    let mut trainer = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+    trainer.feed_str(corpus);
+    let model = trainer.build().unwrap();
+
+    // 1. Canonical Huffman UTF-8 (uses Escape + raw UTF-8 for unseen codepoints)
+    let huff = CompiledCodec::compile(
+        &model,
+        CodecConfig::huffman().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+    let unseen_text = "Hello! Unseen emoji: 🦄✨ and kanji: 漢字";
+    let enc = huff.encode_str_eos(unseen_text).unwrap();
+    let dec = huff.decode_str_eos(&enc).unwrap();
+    assert_eq!(dec, unseen_text);
+
+    // 2. Sort-preserving Garsia-Wachs UTF-8 (uses interval leaves + big-endian offset)
+    let gw = CompiledCodec::compile(
+        &model,
+        CodecConfig::sort_preserving().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+    let gw_reloaded = CompiledCodec::from_bytes(&gw.to_bytes()).unwrap();
+
+    let strings = [
+        "",
+        "A",
+        "AB",
+        "Hello",
+        "Hello!",
+        "Hello, world!",
+        "αβγ",
+        "αβδ",
+        "Привет",
+        "こんにちは",
+        "漢字",
+        "🦀",
+        "🦄",
+    ];
+    let encs: Vec<Vec<u8>> = strings
+        .iter()
+        .map(|s| gw_reloaded.encode_str_eos(s).unwrap())
+        .collect();
+
+    for (s, e) in strings.iter().zip(encs.iter()) {
+        assert_eq!(gw_reloaded.decode_str_eos(e).unwrap(), *s);
+    }
+    for i in 0..strings.len() {
+        for j in 0..strings.len() {
+            assert_eq!(
+                strings[i].cmp(strings[j]),
+                encs[i].cmp(&encs[j]),
+                "UTF-8 sort mismatch for {:?} vs {:?}",
+                strings[i],
+                strings[j]
+            );
+        }
+    }
+}
+
+#[test]
+fn bpe_tokenizer_and_llm_token_stream_codec() {
+    let bpe = ByteBpeTokenizer::train(SAMPLE_CORPUS, 300);
+    let tokens = bpe.tokenize(core::str::from_utf8(SAMPLE_CORPUS).unwrap());
+
+    let mut trainer = MarkovTrainer::new(MarkovConfig::tokens(bpe.vocab_size(), 1)).unwrap();
+    trainer.feed_symbols(&tokens);
+    let model = trainer.build().unwrap();
+
+    for &strategy in &[CodeStrategy::CanonicalHuffman, CodeStrategy::GarsiaWachs] {
+        let codec = CompiledCodec::compile(
+            &model,
+            CodecConfig::default()
+                .with_strategy(strategy)
+                .with_framing(Framing::LengthDeclared),
+        )
+        .unwrap();
+        let reloaded = CompiledCodec::from_bytes(&codec.to_bytes()).unwrap();
+
+        let encoded = reloaded.encode_symbols(&tokens).unwrap();
+        let decoded_tokens = reloaded.decode_symbols_exact(&encoded, tokens.len()).unwrap();
+        assert_eq!(decoded_tokens, tokens);
+
+        let restored_text = bpe.detokenize(&decoded_tokens).unwrap();
+        assert_eq!(restored_text.as_bytes(), SAMPLE_CORPUS);
+    }
+}
+
+#[test]
+fn direct_prefix_code_transcoding() {
+    // 1. ByteCode <-> VarIntCode
+    let data = b"Transcoding between prefix-free codes!";
+    let (varint_bytes, count) = Transcoder::new(ByteCode, VarIntCode)
+        .transcode_all(data)
+        .unwrap();
+    assert_eq!(count, data.len());
+    let restored = Transcoder::new(VarIntCode, ByteCode)
+        .transcode_exact(&varint_bytes, count)
+        .unwrap();
+    assert_eq!(restored.as_slice(), data);
+
+    // 2. Utf8Code <-> CompiledCodec (EOS-delimited)
+    let text = "UTF-8 direct transcoding 🦀!";
+    let mut trainer = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+    trainer.feed_str(text);
+    let model = trainer.build().unwrap();
+    let codec = CompiledCodec::compile(
+        &model,
+        CodecConfig::huffman().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+
+    let (compressed, sym_count) = codec
+        .encode_from_prefix_code(&Utf8Code, text.as_bytes())
+        .unwrap();
+    assert_eq!(sym_count, text.chars().count());
+    let back_to_utf8 = codec
+        .decode_to_prefix_code(&Utf8Code, &compressed, None)
+        .unwrap();
+    assert_eq!(back_to_utf8.as_slice(), text.as_bytes());
+
+    // 3. StaticPrefixCode <-> FixedWidthCode
+    let static_code = StaticPrefixCode::new(&[
+        (0, 0b0, 1),
+        (1, 0b10, 2),
+        (2, 0b110, 3),
+        (3, 0b111, 3),
+    ])
+    .unwrap();
+    let fixed = FixedWidthCode::with_bits(2).unwrap();
+    let src_bytes = [0b00_01_10_11u8, 0b11_10_01_00u8]; // 8 symbols: 0,1,2,3,3,2,1,0
+    let compressed_static = Transcoder::new(fixed, static_code.clone())
+        .transcode_exact(&src_bytes, 8)
+        .unwrap();
+    let back_fixed = Transcoder::new(static_code, fixed)
+        .transcode_exact(&compressed_static, 8)
+        .unwrap();
+    assert_eq!(back_fixed, src_bytes);
+}
+
+#[test]
+fn analysis_and_surprisal_metrics() {
+    let stats = analyze_bytes(SAMPLE_CORPUS, 2);
+    assert!(stats.conditional_entropies[0] > stats.conditional_entropies[1]);
+    assert!(stats.conditional_entropies[1] > stats.conditional_entropies[2]);
+
+    let kl_same = kl_divergence_bytes(SAMPLE_CORPUS, SAMPLE_CORPUS);
+    let kl_diff = kl_divergence_bytes(SAMPLE_CORPUS, b"zzzzzzzzzzzzzzzzzzzzzzzzz");
+    assert!(kl_same < kl_diff);
+
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(1)).unwrap();
+    trainer.feed_bytes(SAMPLE_CORPUS);
+    let model = trainer.build().unwrap();
+    let codec = CompiledCodec::compile(&model, CodecConfig::huffman()).unwrap();
+
+    let test_syms: Vec<u32> = b"the quick ZZZ".iter().map(|&b| b as u32).collect();
+    let trace = trace_surprisal(&codec, &test_syms).unwrap();
+    assert_eq!(trace.entries.len(), test_syms.len());
+    // Rare 'Z' should cost more bits than common 'e' or ' '
+    let z_bits = trace.entries.last().unwrap().code_bits;
+    let space_bits = trace.entries[3].code_bits;
+    assert!(z_bits > space_bits);
+}
+
+#[test]
+fn malformed_inputs_never_panic() {
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(1)).unwrap();
+    trainer.feed_bytes(SAMPLE_CORPUS);
+    let model = trainer.build().unwrap();
+    let codec = CompiledCodec::compile(
+        &model,
+        CodecConfig::huffman().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+    let valid_ecdc = codec.to_bytes();
+
+    // Corrupted .ecdc bytes (flipped bits, truncations, random bytes)
+    let mut rng = Rng(0x1234_5678_9ABC_DEF0);
+    for len in [0usize, 1, 4, 16, 27, 28, valid_ecdc.len() - 1] {
+        assert!(CompiledCodec::from_bytes(&valid_ecdc[..len]).is_err());
+    }
+    for _ in 0..50 {
+        let mut corrupted = valid_ecdc.clone();
+        let idx = rng.range(corrupted.len());
+        corrupted[idx] ^= 1 << (rng.next() % 8);
+        assert!(CompiledCodec::from_bytes(&corrupted).is_err());
+    }
+
+    // Arbitrary random bitstreams into decode_bytes_eos / decode_bytes_exact must not panic
+    for _ in 0..100 {
+        let len = rng.range(64);
+        let mut garbage = Vec::with_capacity(len);
+        for _ in 0..len {
+            garbage.push((rng.next() & 0xFF) as u8);
+        }
+        let _ = codec.decode_bytes_eos(&garbage);
+        let _ = codec.decode_bytes_exact(&garbage, 100);
+    }
+}
+
+#[test]
+fn bit_length_histogram_encoding() {
+    use entropy_codec::HistogramFormat;
+
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(1)).unwrap();
+    trainer.feed_bytes(SAMPLE_CORPUS);
+    let model = trainer.build().unwrap();
+    let codec = CompiledCodec::compile(
+        &model,
+        CodecConfig::sort_preserving().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+
+    let payload = b"The quick brown fox jumps over the lazy dog.";
+    let (enc_eos, hist_eos) = codec.encode_bytes_eos_with_histogram(payload).unwrap();
+    let enc_plain = codec.encode_bytes_eos(payload).unwrap();
+    assert_eq!(enc_eos, enc_plain);
+
+    let hist_only = codec.encode_bytes_histogram(payload).unwrap();
+    assert_eq!(hist_eos, hist_only);
+    assert_eq!(hist_eos.total_tokens(), payload.len());
+    assert!(hist_eos.total_bits() > 0);
+    assert!(hist_eos.min_bits() >= 1);
+    assert!(hist_eos.max_bits() >= hist_eos.min_bits());
+
+    // Sum of bin counts equals total_tokens and weighted sum equals total_bits
+    let sum_counts: usize = hist_eos.bins().values().sum();
+    let sum_bits: usize = hist_eos.bins().iter().map(|(&b, &c)| b as usize * c).sum();
+    assert_eq!(sum_counts, payload.len());
+    assert_eq!(sum_bits, hist_eos.total_bits());
+
+    // Verify all 3 output formats
+    let json = hist_eos.render(HistogramFormat::Json);
+    assert!(json.starts_with('{') && json.ends_with('}'));
+    assert!(json.contains("\"total_tokens\":44"));
+
+    let txt = hist_eos.render(HistogramFormat::Txt);
+    assert!(txt.contains("Bit-Length Histogram (44 tokens"));
+    assert!(txt.contains("bits |"));
+
+    let svg = hist_eos.render(HistogramFormat::Svg);
+    assert!(svg.starts_with("<svg "));
+    assert!(svg.contains("Encoded Token Bit-Length Distribution"));
+    assert!(svg.trim_end().ends_with("</svg>"));
+
+    // Also verify UTF-8 alphabet histogram
+    let mut u_trainer = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+    u_trainer.feed_str("Hello, world! こんにちは世界! 🦀🔥🚀");
+    let u_codec = CompiledCodec::compile(
+        &u_trainer.build().unwrap(),
+        CodecConfig::huffman().with_framing(Framing::EosDelimited),
+    )
+    .unwrap();
+    let sample = "Hello 🦀🦄";
+    let (u_enc, u_hist) = u_codec.encode_str_eos_with_histogram(sample).unwrap();
+    assert_eq!(u_codec.decode_str_eos(&u_enc).unwrap(), sample);
+    assert_eq!(u_hist.total_tokens(), sample.chars().count());
+    assert_eq!(u_hist, u_codec.encode_str_histogram(sample).unwrap());
+}
+
+#[test]
+fn arithmetic_and_range_roundtrip_all_orders_and_framings() {
+    let all_bytes: Vec<u8> = (0..=255u8).collect();
+    let all_ff = vec![0xFFu8; 64];
+    let payloads: Vec<&[u8]> = vec![
+        b"",
+        b"\x00",
+        b"\xFF",
+        b"The quick brown fox jumps over the lazy dog!",
+        &all_ff,
+        &all_bytes,
+        SAMPLE_CORPUS,
+    ];
+
+    for order in [0usize, 1, 2, 3] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &[CodeStrategy::Arithmetic, CodeStrategy::Range] {
+            for &framing in &[Framing::LengthDeclared, Framing::EosDelimited] {
+                let codec = CompiledCodec::compile(
+                    &model,
+                    CodecConfig::default()
+                        .with_strategy(strategy)
+                        .with_framing(framing),
+                )
+                .unwrap();
+
+                // Verify .ecdc v2 serialization roundtrip
+                let serialized = codec.to_bytes();
+                assert_eq!(serialized[4], 2, "Arithmetic/Range must serialize as .ecdc v2");
+                let reloaded = CompiledCodec::from_bytes(&serialized).unwrap();
+                assert_eq!(reloaded.strategy(), strategy);
+                assert_eq!(reloaded.framing(), framing);
+                assert_eq!(reloaded.order(), order);
+                assert_eq!(reloaded.cdf_bits(), codec.cdf_bits());
+
+                for &payload in &payloads {
+                    let enc = codec.encode_bytes(payload).unwrap();
+                    let enc2 = reloaded.encode_bytes(payload).unwrap();
+                    assert_eq!(enc, enc2);
+
+                    let dec = reloaded.decode_bytes_exact(&enc, payload.len()).unwrap();
+                    assert_eq!(
+                        dec.as_slice(),
+                        payload,
+                        "length-declared mismatch (order={}, strategy={:?}, len={})",
+                        order,
+                        strategy,
+                        payload.len()
+                    );
+
+                    // Zero-allocation slice encode/decode
+                    let mut enc_buf = vec![0u8; payload.len() * 4 + 32];
+                    let written = codec.encode_bytes_into(payload, &mut enc_buf).unwrap();
+                    assert_eq!(&enc_buf[..written], enc.as_slice());
+
+                    let mut dec_buf = vec![0u8; payload.len()];
+                    reloaded
+                        .decode_bytes_into_exact(&enc_buf[..written], &mut dec_buf)
+                        .unwrap();
+                    assert_eq!(dec_buf.as_slice(), payload);
+
+                    if framing == Framing::EosDelimited {
+                        let enc_eos = codec.encode_bytes_eos(payload).unwrap();
+                        let dec_eos = reloaded.decode_bytes_eos(&enc_eos).unwrap();
+                        assert_eq!(
+                            dec_eos.as_slice(),
+                            payload,
+                            "EOS mismatch (order={}, strategy={:?}, len={})",
+                            order,
+                            strategy,
+                            payload.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn arithmetic_and_range_strict_sort_preservation() {
+    let mut keys: Vec<Vec<u8>> = vec![
+        b"".to_vec(),
+        b"\x00".to_vec(),
+        b"\x00\x00".to_vec(),
+        b"\x00\xff".to_vec(),
+        b"a".to_vec(),
+        b"aa".to_vec(),
+        b"aaa".to_vec(),
+        b"aab".to_vec(),
+        b"ab".to_vec(),
+        b"apple".to_vec(),
+        b"application".to_vec(),
+        b"apply".to_vec(),
+        b"b".to_vec(),
+        b"banana".to_vec(),
+        b"the".to_vec(),
+        b"the quick".to_vec(),
+        b"the quick brown fox".to_vec(),
+        b"zebra".to_vec(),
+        b"\xfe".to_vec(),
+        b"\xff".to_vec(),
+        b"\xff\x00".to_vec(),
+        b"\xff\xff".to_vec(),
+    ];
+    keys.sort();
+    keys.dedup();
+
+    for order in [0usize, 1, 2] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &[CodeStrategy::Arithmetic, CodeStrategy::Range] {
+            assert!(strategy.is_sort_preserving());
+            let codec = CompiledCodec::compile(
+                &model,
+                CodecConfig::default()
+                    .with_strategy(strategy)
+                    .with_framing(Framing::EosDelimited),
+            )
+            .unwrap();
+
+            let encoded: Vec<Vec<u8>> = keys
+                .iter()
+                .map(|k| codec.encode_bytes_eos(k).unwrap())
+                .collect();
+
+            for i in 0..keys.len() {
+                for j in (i + 1)..keys.len() {
+                    assert!(
+                        encoded[i] < encoded[j],
+                        "sort-order mismatch (order={}, strategy={:?}) for {:?} ({:02x?}) vs {:?} ({:02x?})",
+                        order,
+                        strategy,
+                        keys[i],
+                        encoded[i],
+                        keys[j],
+                        encoded[j]
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn arithmetic_and_range_utf8_and_bpe_sparse_alphabets() {
+    let utf8_corpus = "Hello, world! Café résumé naïve — 日本語テスト 🚀🎉\n".repeat(16);
+    let mut trainer = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+    trainer.feed_str(&utf8_corpus);
+    let model = trainer.build().unwrap();
+
+    for &strategy in &[CodeStrategy::Arithmetic, CodeStrategy::Range] {
+        let codec = CompiledCodec::compile(
+            &model,
+            CodecConfig::default()
+                .with_strategy(strategy)
+                .with_framing(Framing::EosDelimited),
+        )
+        .unwrap();
+
+        // Reload via .ecdc v2
+        let codec = CompiledCodec::from_bytes(&codec.to_bytes()).unwrap();
+
+        // Includes unseen codepoints (Greek + rare emoji) to exercise CodeLeaf::Interval
+        let sample = "Café ΔΩ — 日本語 🛰️!";
+        let enc = codec.encode_str_eos(sample).unwrap();
+        let dec = codec.decode_str_eos(&enc).unwrap();
+        assert_eq!(dec, sample);
+
+        let enc_ld = codec.encode_str(sample).unwrap();
+        let dec_ld = codec.decode_str_exact(&enc_ld, sample.chars().count()).unwrap();
+        assert_eq!(dec_ld, sample);
+    }
+
+    // BPE token stream with Arithmetic and Range
+    let bpe = ByteBpeTokenizer::train(SAMPLE_CORPUS, 300);
+    let tokens = bpe.encode_bytes(SAMPLE_CORPUS);
+    let mut tok_trainer = MarkovTrainer::new(MarkovConfig::tokens(bpe.vocab_size(), 1)).unwrap();
+    tok_trainer.feed_symbols(&tokens);
+    let tok_model = tok_trainer.build().unwrap();
+
+    for &strategy in &[CodeStrategy::Arithmetic, CodeStrategy::Range] {
+        let codec = CompiledCodec::compile(
+            &tok_model,
+            CodecConfig::default()
+                .with_strategy(strategy)
+                .with_framing(Framing::EosDelimited),
+        )
+        .unwrap();
+        let enc = codec.encode_symbols_eos(&tokens).unwrap();
+        let dec = codec.decode_symbols_eos(&enc).unwrap();
+        assert_eq!(dec, tokens);
+    }
+}
+
+#[test]
+fn arithmetic_beats_huffman_on_skewed_distribution_and_metrics_histograms() {
+    use entropy_codec::HistogramFormat;
+
+    // 95% 'a', 5% 'b' -> H0 ~ 0.286 bits/symbol!
+    // Prefix-free Huffman cannot go below 1.0 bit/symbol, while Arithmetic/Range can!
+    let mut skewed = Vec::with_capacity(2000);
+    for i in 0..2000 {
+        if i % 20 == 0 {
+            skewed.push(b'b');
+        } else {
+            skewed.push(b'a');
+        }
+    }
+
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(0)).unwrap();
+    trainer.feed_bytes(&skewed);
+    let model = trainer.build().unwrap();
+
+    let huff = CompiledCodec::compile(&model, CodecConfig::huffman()).unwrap();
+    let arith = CompiledCodec::compile(&model, CodecConfig::arithmetic()).unwrap();
+    let range = CompiledCodec::compile(&model, CodecConfig::range()).unwrap();
+
+    let enc_huff = huff.encode_bytes(&skewed).unwrap();
+    let enc_arith = arith.encode_bytes(&skewed).unwrap();
+    let enc_range = range.encode_bytes(&skewed).unwrap();
+
+    assert!(
+        enc_arith.len() < enc_huff.len() / 2,
+        "Arithmetic ({} B) should be less than half of Huffman ({} B) on 95/5 skewed data",
+        enc_arith.len(),
+        enc_huff.len()
+    );
+    assert!(
+        enc_range.len() < enc_huff.len() / 2,
+        "Range ({} B) should be less than half of Huffman ({} B) on 95/5 skewed data",
+        enc_range.len(),
+        enc_huff.len()
+    );
+
+    // Metrics & fractional surprisal trace
+    let m_huff = evaluate_codec_bytes(&huff, &skewed).unwrap();
+    let m_arith = evaluate_codec_bytes(&arith, &skewed).unwrap();
+    let m_range = evaluate_codec_bytes(&range, &skewed).unwrap();
+
+    assert!(m_huff.bits_per_symbol >= 1.0);
+    assert!(
+        m_arith.bits_per_symbol < 0.45,
+        "expected sub-1-bit arithmetic rate, got {}",
+        m_arith.bits_per_symbol
+    );
+    assert!(
+        (m_arith.bits_per_symbol - m_range.bits_per_symbol).abs() < 1e-6,
+        "Arithmetic and Range share the same CDF and should report identical theoretical surprisal"
+    );
+    assert!(m_arith.redundancy_bits.abs() < 0.15);
+
+    let syms: Vec<u32> = skewed.iter().map(|&b| b as u32).collect();
+    let trace = trace_surprisal(&arith, &syms).unwrap();
+    assert!(trace.mean_bits < 0.45);
+    assert!(
+        trace.entries[1].surprisal_bits < 0.2,
+        "expected fractional surprisal < 0.2 bits for 95%-frequent 'a', got {}",
+        trace.entries[1].surprisal_bits
+    );
+
+    // Histograms (JSON, TXT, SVG) with fractional totals & sub-1-bit bin 0
+    let (enc_hist, hist) = arith.encode_bytes_with_histogram(&skewed).unwrap();
+    assert_eq!(enc_hist, enc_arith);
+    let hist_only = arith.encode_bytes_histogram(&skewed).unwrap();
+    assert_eq!(hist, hist_only);
+    assert_eq!(hist.total_tokens(), skewed.len());
+    assert!(hist.mean_bits() < 0.45);
+    assert!(
+        hist.bins().contains_key(&0),
+        "expected bin 0 for sub-0.5-bit symbols"
+    );
+    let json = hist.render(HistogramFormat::Json);
+    let txt = hist.render(HistogramFormat::Txt);
+    let svg = hist.render(HistogramFormat::Svg);
+    assert!(json.contains("\"total_tokens\":2000"));
+    assert!(txt.contains("0 bits |"));
+    assert!(svg.contains("<svg"));
+}
+
+#[test]
+fn arithmetic_and_range_generative_sampling() {
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(1)).unwrap();
+    trainer.feed_bytes(SAMPLE_CORPUS);
+    let model = trainer.build().unwrap();
+
+    for &strategy in &[CodeStrategy::Arithmetic, CodeStrategy::Range] {
+        let codec = CompiledCodec::compile(
+            &model,
+            CodecConfig::default()
+                .with_strategy(strategy)
+                .with_framing(Framing::EosDelimited),
+        )
+        .unwrap();
+
+        let (bytes1, out1) = codec.generate_bytes(128, 42, false).unwrap();
+        let (bytes2, out2) = codec.generate_bytes(128, 42, false).unwrap();
+        assert_eq!(bytes1, bytes2);
+        assert_eq!(out1.symbols.len(), 128);
+        assert_eq!(out2.symbols.len(), 128);
+        assert!(out1.bits_consumed > 0);
+    }
+}
+
+#[test]
+fn adaptive_arithmetic_codec_roundtrip_histograms_and_metrics() {
+    use entropy_codec::{AdaptiveArithmeticCodec, AdaptiveConfig, HistogramFormat};
+
+    let all_ff = vec![0xFFu8; 64];
+    let payloads: Vec<&[u8]> = vec![
+        b"",
+        b"a",
+        b"\xFF",
+        &all_ff,
+        b"abracadabra abracadabra abracadabra",
+        SAMPLE_CORPUS,
+    ];
+
+    for cfg in [AdaptiveConfig::order0(), AdaptiveConfig::order1()] {
+        let codec = AdaptiveArithmeticCodec::new(cfg).unwrap();
+        for &payload in &payloads {
+            let (enc, hist) = codec.encode_bytes_with_histogram(payload).unwrap();
+            let dec = codec.decode_bytes_exact(&enc, payload.len()).unwrap();
+            assert_eq!(dec.as_slice(), payload);
+            assert_eq!(hist.total_tokens(), payload.len());
+
+            let enc_eos = codec.encode_bytes_eos(payload).unwrap();
+            let dec_eos = codec.decode_bytes_eos(&enc_eos).unwrap();
+            assert_eq!(dec_eos.as_slice(), payload);
+        }
+
+        let repeated = SAMPLE_CORPUS.repeat(4);
+        let metrics = codec.evaluate_bytes(&repeated).unwrap();
+        assert!(
+            metrics.compression_ratio > 1.5,
+            "Adaptive order-{} should compress repeated corpus (got {:.2}x)",
+            cfg.order,
+            metrics.compression_ratio
+        );
+        let (_, hist) = codec.encode_bytes_with_histogram(&repeated).unwrap();
+        assert!(hist.mean_bits() > 0.0 && hist.mean_bits() < 6.0);
+        assert!(hist.render(HistogramFormat::Json).contains("\"bins\""));
+        assert!(hist.render(HistogramFormat::Svg).contains("<svg"));
+    }
+}

@@ -1,0 +1,98 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
+//! # entropy-codec
+//!
+//! Compressive mapping between prefix-free codes powered by $n$-gram Markov models.
+//!
+//! - **`#![no_std]` compatible** (`core` + `alloc`; enable the `std` feature for `std::io` adapters).
+//! - **Length-declared default framing** for library callers (zero `EOS` overhead), plus optional
+//!   **EOS-delimited framing** for self-delimiting streams and variable-length sort-preserving keys.
+//! - **Canonical Huffman** (length-limited via Package-Merge) and **sort-preserving alphabetic**
+//!   codes (**Garsia-Wachs** optimal alphabetic trees and **Gilbert-Moore**).
+//! - Generalized over **bytes**, **UTF-8**, **LLM token streams** (including a built-in `no_std`
+//!   byte-level BPE tokenizer), and arbitrary user-defined **prefix-free codes**.
+
+extern crate alloc;
+
+pub mod adaptive;
+pub mod alphabet;
+pub mod analysis;
+pub mod arith;
+pub mod bits;
+pub mod code;
+pub mod codec;
+pub mod error;
+pub mod format;
+pub mod histogram;
+pub mod model;
+
+pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
+pub use alphabet::{
+    AlphabetKind, ByteBpeTokenizer, ByteCode, FixedWidthCode, PrefixCode, StaticPrefixCode,
+    Tokenizer, Utf8Code, VarIntCode,
+};
+pub use analysis::{
+    analyze_bytes, analyze_symbols, evaluate_codec_bytes, evaluate_codec_symbols,
+    kl_divergence_bytes, trace_surprisal, CodecMetrics, CorpusStats, SurprisalEntry,
+    SurprisalTrace,
+};
+pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
+pub use bits::{BitReader, BitWriter, SliceBitWriter};
+pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
+pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder};
+pub use error::CodecError;
+pub use histogram::{BitLengthHistogram, HistogramFormat};
+pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
+
+#[cfg(feature = "std")]
+pub mod io {
+    //! Convenience `std::io` helpers when the `std` feature is enabled.
+    use crate::codec::CompiledCodec;
+    use crate::error::CodecError;
+    use std::io::{Read, Write};
+
+    /// Encodes all bytes from `reader` into `writer` using EOS-delimited framing.
+    pub fn encode_stream_eos<R: Read, W: Write>(
+        codec: &CompiledCodec,
+        reader: &mut R,
+        writer: &mut W,
+    ) -> Result<usize, std::io::Error> {
+        let mut input = Vec::new();
+        reader.read_to_end(&mut input)?;
+        let encoded = codec
+            .encode_bytes_eos(&input)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        writer.write_all(&encoded)?;
+        Ok(encoded.len())
+    }
+
+    /// Decodes an EOS-delimited stream from `reader` into `writer`.
+    pub fn decode_stream_eos<R: Read, W: Write>(
+        codec: &CompiledCodec,
+        reader: &mut R,
+        writer: &mut W,
+    ) -> Result<usize, std::io::Error> {
+        let mut input = Vec::new();
+        reader.read_to_end(&mut input)?;
+        let decoded = codec
+            .decode_bytes_eos(&input)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        writer.write_all(&decoded)?;
+        Ok(decoded.len())
+    }
+
+    /// Saves a compiled `.ecdc` codec to any `std::io::Write`.
+    pub fn save_codec<W: Write>(codec: &CompiledCodec, writer: &mut W) -> std::io::Result<()> {
+        let bytes = codec.to_bytes();
+        writer.write_all(&bytes)
+    }
+
+    /// Loads a compiled `.ecdc` codec from any `std::io::Read`.
+    pub fn load_codec<R: Read>(reader: &mut R) -> Result<CompiledCodec, CodecError> {
+        let mut buf = Vec::new();
+        reader
+            .read_to_end(&mut buf)
+            .map_err(|_| CodecError::InvalidFormat("I/O error while reading .ecdc"))?;
+        CompiledCodec::from_bytes(&buf)
+    }
+}

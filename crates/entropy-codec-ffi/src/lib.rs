@@ -1,0 +1,400 @@
+use core::slice;
+use entropy_codec::{
+    evaluate_codec_bytes, AlphabetKind, CodeStrategy, CodecConfig, CodecError, CompiledCodec,
+    Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
+};
+
+/// Opaque handle to a compiled entropy codec.
+pub struct EcdcCodec {
+    inner: CompiledCodec,
+}
+
+/// C-ABI status codes.
+#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EcdcStatus {
+    Ok = 0,
+    NullPointer = -1,
+    BufferTooSmall = -2,
+    UnexpectedEof = -3,
+    InvalidCodeword = -4,
+    InvalidSymbol = -5,
+    InvalidConfig = -6,
+    InvalidFormat = -7,
+    FramingMismatch = -8,
+    EmptyModel = -9,
+}
+
+/// C-ABI code strategy selector.
+#[repr(u32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EcdcStrategy {
+    CanonicalHuffman = 0,
+    GilbertMoore = 1,
+    GarsiaWachs = 2,
+    Arithmetic = 3,
+    Range = 4,
+}
+
+/// C-ABI framing selector.
+#[repr(u32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EcdcFraming {
+    LengthDeclared = 0,
+    EosDelimited = 1,
+}
+
+/// C-ABI output format for encoded token bit-length histograms.
+#[repr(u32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EcdcHistogramFormat {
+    Json = 0,
+    Txt = 1,
+    Svg = 2,
+}
+
+/// C-ABI summary of codec evaluation metrics.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct EcdcMetrics {
+    pub symbol_count: usize,
+    pub total_bits: usize,
+    pub bits_per_symbol: f64,
+    pub empirical_h0: f64,
+    pub empirical_h_order: f64,
+    pub redundancy_bits: f64,
+    pub compression_ratio: f64,
+}
+
+fn map_err(err: CodecError) -> EcdcStatus {
+    match err {
+        CodecError::OutputBufferTooSmall { .. } => EcdcStatus::BufferTooSmall,
+        CodecError::UnexpectedEof => EcdcStatus::UnexpectedEof,
+        CodecError::InvalidCodeword => EcdcStatus::InvalidCodeword,
+        CodecError::InvalidSymbol(_) | CodecError::InvalidUtf8 => EcdcStatus::InvalidSymbol,
+        CodecError::InvalidConfig(_) => EcdcStatus::InvalidConfig,
+        CodecError::InvalidFormat(_) => EcdcStatus::InvalidFormat,
+        CodecError::FramingMismatch => EcdcStatus::FramingMismatch,
+        CodecError::EmptyModel => EcdcStatus::EmptyModel,
+    }
+}
+
+/// Trains a byte-alphabet Markov codec directly from a corpus buffer.
+/// Caller owns the returned handle and must free it with `ecdc_codec_free`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_train_bytes(
+    corpus_ptr: *const u8,
+    corpus_len: usize,
+    order: u32,
+    max_states: u32,
+    strategy: EcdcStrategy,
+    framing: EcdcFraming,
+    out_codec: *mut *mut EcdcCodec,
+) -> EcdcStatus {
+    if out_codec.is_null() || (corpus_ptr.is_null() && corpus_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let corpus = if corpus_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(corpus_ptr, corpus_len)
+    };
+
+    let mcfg = MarkovConfig {
+        order: order as usize,
+        max_states: (max_states as usize).max(1),
+        ..MarkovConfig::bytes(order as usize)
+    };
+    let mut trainer = match MarkovTrainer::new(mcfg) {
+        Ok(t) => t,
+        Err(e) => return map_err(e),
+    };
+    trainer.feed_bytes(corpus);
+    let model = match trainer.build() {
+        Ok(m) => m,
+        Err(e) => return map_err(e),
+    };
+
+    let ccfg = CodecConfig {
+        strategy: match strategy {
+            EcdcStrategy::CanonicalHuffman => CodeStrategy::CanonicalHuffman,
+            EcdcStrategy::GilbertMoore => CodeStrategy::GilbertMoore,
+            EcdcStrategy::GarsiaWachs => CodeStrategy::GarsiaWachs,
+            EcdcStrategy::Arithmetic => CodeStrategy::Arithmetic,
+            EcdcStrategy::Range => CodeStrategy::Range,
+        },
+        framing: match framing {
+            EcdcFraming::LengthDeclared => Framing::LengthDeclared,
+            EcdcFraming::EosDelimited => Framing::EosDelimited,
+        },
+        ..CodecConfig::default()
+    };
+
+    match CompiledCodec::compile(&model, ccfg) {
+        Ok(inner) => {
+            *out_codec = Box::into_raw(Box::new(EcdcCodec { inner }));
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Loads a compiled codec from serialized `.ecdc` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_codec_load(
+    data_ptr: *const u8,
+    data_len: usize,
+    out_codec: *mut *mut EcdcCodec,
+) -> EcdcStatus {
+    if data_ptr.is_null() || out_codec.is_null() {
+        return EcdcStatus::NullPointer;
+    }
+    let bytes = slice::from_raw_parts(data_ptr, data_len);
+    match CompiledCodec::from_bytes(bytes) {
+        Ok(inner) => {
+            *out_codec = Box::into_raw(Box::new(EcdcCodec { inner }));
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Serializes a compiled codec into a caller-provided buffer.
+/// If `out_ptr` is null or `out_cap` is too small, writes the required size into `*out_len`
+/// and returns `ECDC_STATUS_BUFFER_TOO_SMALL`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_codec_save(
+    codec: *const EcdcCodec,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() {
+        return EcdcStatus::NullPointer;
+    }
+    let bytes = (*codec).inner.to_bytes();
+    *out_len = bytes.len();
+    if out_ptr.is_null() || out_cap < bytes.len() {
+        return EcdcStatus::BufferTooSmall;
+    }
+    slice::from_raw_parts_mut(out_ptr, bytes.len()).copy_from_slice(&bytes);
+    EcdcStatus::Ok
+}
+
+/// Frees a codec handle created by `ecdc_train_bytes` or `ecdc_codec_load`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_codec_free(codec: *mut EcdcCodec) {
+    if !codec.is_null() {
+        drop(Box::from_raw(codec));
+    }
+}
+
+/// Length-declared byte encode into a caller-provided output buffer.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_encode(
+    codec: *const EcdcCodec,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) || out_ptr.is_null()
+    {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let out = slice::from_raw_parts_mut(out_ptr, out_cap);
+    match (*codec).inner.encode_bytes_into(input, out) {
+        Ok(n) => {
+            *out_len = n;
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Length-declared byte decode of exactly `expected_len` bytes into `out_ptr`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_decode_exact(
+    codec: *const EcdcCodec,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    expected_len: usize,
+) -> EcdcStatus {
+    if codec.is_null()
+        || (in_ptr.is_null() && in_len > 0)
+        || (out_ptr.is_null() && expected_len > 0)
+    {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let out = if expected_len == 0 {
+        &mut []
+    } else {
+        slice::from_raw_parts_mut(out_ptr, expected_len)
+    };
+    match (*codec).inner.decode_bytes_into_exact(input, out) {
+        Ok(()) => EcdcStatus::Ok,
+        Err(e) => map_err(e),
+    }
+}
+
+/// EOS-delimited byte encode into a caller-provided output buffer.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_encode_eos(
+    codec: *const EcdcCodec,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) || out_ptr.is_null()
+    {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let out = slice::from_raw_parts_mut(out_ptr, out_cap);
+    match (*codec).inner.encode_bytes_into_eos(input, out) {
+        Ok(n) => {
+            *out_len = n;
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// EOS-delimited byte decode into a caller-provided output buffer.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_decode_eos(
+    codec: *const EcdcCodec,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    match (*codec).inner.decode_bytes_eos(input) {
+        Ok(decoded) => {
+            *out_len = decoded.len();
+            if out_ptr.is_null() || out_cap < decoded.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !decoded.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, decoded.len()).copy_from_slice(&decoded);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Evaluates codec compression/entropy metrics on a byte buffer.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_analyze_bytes(
+    codec: *const EcdcCodec,
+    data_ptr: *const u8,
+    data_len: usize,
+    out_metrics: *mut EcdcMetrics,
+) -> EcdcStatus {
+    if codec.is_null() || out_metrics.is_null() || (data_ptr.is_null() && data_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let data = if data_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(data_ptr, data_len)
+    };
+    match evaluate_codec_bytes(&(*codec).inner, data) {
+        Ok(m) => {
+            *out_metrics = EcdcMetrics {
+                symbol_count: m.symbol_count,
+                total_bits: m.total_bits,
+                bits_per_symbol: m.bits_per_symbol,
+                empirical_h0: m.empirical_h0,
+                empirical_h_order: m.empirical_h_order,
+                redundancy_bits: m.redundancy_bits,
+                compression_ratio: m.compression_ratio,
+            };
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Encodes input tokens and outputs the bit-length distribution histogram in JSON, TXT, or SVG format.
+/// If `out_ptr` is null or `out_cap` is too small, writes the required byte length into `*out_len`
+/// and returns `ECDC_BUFFER_TOO_SMALL`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_encode_histogram(
+    codec: *const EcdcCodec,
+    in_ptr: *const u8,
+    in_len: usize,
+    format: EcdcHistogramFormat,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+
+    let fmt = match format {
+        EcdcHistogramFormat::Json => HistogramFormat::Json,
+        EcdcHistogramFormat::Txt => HistogramFormat::Txt,
+        EcdcHistogramFormat::Svg => HistogramFormat::Svg,
+    };
+
+    let inner = &(*codec).inner;
+    let hist = match inner.alphabet() {
+        AlphabetKind::Bytes => inner.encode_bytes_histogram(input),
+        AlphabetKind::Utf8 => match core::str::from_utf8(input) {
+            Ok(s) => inner.encode_str_histogram(s),
+            Err(_) => return EcdcStatus::InvalidSymbol,
+        },
+        AlphabetKind::Tokens { .. } => return EcdcStatus::InvalidConfig,
+    };
+
+    match hist {
+        Ok(h) => {
+            let rendered = h.render(fmt);
+            let bytes = rendered.as_bytes();
+            *out_len = bytes.len();
+            if out_ptr.is_null() || out_cap < bytes.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !bytes.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, bytes.len()).copy_from_slice(bytes);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
