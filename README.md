@@ -37,6 +37,30 @@ entropy-codec/
 
 ---
 
+## Installation
+
+### Prebuilt Release (Linux, macOS, Windows / Git Bash)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/acharneski/entropy-codec/main/install.sh | sh
+```
+
+The installer detects your OS and CPU architecture, downloads the latest GitHub release, verifies its SHA-256 checksum, and installs `ecdc` into `~/.local/bin` (override with `ENTROPY_CODEC_INSTALL_DIR` or `--install-dir`, pin a release with `ENTROPY_CODEC_VERSION=v0.1.0` or `--version`, and control shell profile updates with `ENTROPY_CODEC_MODIFY_PATH=1|0` or `--modify-path`/`--no-modify-path`).
+
+It is also safe to source directly in `bash` or `zsh` so `~/.local/bin` is added to your current shell's `PATH` immediately:
+
+```bash
+source <(curl -fsSL https://raw.githubusercontent.com/acharneski/entropy-codec/main/install.sh)
+```
+
+### From Source (Cargo)
+
+```bash
+cargo install --path crates/entropy-codec-cli
+```
+
+---
+
 ## Quickstart
 
 ### Build & Test

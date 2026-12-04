@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check core crate (#![no_std])
+        run: cargo check -p entropy-codec --no-default-features --locked
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+      - name: Build release CLI binary
+        run: cargo build --release --locked --bin ecdc
+      - name: Smoke-test CLI binary
+        shell: bash
+        run: |
+          EXT=""
+          if [[ "${{ matrix.os }}" == windows-* ]]; then EXT=".exe"; fi
+          ./target/release/ecdc${EXT} --help
+
+  wasm-ffi-installer:
+    name: WASM, C-ABI FFI & Installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build WebAssembly module
+        run: cargo build --release --locked --target wasm32-unknown-unknown -p entropy-codec-wasm
+      - name: Build C-ABI FFI library and run C smoke test
+        run: |
+          cargo build --release --locked -p entropy-codec-ffi
+          gcc -O2 -I crates/entropy-codec-ffi/include \
+            crates/entropy-codec-ffi/tests/c_smoke.c \
+            target/release/libentropy_codec.a \
+            -lpthread -ldl -lm -o c_smoke
+          ./c_smoke
+          rm -f c_smoke
+      - name: Validate install.sh
+        run: |
+          sh -n install.sh
+          sh install.sh --help > /dev/null
