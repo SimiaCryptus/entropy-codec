@@ -9,7 +9,7 @@
 - **Context-Conditioned Prefix-Free Codes**: Trains pruned $n$-gram Markov state machines (order $k = 0, 1, 2, \dots$) with Laplace, Witten-Bell, or Escape-Backoff smoothing.
 - **Sort-Preserving Compression**: Supports **Garsia-Wachs** (optimal alphabetic binary trees) and **Gilbert-Moore** codes alongside length-limited **Canonical Huffman** (Package-Merge). Preserves exact lexicographical order:
   $$x <_{\text{lex}} y \iff \text{encode}(x) <_{\text{lex}} \text{encode}(y)$$
-- **Generalized Alphabets & Transcoding**: Works over raw bytes (`0..=255`), Unicode/UTF-8 scalar values, LLM token IDs (with a built-in `no_std` byte-level BPE tokenizer), and arbitrary user-defined prefix-free codes.
+- **Generalized Alphabets & Transcoding**: Works over raw bytes (`0..=255`), Unicode/UTF-8 scalar values, LLM token IDs (with a built-in `no_std` byte-level BPE tokenizer), **prefix-free word dictionaries** (`--alphabet words`, acting as a self-contained frequent-word aliasing compressor over a sparse code domain with lossless OOV escape fallback), and arbitrary user-defined prefix-free codes.
 - **High-Performance Table-Driven Codec**: 64-bit MSB-first buffered bit I/O, flat encode lookup tables, and multi-bit root+subtable decode lookup tables.
 - **Dual Framing**:
   - **Library default**: **Length-declared** (zero `EOS` symbol overhead in codebooks).
@@ -78,6 +78,9 @@ The CLI uses **EOS-delimited framing** by default so streams and files are self-
 ```bash
 # Train an order-2 sort-preserving Markov codec
 ./target/release/ecdc train corpus.txt -o model.ecdc --order 2 --sort-preserving
+
+# Train a self-contained prefix-free words codec (n=1 frequent-word aliasing, 2048-word dictionary)
+./target/release/ecdc train corpus.txt -o words-n1.ecdc --alphabet words --order 0 --word-vocab 2048
 
 # Inspect codec metadata and memory footprint
 ./target/release/ecdc inspect model.ecdc

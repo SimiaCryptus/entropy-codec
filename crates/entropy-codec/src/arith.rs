@@ -1,6 +1,9 @@
 use alloc::vec;
 use alloc::vec::Vec;
-use crate::alphabet::{bits_needed, AlphabetKind};
+use crate::alphabet::{
+    bits_needed, is_delim_byte, is_prefix_free_word, raw_word_bit_len, AlphabetKind,
+    WordDictionary, MAX_WORD_LEN,
+};
 use crate::analysis::log2_f64;
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::code::CodeLeaf;
@@ -141,6 +144,33 @@ impl ArithmeticState {
             return Ok((bits, next));
         }
         Err(CodecError::InvalidSymbol(sym))
+    }
+
+    /// Returns exact fractional self-information in bits for a prefix-free word slice.
+    pub(crate) fn word_surprisal(
+        &self,
+        word: &[u8],
+        dict: &WordDictionary,
+        single_sym_states: &[(u32, u32)],
+    ) -> Result<(f64, u32, Option<u32>), CodecError> {
+        let total = self.total() as f64;
+        let dict_id = dict.lookup(word);
+        if let Some(sym) = dict_id {
+            if let Ok(idx) = self.sparse_encode.binary_search_by_key(&sym, |&(s, _)| s) {
+                let e = self.sparse_encode[idx].1;
+                let bits = -log2_f64((e.freq as f64) / total);
+                return Ok((bits, e.next_state, Some(sym)));
+            }
+        }
+        if let Some((_, esc_freq)) = self.escape {
+            let raw_bits = raw_word_bit_len(word) as f64;
+            let next = dict_id
+                .map(|id| self.next_state_for(id, single_sym_states))
+                .unwrap_or(0);
+            let bits = -log2_f64((esc_freq as f64) / total) + raw_bits;
+            return Ok((bits, next, dict_id));
+        }
+        Err(CodecError::InvalidCodeword)
     }
 
     pub(crate) fn memory_footprint_bytes(&self) -> usize {
@@ -389,7 +419,7 @@ fn raw_symbol_bits_for(alphabet: AlphabetKind, sym: u32) -> Result<u8, CodecErro
             let ch = char::from_u32(sym).ok_or(CodecError::InvalidUtf8)?;
             Ok((ch.len_utf8() * 8) as u8)
         }
-        AlphabetKind::Tokens { vocab_size } => {
+        AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
             if sym >= vocab_size {
                 return Err(CodecError::InvalidSymbol(sym));
             }
@@ -947,7 +977,9 @@ pub(crate) fn decode_symbol_bit_arith(
             let raw_bits = match alphabet {
                 AlphabetKind::Bytes => 8,
                 AlphabetKind::Utf8 => 21,
-                AlphabetKind::Tokens { vocab_size } => bits_needed(vocab_size as u64),
+                AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
+                    bits_needed(vocab_size as u64)
+                }
             };
             let sym = dec.decode_uniform_bits(raw_bits);
             if sym > alphabet.max_symbol() {
@@ -1042,7 +1074,9 @@ pub(crate) fn decode_symbol_range(
             let raw_bits = match alphabet {
                 AlphabetKind::Bytes => 8,
                 AlphabetKind::Utf8 => 21,
-                AlphabetKind::Tokens { vocab_size } => bits_needed(vocab_size as u64),
+                AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
+                    bits_needed(vocab_size as u64)
+                }
             };
             let sym = dec.decode_uniform_bits(raw_bits);
             if sym > alphabet.max_symbol() {
@@ -1051,5 +1085,193 @@ pub(crate) fn decode_symbol_range(
             *state = st.next_state_for(sym, single_sym_states);
             Ok(Some(sym))
         }
+    }
+}
+
+pub(crate) fn encode_word_bit_arith<S: ArithBitSink>(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    state: &mut u32,
+    word: &[u8],
+    enc: &mut BitArithEncoder,
+    sink: &mut S,
+) -> Result<f64, CodecError> {
+    let st = &states[*state as usize];
+    let total = st.total() as f64;
+    let dict_id = dict.lookup(word);
+    if let Some(sym) = dict_id {
+        if let Ok(idx) = st.sparse_encode.binary_search_by_key(&sym, |&(s, _)| s) {
+            let e = st.sparse_encode[idx].1;
+            enc.encode_pow2(e.cum_low as u32, e.freq as u32, st.cdf_bits, sink)?;
+            *state = e.next_state;
+            return Ok(-log2_f64((e.freq as f64) / total));
+        }
+    }
+    let (esc_low, esc_freq) = st.escape.ok_or(CodecError::InvalidCodeword)?;
+    enc.encode_pow2(esc_low as u32, esc_freq as u32, st.cdf_bits, sink)?;
+    if is_prefix_free_word(word) {
+        enc.encode_pow2(0, 1, 1, sink)?;
+        for &b in word {
+            enc.encode_pow2(b as u32, 1, 8, sink)?;
+        }
+    } else {
+        enc.encode_pow2(1, 1, 1, sink)?;
+        enc.encode_uniform_bits((word.len() - 1) as u32, 5, sink)?;
+        for &b in word {
+            enc.encode_pow2(b as u32, 1, 8, sink)?;
+        }
+    }
+    *state = dict_id
+        .map(|id| st.next_state_for(id, single_sym_states))
+        .unwrap_or(0);
+    Ok(-log2_f64((esc_freq as f64) / total) + (raw_word_bit_len(word) as f64))
+}
+
+pub(crate) fn decode_word_bit_arith(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    state: &mut u32,
+    dec: &mut BitArithDecoder<'_>,
+) -> Result<Option<Vec<u8>>, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(None),
+        CodeLeaf::Symbol(sym) => {
+            let word = dict
+                .word_bytes(sym)
+                .ok_or(CodecError::InvalidSymbol(sym))?
+                .to_vec();
+            *state = st.leaf_next_state[idx];
+            Ok(Some(word))
+        }
+        CodeLeaf::Escape => {
+            let is_unterminated = dec.decode_uniform_bits(1) != 0;
+            let mut word = Vec::with_capacity(8);
+            if is_unterminated {
+                let len = (dec.decode_uniform_bits(5) as usize) + 1;
+                if len > MAX_WORD_LEN {
+                    return Err(CodecError::InvalidCodeword);
+                }
+                for _ in 0..len {
+                    word.push(dec.decode_uniform_bits(8) as u8);
+                }
+            } else {
+                for _ in 0..MAX_WORD_LEN {
+                    let b = dec.decode_uniform_bits(8) as u8;
+                    word.push(b);
+                    if is_delim_byte(b) {
+                        break;
+                    }
+                }
+            }
+            *state = dict
+                .lookup(&word)
+                .map(|id| st.next_state_for(id, single_sym_states))
+                .unwrap_or(0);
+            Ok(Some(word))
+        }
+        CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
+    }
+}
+
+pub(crate) fn encode_word_range<S: RangeByteSink>(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    state: &mut u32,
+    word: &[u8],
+    enc: &mut RangeEncoder,
+    sink: &mut S,
+) -> Result<f64, CodecError> {
+    let st = &states[*state as usize];
+    let total = st.total() as f64;
+    let dict_id = dict.lookup(word);
+    if let Some(sym) = dict_id {
+        if let Ok(idx) = st.sparse_encode.binary_search_by_key(&sym, |&(s, _)| s) {
+            let e = st.sparse_encode[idx].1;
+            enc.encode_pow2(e.cum_low as u32, e.freq as u32, st.cdf_bits, sink)?;
+            *state = e.next_state;
+            return Ok(-log2_f64((e.freq as f64) / total));
+        }
+    }
+    let (esc_low, esc_freq) = st.escape.ok_or(CodecError::InvalidCodeword)?;
+    enc.encode_pow2(esc_low as u32, esc_freq as u32, st.cdf_bits, sink)?;
+    if is_prefix_free_word(word) {
+        enc.encode_pow2(0, 1, 1, sink)?;
+        for &b in word {
+            enc.encode_pow2(b as u32, 1, 8, sink)?;
+        }
+    } else {
+        enc.encode_pow2(1, 1, 1, sink)?;
+        enc.encode_uniform_bits((word.len() - 1) as u32, 5, sink)?;
+        for &b in word {
+            enc.encode_pow2(b as u32, 1, 8, sink)?;
+        }
+    }
+    *state = dict_id
+        .map(|id| st.next_state_for(id, single_sym_states))
+        .unwrap_or(0);
+    Ok(-log2_f64((esc_freq as f64) / total) + (raw_word_bit_len(word) as f64))
+}
+
+pub(crate) fn decode_word_range(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    state: &mut u32,
+    dec: &mut RangeDecoder<'_>,
+) -> Result<Option<Vec<u8>>, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(None),
+        CodeLeaf::Symbol(sym) => {
+            let word = dict
+                .word_bytes(sym)
+                .ok_or(CodecError::InvalidSymbol(sym))?
+                .to_vec();
+            *state = st.leaf_next_state[idx];
+            Ok(Some(word))
+        }
+        CodeLeaf::Escape => {
+            let is_unterminated = dec.decode_uniform_bits(1) != 0;
+            let mut word = Vec::with_capacity(8);
+            if is_unterminated {
+                let len = (dec.decode_uniform_bits(5) as usize) + 1;
+                if len > MAX_WORD_LEN {
+                    return Err(CodecError::InvalidCodeword);
+                }
+                for _ in 0..len {
+                    word.push(dec.decode_uniform_bits(8) as u8);
+                }
+            } else {
+                for _ in 0..MAX_WORD_LEN {
+                    let b = dec.decode_uniform_bits(8) as u8;
+                    word.push(b);
+                    if is_delim_byte(b) {
+                        break;
+                    }
+                }
+            }
+            *state = dict
+                .lookup(&word)
+                .map(|id| st.next_state_for(id, single_sym_states))
+                .unwrap_or(0);
+            Ok(Some(word))
+        }
+        CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
     }
 }

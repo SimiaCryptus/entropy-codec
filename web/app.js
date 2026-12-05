@@ -107,28 +107,43 @@ function renderMetrics(container, items) {
 function updateCodecStatus(info) {
   activeCodec = info;
   $('btn-export-ecdc').disabled = !info;
+  const bpeBtn = $('btn-export-bpe');
+  if (bpeBtn) bpeBtn.hidden = !(info && info.has_bpe);
   if (!info) {
     $('codec-status').innerHTML =
       '<span>No active codec loaded yet. Train a model or import a <strong>.ecdc</strong> file.</span>';
     return;
   }
+  const alphaLabel =
+    info.alphabet === 'tokens'
+      ? `LLM Byte-BPE (${info.bpe_vocab || 512})`
+      : info.alphabet === 'words'
+      ? `Words (${info.word_vocab || '?'} dict)`
+      : info.alphabet;
   $('codec-status').innerHTML =
     `<span>Active Codec <strong>#${info.handle}</strong></span>` +
     `<span>Order: <strong>${info.order}</strong></span>` +
-    `<span>Alphabet: <strong>${info.alphabet}</strong></span>` +
+    `<span>Alphabet: <strong>${alphaLabel}</strong></span>` +
     `<span>Strategy: <strong>${info.strategy}</strong></span>` +
     `<span>Sort-Preserving: <strong>${info.sort_preserving ? 'Yes' : 'No'}</strong></span>` +
     `<span>Framing: <strong>${info.framing}</strong></span>` +
     `<span>States: <strong>${info.num_states}</strong></span>`;
 
-  renderMetrics($('inspect-metrics'), [
+  const metrics = [
     ['States', info.num_states],
     ['Markov Order', info.order],
     ['Max Code Len', `${info.max_code_len} bits`],
     ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
     ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
     ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
-  ]);
+  ];
+  if (info.alphabet === 'tokens' && info.bpe_vocab) {
+    metrics.splice(2, 0, ['BPE Vocab', `${info.bpe_vocab} tokens`]);
+  }
+  if (info.alphabet === 'words' && info.word_vocab) {
+    metrics.splice(2, 0, ['Word Dictionary', `${info.word_vocab.toLocaleString()} words`]);
+  }
+  renderMetrics($('inspect-metrics'), metrics);
 }
 
 function setupTabs() {
@@ -170,17 +185,24 @@ async function handleEncode() {
   const bytes = textEnc.encode(text);
   const useEos = activeCodec.framing === 'eos_delimited';
   try {
-    const { bytes: enc, elapsedMs } = await backend.encode(activeCodec.handle, bytes, useEos);
+    const { bytes: enc, symbolCount, elapsedMs } = await backend.encode(activeCodec.handle, bytes, useEos);
     lastEncodedBytes = enc;
-    lastPlainLen = activeCodec.alphabet === 'utf8' ? Array.from(text).length : bytes.length;
+    lastPlainLen =
+      symbolCount ?? (activeCodec.alphabet === 'utf8' ? Array.from(text).length : bytes.length);
     $('encoded-hex').textContent = enc.length ? toHex(enc) : '(empty)';
     const ratio = enc.length > 0 ? (bytes.length / enc.length).toFixed(2) : '—';
-    renderMetrics($('encode-summary'), [
+    const summary = [
       ['Input Size', `${bytes.length} B`],
       ['Encoded Size', `${enc.length} B`],
       ['Ratio', `${ratio}x`],
       ['Latency', `${elapsedMs.toFixed(3)} ms`],
-    ]);
+    ];
+    if (activeCodec.alphabet === 'tokens') {
+      summary.splice(1, 0, ['BPE Tokens', `${lastPlainLen} tok`]);
+    } else if (activeCodec.alphabet === 'words') {
+      summary.splice(1, 0, ['Word Tokens', `${lastPlainLen} words`]);
+    }
+    renderMetrics($('encode-summary'), summary);
     await handleEncodeHistogram(true);
   } catch (err) {
     toast(err.message, true);
@@ -277,13 +299,21 @@ async function handleAnalyze() {
       span.style.background = `hsla(${hue}, 82%, 45%, 0.28)`;
       span.style.borderBottom = `2px solid hsla(${hue}, 85%, 58%, 0.8)`;
       let ch = '';
-      if (activeCodec.alphabet === 'utf8') {
+      if (typeof e.t === 'string') {
+        ch = e.t.replace(/\n/g, '↵').replace(/\r/g, '␍').replace(/\t/g, '⇥');
+        if (!ch.length) ch = `[${e.s}]`;
+      } else if (activeCodec.alphabet === 'utf8') {
         ch = String.fromCodePoint(e.s);
       } else {
         ch = e.s >= 32 && e.s < 127 ? String.fromCharCode(e.s) : `\\x${e.s.toString(16).padStart(2, '0')}`;
       }
       span.textContent = ch;
-      span.title = `idx=${e.i} sym=${e.s} state=${e.st} cost=${e.b} bits`;
+      span.title =
+        typeof e.t === 'string'
+          ? e.oov === true
+            ? `idx=${e.i} [OOV escape] (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
+            : `idx=${e.i} tok=${e.s} (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
+          : `idx=${e.i} sym=${e.s} state=${e.st} cost=${e.b} bits`;
       hm.appendChild(span);
     }
   } catch (err) {
@@ -357,6 +387,12 @@ async function boot() {
       if (key === 'utf8') $('opt-alphabet').value = 'utf8';
       else $('opt-alphabet').value = 'bytes';
     });
+  });
+
+  $('opt-alphabet').addEventListener('change', () => {
+    if ($('opt-alphabet').value === 'words' && Number($('opt-order').value) > 1) {
+      $('opt-order').value = '0';
+    }
   });
 
   $('btn-train').addEventListener('click', handleTrain);
@@ -495,6 +531,23 @@ async function boot() {
     }
   });
 
+  $('btn-export-bpe')?.addEventListener('click', async () => {
+    if (!activeCodec || !activeCodec.has_bpe || !backend) return;
+    try {
+      const bytes = await backend.saveBpe(activeCodec.handle);
+      const blob = new Blob([bytes], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `codec-order${activeCodec.order}-bpe${activeCodec.bpe_vocab || 512}.bpe.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast(`Exported ${bytes.length} bytes (.bpe.txt)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
   // Language Classification Lab handlers
   async function ensureLabModels(forceRetrain = false) {
     const strategy = $('lab-strategy').value;
@@ -614,12 +667,19 @@ async function boot() {
 
   let libraryCodecs = [];
 
-  async function loadCodecFromUrl(url, label, sample) {
+  async function loadCodecFromUrl(url, label, sample, bpeUrl = null) {
     if (!backend) return false;
-    const res = await fetch(url);
+    const fetches = [fetch(url)];
+    if (bpeUrl) fetches.push(fetch(bpeUrl));
+    const [res, bpeRes] = await Promise.all(fetches);
     if (!res.ok) throw new Error(`Failed to fetch codec (${res.status}): ${url}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const info = await backend.loadCodec(bytes);
+    let bpeBytes = null;
+    if (bpeRes) {
+      if (!bpeRes.ok) throw new Error(`Failed to fetch BPE merges (${bpeRes.status}): ${bpeUrl}`);
+      bpeBytes = new Uint8Array(await bpeRes.arrayBuffer());
+    }
+    const info = await backend.loadCodec(bytes, bpeBytes);
     updateCodecStatus(info);
     if (sample) {
       $('codec-plaintext').value = sample;
@@ -638,14 +698,21 @@ async function boot() {
       const catalog = await res.json();
       if (!Array.isArray(catalog.codecs) || !catalog.codecs.length) return;
       libraryCodecs = catalog.codecs.filter(
-        (c) => !c.encoding || c.encoding === 'bytes' || c.encoding === 'utf8'
+        (c) =>
+          !c.encoding ||
+          c.encoding === 'bytes' ||
+          c.encoding === 'utf8' ||
+          c.encoding === 'bpe-tokens'
       );
       const groups = [
         ['human-language', 'Human Languages'],
         ['computer-language', 'Computer Languages'],
         ['structured-data', 'Structured Data & Docs'],
+        ['domain-specific', 'Domain-Specific'],
       ];
       const codecRelUrl = (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}`;
+      const bpeRelUrl = (c) =>
+        c.tokenizer?.merges_rel_path ? `library/${c.tokenizer.merges_rel_path}` : null;
       const groupedHtml = groups
         .map(([cat, label]) => {
           const items = libraryCodecs.filter((c) => (c.category || 'general') === cat);
@@ -667,7 +734,8 @@ async function boot() {
         const entry = libraryCodecs.find((c) => codecRelUrl(c) === relUrl);
         try {
           const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : relUrl;
-          await loadCodecFromUrl(`./${relUrl}`, label, entry?.sample);
+          const bpeRel = entry ? bpeRelUrl(entry) : null;
+          await loadCodecFromUrl(`./${relUrl}`, label, entry?.sample, bpeRel ? `./${bpeRel}` : null);
         } catch (err) {
           toast(err.message, true);
         }
@@ -691,15 +759,23 @@ async function boot() {
     }
 
     await libraryPromise;
-    const requestedCodec = new URLSearchParams(window.location.search).get('codec');
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedCodec = urlParams.get('codec');
+    const requestedBpe = urlParams.get('bpe');
     if (requestedCodec && !/^[a-z]+:/i.test(requestedCodec) && !requestedCodec.startsWith('//')) {
       const normalized = requestedCodec.replace(/^\.?\//, '');
       const entry = libraryCodecs.find(
         (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}` === normalized
       );
+      let bpeUrl = null;
+      if (requestedBpe && !/^[a-z]+:/i.test(requestedBpe) && !requestedBpe.startsWith('//')) {
+        bpeUrl = `./${requestedBpe.replace(/^\.?\//, '')}`;
+      } else if (entry?.tokenizer?.merges_rel_path) {
+        bpeUrl = `./library/${entry.tokenizer.merges_rel_path}`;
+      }
       try {
         const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : normalized;
-        await loadCodecFromUrl(`./${normalized}`, label, entry?.sample);
+        await loadCodecFromUrl(`./${normalized}`, label, entry?.sample, bpeUrl);
         const sel = $('prebuilt-codec-select');
         if (sel && entry) sel.value = normalized;
       } catch (err) {

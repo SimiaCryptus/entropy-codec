@@ -380,6 +380,7 @@ pub unsafe extern "C" fn ecdc_encode_histogram(
             Err(_) => return EcdcStatus::InvalidSymbol,
         },
         AlphabetKind::Tokens { .. } => return EcdcStatus::InvalidConfig,
+        AlphabetKind::Words { .. } => inner.encode_words_histogram(input),
     };
 
     match hist {

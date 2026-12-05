@@ -8,8 +8,9 @@ use std::thread;
 use std::time::Instant;
 
 use entropy_codec::{
-    evaluate_codec_bytes, evaluate_codec_symbols, trace_surprisal, AlphabetKind, CodeStrategy,
-    CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
+    evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
+    trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
+    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer, WordDictionary,
 };
 
 const INDEX_HTML: &str = include_str!("../../../web/index.html");
@@ -18,10 +19,48 @@ const APP_JS: &str = include_str!("../../../web/app.js");
 const BACKEND_JS: &str = include_str!("../../../web/backend.js");
 const WASM_BRIDGE_JS: &str = include_str!("../../../web/wasm-bridge.js");
 
+#[derive(Clone)]
+struct CodecEntry {
+    codec: CompiledCodec,
+    bpe: Option<ByteBpeTokenizer>,
+}
+
 struct ServerState {
     next_handle: i32,
-    codecs: BTreeMap<i32, CompiledCodec>,
+    codecs: BTreeMap<i32, CodecEntry>,
     preloaded_handle: Option<i32>,
+}
+
+fn parse_bpe_merges(text: &str) -> Result<ByteBpeTokenizer, String> {
+    let mut merges = Vec::new();
+    for (lineno, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let a: u32 = parts
+            .next()
+            .ok_or_else(|| format!("invalid BPE merge on line {}", lineno + 1))?
+            .parse()
+            .map_err(|_| format!("invalid token ID on line {}", lineno + 1))?;
+        let b: u32 = parts
+            .next()
+            .ok_or_else(|| format!("invalid BPE merge on line {}", lineno + 1))?
+            .parse()
+            .map_err(|_| format!("invalid token ID on line {}", lineno + 1))?;
+        merges.push((a, b));
+    }
+    ByteBpeTokenizer::from_merges(&merges).map_err(|e| e.to_string())
+}
+
+fn format_bpe_merges(bpe: &ByteBpeTokenizer) -> String {
+    let mut out =
+        String::from("# entropy-codec ByteBpeTokenizer merges (left right -> 256 + line_idx)\n");
+    for &(a, b) in bpe.merges() {
+        let _ = writeln!(out, "{} {}", a, b);
+    }
+    out
 }
 
 pub fn run_ui_server(
@@ -38,9 +77,14 @@ pub fn run_ui_server(
     if let Some(path) = preload_codec {
         let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
         let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
+        let bpe = path
+            .strip_suffix(".ecdc")
+            .map(|stem| format!("{}.bpe.txt", stem))
+            .and_then(|bpe_path| fs::read_to_string(&bpe_path).ok())
+            .and_then(|text| parse_bpe_merges(&text).ok());
         let h = initial.next_handle;
         initial.next_handle += 1;
-        initial.codecs.insert(h, codec);
+        initial.codecs.insert(h, CodecEntry { codec, bpe });
         initial.preloaded_handle = Some(h);
         eprintln!("Preloaded codec '{}' as handle #{}", path, h);
     }
@@ -144,6 +188,10 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             Ok(json) => write_response(&mut stream, 200, "application/json", json.as_bytes(), &[]),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
+        ("POST", "/api/attach-bpe") => match api_attach_bpe(&state, &params, &body) {
+            Ok(json) => write_response(&mut stream, 200, "application/json", json.as_bytes(), &[]),
+            Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
+        },
         ("GET", "/api/save") => match api_save(&state, &params) {
             Ok(bytes) => write_response(
                 &mut stream,
@@ -154,19 +202,27 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             ),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
+        ("GET", "/api/save-bpe") => match api_save_bpe(&state, &params) {
+            Ok(text) => write_response(&mut stream, 200, "text/plain; charset=utf-8", text.as_bytes(), &[]),
+            Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
+        },
         ("GET", "/api/inspect") => match api_inspect(&state, &params) {
             Ok(json) => write_response(&mut stream, 200, "application/json", json.as_bytes(), &[]),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
         ("POST", "/api/encode") => match api_encode(&state, &params, &body) {
-            Ok((bytes, elapsed_us)) => {
+            Ok((bytes, sym_count, elapsed_us)) => {
                 let hdr = format!("{}", elapsed_us);
+                let sym_hdr = format!("{}", sym_count);
                 write_response(
                     &mut stream,
                     200,
                     "application/octet-stream",
                     &bytes,
-                    &[("X-Elapsed-Us", hdr.as_str())],
+                    &[
+                        ("X-Elapsed-Us", hdr.as_str()),
+                        ("X-Symbol-Count", sym_hdr.as_str()),
+                    ],
                 )
             }
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
@@ -279,11 +335,43 @@ fn api_train(
         .and_then(|s| s.parse().ok())
         .unwrap_or(256)
         .max(1);
-    let alphabet = match params.get("alphabet").map(|s| s.as_str()).unwrap_or("bytes") {
-        "bytes" => AlphabetKind::Bytes,
-        "utf8" => AlphabetKind::Utf8,
-        other => return Err(format!("unsupported alphabet '{}'", other)),
-    };
+    let bpe_vocab: u32 = params
+        .get("bpe_vocab")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(512)
+        .max(257);
+    let word_vocab: u32 = params
+        .get("word_vocab")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2048)
+        .max(1);
+    let (alphabet, bpe_opt, words_opt) =
+        match params.get("alphabet").map(|s| s.as_str()).unwrap_or("bytes") {
+            "bytes" => (AlphabetKind::Bytes, None, None),
+            "utf8" => (AlphabetKind::Utf8, None, None),
+            "tokens" | "bpe" => {
+                let sample = &body[..body.len().min(65_536)];
+                let bpe = ByteBpeTokenizer::train(sample, bpe_vocab);
+                (
+                    AlphabetKind::Tokens {
+                        vocab_size: bpe.vocab_size(),
+                    },
+                    Some(bpe),
+                    None,
+                )
+            }
+            "words" => {
+                let dict = WordDictionary::train(body, word_vocab, 2);
+                (
+                    AlphabetKind::Words {
+                        vocab_size: dict.vocab_size(),
+                    },
+                    None,
+                    Some(dict),
+                )
+            }
+            other => return Err(format!("unsupported alphabet '{}'", other)),
+        };
     let strategy = match params
         .get("strategy")
         .map(|s| s.as_str())
@@ -306,12 +394,20 @@ fn api_train(
         other => return Err(format!("unsupported framing '{}'", other)),
     };
 
-    let mcfg = MarkovConfig {
-        alphabet,
-        order,
-        max_states,
-        min_context_count: 2,
-        ..MarkovConfig::default()
+    let mcfg = match alphabet {
+        AlphabetKind::Words { vocab_size } => {
+            let mut cfg = MarkovConfig::words(vocab_size, order);
+            cfg.max_states = if order == 0 { 1 } else { max_states };
+            cfg.min_context_count = 2;
+            cfg
+        }
+        _ => MarkovConfig {
+            alphabet,
+            order,
+            max_states,
+            min_context_count: 2,
+            ..MarkovConfig::default()
+        },
     };
     let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
     match alphabet {
@@ -320,35 +416,63 @@ fn api_train(
             let s = std::str::from_utf8(body).map_err(|_| "corpus is not valid UTF-8")?;
             trainer.feed_str(s);
         }
-        AlphabetKind::Tokens { .. } => unreachable!(),
+        AlphabetKind::Tokens { .. } => {
+            let bpe = bpe_opt.as_ref().unwrap();
+            let syms = bpe.encode_bytes(body);
+            trainer.feed_symbols(&syms);
+        }
+        AlphabetKind::Words { .. } => {
+            let dict = words_opt.as_ref().unwrap();
+            trainer.feed_words(body, dict);
+        }
     }
     let model = trainer.build().map_err(|e| e.to_string())?;
-    let codec = CompiledCodec::compile(
-        &model,
-        CodecConfig {
-            strategy,
-            framing,
-            ..CodecConfig::default()
-        },
-    )
-    .map_err(|e| e.to_string())?;
+    let ccfg = CodecConfig {
+        strategy,
+        framing,
+        ..CodecConfig::default()
+    };
+    let codec = if let Some(dict) = words_opt {
+        CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
+    } else {
+        CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+    };
 
+    let entry = CodecEntry {
+        codec,
+        bpe: bpe_opt,
+    };
     let mut st = state.lock().unwrap();
     let handle = st.next_handle;
     st.next_handle += 1;
-    let json = inspect_json(handle, &codec);
-    st.codecs.insert(handle, codec);
+    let json = inspect_json(handle, &entry);
+    st.codecs.insert(handle, entry);
     Ok(json)
 }
 
 fn api_load(state: &Arc<Mutex<ServerState>>, body: &[u8]) -> Result<String, String> {
     let codec = CompiledCodec::from_bytes(body).map_err(|e| e.to_string())?;
+    let entry = CodecEntry { codec, bpe: None };
     let mut st = state.lock().unwrap();
     let handle = st.next_handle;
     st.next_handle += 1;
-    let json = inspect_json(handle, &codec);
-    st.codecs.insert(handle, codec);
+    let json = inspect_json(handle, &entry);
+    st.codecs.insert(handle, entry);
     Ok(json)
+}
+
+fn api_attach_bpe(
+    state: &Arc<Mutex<ServerState>>,
+    params: &BTreeMap<String, String>,
+    body: &[u8],
+) -> Result<String, String> {
+    let h = get_handle(params)?;
+    let text = std::str::from_utf8(body).map_err(|_| "BPE merges file is not valid UTF-8")?;
+    let bpe = parse_bpe_merges(text)?;
+    let mut st = state.lock().unwrap();
+    let entry = st.codecs.get_mut(&h).ok_or("unknown codec handle")?;
+    entry.bpe = Some(bpe);
+    Ok(inspect_json(h, entry))
 }
 
 fn api_save(
@@ -357,8 +481,22 @@ fn api_save(
 ) -> Result<Vec<u8>, String> {
     let h = get_handle(params)?;
     let st = state.lock().unwrap();
-    let codec = st.codecs.get(&h).ok_or("unknown codec handle")?;
-    Ok(codec.to_bytes())
+    let entry = st.codecs.get(&h).ok_or("unknown codec handle")?;
+    Ok(entry.codec.to_bytes())
+}
+
+fn api_save_bpe(
+    state: &Arc<Mutex<ServerState>>,
+    params: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    let h = get_handle(params)?;
+    let st = state.lock().unwrap();
+    let entry = st.codecs.get(&h).ok_or("unknown codec handle")?;
+    let bpe = entry
+        .bpe
+        .as_ref()
+        .ok_or("codec does not have an attached BPE tokenizer")?;
+    Ok(format_bpe_merges(bpe))
 }
 
 fn api_inspect(
@@ -367,37 +505,69 @@ fn api_inspect(
 ) -> Result<String, String> {
     let h = get_handle(params)?;
     let st = state.lock().unwrap();
-    let codec = st.codecs.get(&h).ok_or("unknown codec handle")?;
-    Ok(inspect_json(h, codec))
+    let entry = st.codecs.get(&h).ok_or("unknown codec handle")?;
+    Ok(inspect_json(h, entry))
 }
 
 fn api_encode(
     state: &Arc<Mutex<ServerState>>,
     params: &BTreeMap<String, String>,
     body: &[u8],
-) -> Result<(Vec<u8>, u128), String> {
+) -> Result<(Vec<u8>, usize, u128), String> {
     let h = get_handle(params)?;
     let use_eos = params.get("eos").map(|s| s == "1").unwrap_or(false);
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
     let t0 = Instant::now();
-    let encoded = match (codec.alphabet(), use_eos) {
-        (AlphabetKind::Bytes, true) => codec.encode_bytes_eos(body),
-        (AlphabetKind::Bytes, false) => codec.encode_bytes(body),
+    let (encoded, sym_count) = match (codec.alphabet(), use_eos) {
+        (AlphabetKind::Bytes, true) => (
+            codec.encode_bytes_eos(body).map_err(|e| e.to_string())?,
+            body.len(),
+        ),
+        (AlphabetKind::Bytes, false) => (
+            codec.encode_bytes(body).map_err(|e| e.to_string())?,
+            body.len(),
+        ),
         (AlphabetKind::Utf8, true) => {
             let s = std::str::from_utf8(body).map_err(|_| "input is not valid UTF-8")?;
-            codec.encode_str_eos(s)
+            (
+                codec.encode_str_eos(s).map_err(|e| e.to_string())?,
+                s.chars().count(),
+            )
         }
         (AlphabetKind::Utf8, false) => {
             let s = std::str::from_utf8(body).map_err(|_| "input is not valid UTF-8")?;
-            codec.encode_str(s)
+            (
+                codec.encode_str(s).map_err(|e| e.to_string())?,
+                s.chars().count(),
+            )
         }
-        (AlphabetKind::Tokens { .. }, _) => return Err("unsupported alphabet".into()),
-    }
-    .map_err(|e| e.to_string())?;
-    Ok((encoded, t0.elapsed().as_micros()))
+        (AlphabetKind::Tokens { .. }, eos) => {
+            let bpe = entry
+                .bpe
+                .as_ref()
+                .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+            let syms = bpe.encode_bytes(body);
+            let n = syms.len();
+            let enc = if eos {
+                codec.encode_symbols_eos(&syms)
+            } else {
+                codec.encode_symbols(&syms)
+            }
+            .map_err(|e| e.to_string())?;
+            (enc, n)
+        }
+        (AlphabetKind::Words { .. }, true) => {
+            codec.encode_words_eos(body).map_err(|e| e.to_string())?
+        }
+        (AlphabetKind::Words { .. }, false) => {
+            codec.encode_words(body).map_err(|e| e.to_string())?
+        }
+    };
+    Ok((encoded, sym_count, t0.elapsed().as_micros()))
 }
 
 fn api_histogram(
@@ -412,10 +582,11 @@ fn api_histogram(
         .unwrap_or("json");
     let fmt = HistogramFormat::parse(fmt_str)
         .ok_or_else(|| format!("unsupported histogram format '{}'", fmt_str))?;
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
     let t0 = Instant::now();
     let hist = match codec.alphabet() {
         AlphabetKind::Bytes => codec.encode_bytes_histogram(body),
@@ -423,7 +594,15 @@ fn api_histogram(
             let s = std::str::from_utf8(body).map_err(|_| "input is not valid UTF-8")?;
             codec.encode_str_histogram(s)
         }
-        AlphabetKind::Tokens { .. } => return Err("unsupported alphabet".into()),
+        AlphabetKind::Tokens { .. } => {
+            let bpe = entry
+                .bpe
+                .as_ref()
+                .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+            let syms = bpe.encode_bytes(body);
+            codec.encode_symbols_histogram(&syms)
+        }
+        AlphabetKind::Words { .. } => codec.encode_words_histogram(body),
     }
     .map_err(|e| e.to_string())?;
     let rendered = hist.render(fmt);
@@ -438,10 +617,11 @@ fn api_decode(
     let h = get_handle(params)?;
     let use_eos = params.get("eos").map(|s| s == "1").unwrap_or(false);
     let expected_len: usize = params.get("len").and_then(|s| s.parse().ok()).unwrap_or(0);
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
     let t0 = Instant::now();
     let decoded = match (codec.alphabet(), use_eos) {
         (AlphabetKind::Bytes, true) => codec.decode_bytes_eos(body),
@@ -450,7 +630,20 @@ fn api_decode(
         (AlphabetKind::Utf8, false) => codec
             .decode_str_exact(body, expected_len)
             .map(|s| s.into_bytes()),
-        (AlphabetKind::Tokens { .. }, _) => return Err("unsupported alphabet".into()),
+        (AlphabetKind::Tokens { .. }, eos) => {
+            let bpe = entry
+                .bpe
+                .as_ref()
+                .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+            let syms_res = if eos {
+                codec.decode_symbols_eos(body)
+            } else {
+                codec.decode_symbols_exact(body, expected_len)
+            };
+            syms_res.and_then(|syms| bpe.decode_bytes(&syms))
+        }
+        (AlphabetKind::Words { .. }, true) => codec.decode_words_eos(body),
+        (AlphabetKind::Words { .. }, false) => codec.decode_words_exact(body, expected_len),
     }
     .map_err(|e| e.to_string())?;
     Ok((decoded, t0.elapsed().as_micros()))
@@ -462,27 +655,88 @@ fn api_analyze(
     body: &[u8],
 ) -> Result<String, String> {
     let h = get_handle(params)?;
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
+    if matches!(codec.alphabet(), AlphabetKind::Words { .. }) {
+        let metrics = evaluate_codec_words(codec, body).map_err(|e| e.to_string())?;
+        let trace = trace_word_surprisal(codec, body).map_err(|e| e.to_string())?;
+        let mut out = String::with_capacity(256 + trace.entries.len().min(2048) * 48);
+        let _ = write!(
+            out,
+            "{{\"symbol_count\":{},\"total_bits\":{},\"bits_per_symbol\":{:.6},\"empirical_h0\":{:.6},\"empirical_h_order\":{:.6},\"redundancy_bits\":{:.6},\"compression_ratio\":{:.6},\"mean_bits\":{:.6},\"max_bits\":{:.3},\"surprisal\":[",
+            metrics.symbol_count,
+            metrics.total_bits,
+            metrics.bits_per_symbol,
+            metrics.empirical_h0,
+            metrics.empirical_h_order,
+            metrics.redundancy_bits,
+            metrics.compression_ratio,
+            trace.mean_bits,
+            trace.max_surprisal_bits
+        );
+        let is_arith = codec.strategy().is_arithmetic();
+        for (i, e) in trace.entries.iter().take(2048).enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let lossy = String::from_utf8_lossy(&e.word);
+            let sym_id = e.dict_id.unwrap_or(u32::MAX);
+            if is_arith {
+                let _ = write!(
+                    out,
+                    "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{:.3},\"t\":\"{}\",\"oov\":{}}}",
+                    e.index,
+                    sym_id,
+                    e.state,
+                    e.surprisal_bits,
+                    escape_json(&lossy),
+                    e.dict_id.is_none()
+                );
+            } else {
+                let _ = write!(
+                    out,
+                    "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{},\"t\":\"{}\",\"oov\":{}}}",
+                    e.index,
+                    sym_id,
+                    e.state,
+                    e.code_bits,
+                    escape_json(&lossy),
+                    e.dict_id.is_none()
+                );
+            }
+        }
+        out.push_str("]}");
+        return Ok(out);
+    }
     let (metrics, syms) = match codec.alphabet() {
         AlphabetKind::Bytes => {
-            let m = evaluate_codec_bytes(&codec, body).map_err(|e| e.to_string())?;
+            let m = evaluate_codec_bytes(codec, body).map_err(|e| e.to_string())?;
             let syms: Vec<u32> = body.iter().map(|&b| b as u32).collect();
             (m, syms)
         }
         AlphabetKind::Utf8 => {
             let s = std::str::from_utf8(body).map_err(|_| "input is not valid UTF-8")?;
             let syms: Vec<u32> = s.chars().map(|c| c as u32).collect();
-            let m = evaluate_codec_symbols(&codec, &syms, s.len()).map_err(|e| e.to_string())?;
+            let m = evaluate_codec_symbols(codec, &syms, s.len()).map_err(|e| e.to_string())?;
             (m, syms)
         }
-        AlphabetKind::Tokens { .. } => return Err("unsupported alphabet".into()),
+        AlphabetKind::Tokens { .. } => {
+            let bpe = entry
+                .bpe
+                .as_ref()
+                .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+            let syms = bpe.encode_bytes(body);
+            let m = evaluate_codec_symbols(codec, &syms, body.len()).map_err(|e| e.to_string())?;
+            (m, syms)
+        }
+        AlphabetKind::Words { .. } => unreachable!(),
     };
-    let trace = trace_surprisal(&codec, &syms).map_err(|e| e.to_string())?;
+    let trace = trace_surprisal(codec, &syms).map_err(|e| e.to_string())?;
 
-    let mut out = String::with_capacity(256 + trace.entries.len().min(2048) * 24);
+    let mut out = String::with_capacity(256 + trace.entries.len().min(2048) * 32);
     let _ = write!(
         out,
         "{{\"symbol_count\":{},\"total_bits\":{},\"bits_per_symbol\":{:.6},\"empirical_h0\":{:.6},\"empirical_h_order\":{:.6},\"redundancy_bits\":{:.6},\"compression_ratio\":{:.6},\"mean_bits\":{:.6},\"max_bits\":{:.3},\"surprisal\":[",
@@ -501,17 +755,24 @@ fn api_analyze(
         if i > 0 {
             out.push(',');
         }
+        let tok_field = if let Some(bpe) = &entry.bpe {
+            let raw = bpe.decode_bytes(&[e.symbol]).unwrap_or_default();
+            let lossy = String::from_utf8_lossy(&raw);
+            format!(",\"t\":\"{}\"", escape_json(&lossy))
+        } else {
+            String::new()
+        };
         if is_arith {
             let _ = write!(
                 out,
-                "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{:.3}}}",
-                e.index, e.symbol, e.state, e.surprisal_bits
+                "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{:.3}{}}}",
+                e.index, e.symbol, e.state, e.surprisal_bits, tok_field
             );
         } else {
             let _ = write!(
                 out,
-                "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{}}}",
-                e.index, e.symbol, e.state, e.code_bits
+                "{{\"i\":{},\"s\":{},\"st\":{},\"b\":{}{}}}",
+                e.index, e.symbol, e.state, e.code_bits, tok_field
             );
         }
     }
@@ -525,10 +786,11 @@ fn api_sort_check(
     body: &[u8],
 ) -> Result<String, String> {
     let h = get_handle(params)?;
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
     let text = std::str::from_utf8(body).map_err(|_| "keys must be valid UTF-8")?;
     let keys: Vec<&str> = text.lines().collect();
     let use_eos = codec.framing() == Framing::EosDelimited;
@@ -540,7 +802,20 @@ fn api_sort_check(
             (AlphabetKind::Bytes, false) => codec.encode_bytes(k.as_bytes()),
             (AlphabetKind::Utf8, true) => codec.encode_str_eos(k),
             (AlphabetKind::Utf8, false) => codec.encode_str(k),
-            (AlphabetKind::Tokens { .. }, _) => return Err("unsupported alphabet".into()),
+            (AlphabetKind::Tokens { .. }, eos) => {
+                let bpe = entry
+                    .bpe
+                    .as_ref()
+                    .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+                let syms = bpe.encode_bytes(k.as_bytes());
+                if eos {
+                    codec.encode_symbols_eos(&syms)
+                } else {
+                    codec.encode_symbols(&syms)
+                }
+            }
+            (AlphabetKind::Words { .. }, true) => codec.encode_words_eos(k.as_bytes()).map(|(b, _)| b),
+            (AlphabetKind::Words { .. }, false) => codec.encode_words(k.as_bytes()).map(|(b, _)| b),
         }
         .map_err(|e| e.to_string())?;
         encoded.push(enc);
@@ -575,7 +850,7 @@ fn api_sort_check(
         out,
         "{{\"preserved\":{},\"sort_preserving_strategy\":{},\"eos_framing\":{},\"items\":[",
         preserved,
-        codec.strategy().is_sort_preserving(),
+        codec.is_sort_preserving(),
         use_eos
     );
     for i in 0..keys.len() {
@@ -616,10 +891,11 @@ fn api_generate(
         .and_then(|s| s.parse().ok())
         .unwrap_or(42);
     let stop_on_eos = params.get("stop_on_eos").map(|s| s == "1").unwrap_or(false);
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
 
     let t0 = Instant::now();
     let gen = if !body.is_empty() {
@@ -644,11 +920,34 @@ fn api_generate(
             }
             s.into_bytes()
         }
-        AlphabetKind::Tokens { vocab_size } if vocab_size <= 256 => {
-            gen.symbols.iter().map(|&s| s as u8).collect()
-        }
         AlphabetKind::Tokens { .. } => {
-            return Err("generative text output in UI supports bytes, ASCII, and UTF-8 codecs".into());
+            if let Some(bpe) = &entry.bpe {
+                bpe.decode_bytes(&gen.symbols).map_err(|e| e.to_string())?
+            } else {
+                match codec.alphabet() {
+                    AlphabetKind::Tokens { vocab_size } if vocab_size <= 256 => {
+                        gen.symbols.iter().map(|&s| s as u8).collect()
+                    }
+                    _ => {
+                        return Err(
+                            "BPE codec requires an attached .bpe.txt tokenizer for generative text output"
+                                .into(),
+                        );
+                    }
+                }
+            }
+        }
+        AlphabetKind::Words { .. } => {
+            let dict = codec
+                .word_dict()
+                .ok_or("words codec missing embedded dictionary")?;
+            let mut out = Vec::with_capacity(gen.symbols.len() * 5);
+            for &sym in &gen.symbols {
+                if let Some(w) = dict.word_bytes(sym) {
+                    out.extend_from_slice(w);
+                }
+            }
+            out
         }
     };
     let text = String::from_utf8_lossy(&out_bytes);
@@ -682,10 +981,11 @@ fn api_bench(
         .unwrap_or(100)
         .clamp(1, 5000);
     let use_eos = params.get("eos").map(|s| s == "1").unwrap_or(false);
-    let codec = {
+    let entry = {
         let st = state.lock().unwrap();
         st.codecs.get(&h).ok_or("unknown codec handle")?.clone()
     };
+    let codec = &entry.codec;
 
     let (enc_len, enc_sec, dec_sec) = match codec.alphabet() {
         AlphabetKind::Bytes => {
@@ -743,7 +1043,67 @@ fn api_bench(
             let dec_sec = t1.elapsed().as_secs_f64();
             (enc.len(), enc_sec, dec_sec)
         }
-        AlphabetKind::Tokens { .. } => return Err("unsupported alphabet".into()),
+        AlphabetKind::Tokens { .. } => {
+            let bpe = entry
+                .bpe
+                .as_ref()
+                .ok_or("BPE codec requires an attached .bpe.txt tokenizer")?;
+            let syms = bpe.encode_bytes(body);
+            let sym_count = syms.len();
+            let mut enc = Vec::new();
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                enc = if use_eos {
+                    codec.encode_symbols_eos(&syms)
+                } else {
+                    codec.encode_symbols(&syms)
+                }
+                .map_err(|e| e.to_string())?;
+            }
+            let enc_sec = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            for _ in 0..iters {
+                let decoded_syms = if use_eos {
+                    codec.decode_symbols_eos(&enc)
+                } else {
+                    codec.decode_symbols_exact(&enc, sym_count)
+                }
+                .map_err(|e| e.to_string())?;
+                let _ = bpe.decode_bytes(&decoded_syms).map_err(|e| e.to_string())?;
+            }
+            let dec_sec = t1.elapsed().as_secs_f64();
+            (enc.len(), enc_sec, dec_sec)
+        }
+        AlphabetKind::Words { .. } => {
+            let mut enc = Vec::new();
+            let mut word_count = 0usize;
+            let t0 = Instant::now();
+            for _ in 0..iters {
+                let (e, n) = if use_eos {
+                    codec.encode_words_eos(body)
+                } else {
+                    codec.encode_words(body)
+                }
+                .map_err(|e| e.to_string())?;
+                enc = e;
+                word_count = n;
+            }
+            let enc_sec = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            for _ in 0..iters {
+                if use_eos {
+                    let _ = codec.decode_words_eos(&enc).map_err(|e| e.to_string())?;
+                } else {
+                    let _ = codec
+                        .decode_words_exact(&enc, word_count)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+            let dec_sec = t1.elapsed().as_secs_f64();
+            (enc.len(), enc_sec, dec_sec)
+        }
     };
 
     let total_mb = (body.len() * iters) as f64 / (1024.0 * 1024.0);
@@ -766,11 +1126,13 @@ fn api_bench(
     ))
 }
 
-fn inspect_json(handle: i32, codec: &CompiledCodec) -> String {
+fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
+    let codec = &entry.codec;
     let alpha = match codec.alphabet() {
         AlphabetKind::Bytes => "bytes",
         AlphabetKind::Utf8 => "utf8",
         AlphabetKind::Tokens { .. } => "tokens",
+        AlphabetKind::Words { .. } => "words",
     };
     let strat = match codec.strategy() {
         CodeStrategy::CanonicalHuffman => "huffman",
@@ -783,18 +1145,30 @@ fn inspect_json(handle: i32, codec: &CompiledCodec) -> String {
         Framing::LengthDeclared => "length_declared",
         Framing::EosDelimited => "eos_delimited",
     };
+    let bpe_vocab = match (&entry.bpe, codec.alphabet()) {
+        (Some(b), _) => b.vocab_size().to_string(),
+        (None, AlphabetKind::Tokens { vocab_size }) => vocab_size.to_string(),
+        _ => "null".to_string(),
+    };
+    let word_vocab = match codec.alphabet() {
+        AlphabetKind::Words { vocab_size } => vocab_size.to_string(),
+        _ => "null".to_string(),
+    };
     format!(
-        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{}}}",
+        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{}}}",
         handle,
         alpha,
         codec.order(),
         strat,
-        codec.strategy().is_sort_preserving(),
+        codec.is_sort_preserving(),
         framing,
         codec.num_states(),
         codec.max_code_len(),
         codec.memory_footprint_bytes(),
-        codec.to_bytes().len()
+        codec.to_bytes().len(),
+        bpe_vocab,
+        word_vocab,
+        entry.bpe.is_some()
     )
 }
 

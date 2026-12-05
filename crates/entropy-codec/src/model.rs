@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
-use crate::alphabet::AlphabetKind;
+use crate::alphabet::{AlphabetKind, WordDictionary, OOV_WORD_SYM};
 use crate::error::CodecError;
 
 /// Smoothing strategy for handling unseen symbols in a Markov state.
@@ -78,6 +78,17 @@ impl MarkovConfig {
             ..Self::default()
         }
     }
+
+    pub fn words(vocab_size: u32, order: usize) -> Self {
+        Self {
+            alphabet: AlphabetKind::Words { vocab_size },
+            order,
+            max_states: if order == 0 { 1 } else { 128 },
+            min_context_count: 4,
+            max_symbols_per_state: (vocab_size as usize).max(256),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -123,6 +134,12 @@ impl MarkovTrainer {
     /// Feeds a UTF-8 string as a sequence of Unicode scalar value symbols.
     pub fn feed_str(&mut self, text: &str) {
         let syms: Vec<u32> = text.chars().map(|c| c as u32).collect();
+        self.feed_symbols(&syms);
+    }
+
+    /// Feeds raw bytes segmented into prefix-free words using `dict` (OOV words become `OOV_WORD_SYM`).
+    pub fn feed_words(&mut self, data: &[u8], dict: &WordDictionary) {
+        let syms = dict.encode_to_symbols(data);
         self.feed_symbols(&syms);
     }
 
@@ -174,7 +191,9 @@ impl MarkovTrainer {
                 .contexts
                 .iter()
                 .filter(|(ctx, counts)| {
-                    !ctx.is_empty() && counts.total >= self.config.min_context_count
+                    !ctx.is_empty()
+                        && counts.total >= self.config.min_context_count
+                        && !ctx.contains(&OOV_WORD_SYM)
                 })
                 .map(|(ctx, counts)| (ctx, counts.total))
                 .collect();
@@ -230,6 +249,9 @@ impl MarkovTrainer {
 
                 let mut next_ctx = Vec::with_capacity(self.config.order);
                 for sym in candidate_syms {
+                    if sym == OOV_WORD_SYM {
+                        continue;
+                    }
                     next_ctx.clear();
                     let keep = ctx.len().min(self.config.order - 1);
                     next_ctx.extend_from_slice(&ctx[ctx.len() - keep..]);
@@ -369,6 +391,49 @@ impl MarkovModel {
                 }
             }
             return (eos_w, weights, 0);
+        }
+
+        if matches!(self.config.alphabet, AlphabetKind::Words { .. }) {
+            let mut oov_w = state
+                .counts
+                .get(&OOV_WORD_SYM)
+                .copied()
+                .unwrap_or(0)
+                .saturating_mul(8);
+            let mut combined: BTreeMap<u32, u64> = BTreeMap::new();
+            for (&sym, &c) in &state.counts {
+                if sym == OOV_WORD_SYM {
+                    continue;
+                }
+                *combined.entry(sym).or_insert(0) += c.saturating_mul(8);
+            }
+            if state_idx != 0 && self.config.smoothing == SmoothingStrategy::WittenBell {
+                for (&sym, &c) in &root.counts {
+                    if sym == OOV_WORD_SYM {
+                        oov_w = oov_w.saturating_add(c);
+                    } else {
+                        *combined.entry(sym).or_insert(0) += c;
+                    }
+                }
+            }
+
+            let limit = if state_idx == 0 {
+                self.config.max_symbols_per_state
+            } else {
+                self.config.max_symbols_per_state.min(512)
+            };
+            let mut ranked: Vec<(u32, u64)> = combined.into_iter().collect();
+            if ranked.len() > limit {
+                ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                for &(_, dropped_w) in &ranked[limit..] {
+                    oov_w = oov_w.saturating_add(dropped_w);
+                }
+                ranked.truncate(limit);
+            }
+            ranked.sort_by_key(|&(sym, _)| sym);
+
+            let unseen_w = oov_w.max(1);
+            return (eos_w, ranked, unseen_w);
         }
 
         // Sparse large alphabet (UTF-8 or LLM tokens): retain up to `max_symbols_per_state`

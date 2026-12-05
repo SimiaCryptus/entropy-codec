@@ -1,11 +1,15 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use crate::alphabet::{bits_needed, AlphabetKind, PrefixCode};
+use crate::alphabet::{
+    bits_needed, decode_raw_word_bits, encode_raw_word_bits, raw_word_bit_len, AlphabetKind,
+    PrefixCode, WordDictionary, WordSlices,
+};
 use crate::arith::{
     build_arithmetic_state, choose_cdf_bits, decode_symbol_bit_arith, decode_symbol_range,
-    encode_symbol_bit_arith, encode_symbol_range, quantize_weights, ArithmeticState,
-    BitArithDecoder, BitArithEncoder, RangeDecoder, RangeEncoder, SliceByteSink, DEFAULT_CDF_BITS,
+    decode_word_bit_arith, decode_word_range, encode_symbol_bit_arith, encode_symbol_range,
+    encode_word_bit_arith, encode_word_range, quantize_weights, ArithmeticState, BitArithDecoder,
+    BitArithEncoder, RangeDecoder, RangeEncoder, SliceByteSink, DEFAULT_CDF_BITS,
 };
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
@@ -191,10 +195,32 @@ pub struct CompiledCodec {
     pub(crate) cdf_bits: u8,
     /// Sorted `(sym, state_id)` for 1-symbol contexts `[sym]`, used for fallback transitions.
     pub(crate) single_sym_states: Vec<(u32, u32)>,
+    /// Embedded frequent-word dictionary when `alphabet` is `AlphabetKind::Words`.
+    pub(crate) word_dict: Option<WordDictionary>,
     pub(crate) backend: CodecBackend,
 }
 
 impl CompiledCodec {
+    /// Compiles a trained word-alphabet `MarkovModel` together with its `WordDictionary`
+    /// into a self-contained `CompiledCodec`.
+    pub fn compile_words(
+        model: &MarkovModel,
+        dict: WordDictionary,
+        config: CodecConfig,
+    ) -> Result<Self, CodecError> {
+        match model.config.alphabet {
+            AlphabetKind::Words { vocab_size } if vocab_size == dict.vocab_size() => {}
+            _ => {
+                return Err(CodecError::InvalidConfig(
+                    "compile_words requires AlphabetKind::Words matching dict.vocab_size()",
+                ));
+            }
+        }
+        let mut codec = Self::compile(model, config)?;
+        codec.word_dict = Some(dict);
+        Ok(codec)
+    }
+
     /// Compiles a trained `MarkovModel` into a table-driven `CompiledCodec`.
     pub fn compile(model: &MarkovModel, config: CodecConfig) -> Result<Self, CodecError> {
         if model.states.is_empty() {
@@ -210,6 +236,7 @@ impl CompiledCodec {
         let include_eos = config.framing == Framing::EosDelimited;
         let max_sym = model.config.alphabet.max_symbol();
         let is_dense_bytes = model.config.alphabet == AlphabetKind::Bytes;
+        let is_words = matches!(model.config.alphabet, AlphabetKind::Words { .. });
 
         let mut single_sym_states: Vec<(u32, u32)> = Vec::new();
         for (id, st) in model.states.iter().enumerate() {
@@ -236,6 +263,11 @@ impl CompiledCodec {
                     for (sym, w) in sym_weights {
                         leaves.push((CodeLeaf::Symbol(sym), w.max(1)));
                     }
+                } else if is_words {
+                    for (sym, w) in sym_weights {
+                        leaves.push((CodeLeaf::Symbol(sym), w.max(1)));
+                    }
+                    leaves.push((CodeLeaf::Escape, unseen_w.max(1)));
                 } else {
                     // Always emit ascending symbols + intervals so both Arithmetic and Range are sort-preserving!
                     let mut cursor: u64 = 0;
@@ -301,6 +333,7 @@ impl CompiledCodec {
                 root_bits: config.decode_table_bits,
                 cdf_bits,
                 single_sym_states,
+                word_dict: None,
                 backend: CodecBackend::Arithmetic(arith_states),
             });
         }
@@ -318,7 +351,7 @@ impl CompiledCodec {
                 for (sym, w) in sym_weights {
                     leaves.push((CodeLeaf::Symbol(sym), w.max(1)));
                 }
-            } else if config.strategy.is_sort_preserving() {
+            } else if !is_words && config.strategy.is_sort_preserving() {
                 // Interleave frequent symbols and unseen contiguous intervals in exact ascending order!
                 let mut cursor: u64 = 0;
                 let max_sym_u64 = max_sym as u64;
@@ -378,11 +411,13 @@ impl CompiledCodec {
             root_bits: config.decode_table_bits,
             cdf_bits: DEFAULT_CDF_BITS,
             single_sym_states,
+            word_dict: None,
             backend: CodecBackend::Prefix(compiled_states),
         })
     }
 
     /// Reconstructs a prefix-free `CompiledCodec` from pre-built per-state codebooks and transitions.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts(
         alphabet: AlphabetKind,
         order: usize,
@@ -391,6 +426,7 @@ impl CompiledCodec {
         max_code_len: u8,
         root_bits: u8,
         single_sym_states: Vec<(u32, u32)>,
+        word_dict: Option<WordDictionary>,
         state_parts: Vec<(Codebook, Vec<(u32, u32)>)>,
     ) -> Result<Self, CodecError> {
         let mut states = Vec::with_capacity(state_parts.len());
@@ -412,6 +448,7 @@ impl CompiledCodec {
             root_bits,
             cdf_bits: DEFAULT_CDF_BITS,
             single_sym_states,
+            word_dict,
             backend: CodecBackend::Prefix(states),
         })
     }
@@ -427,6 +464,7 @@ impl CompiledCodec {
         root_bits: u8,
         cdf_bits: u8,
         single_sym_states: Vec<(u32, u32)>,
+        word_dict: Option<WordDictionary>,
         state_parts: Vec<(Vec<CodeLeaf>, Vec<u16>, Vec<(u32, u32)>)>,
     ) -> Result<Self, CodecError> {
         let mut states = Vec::with_capacity(state_parts.len());
@@ -449,6 +487,7 @@ impl CompiledCodec {
             root_bits,
             cdf_bits,
             single_sym_states,
+            word_dict,
             backend: CodecBackend::Arithmetic(states),
         })
     }
@@ -491,10 +530,28 @@ impl CompiledCodec {
         self.cdf_bits
     }
 
+    /// Returns the embedded frequent-word dictionary if this codec uses `AlphabetKind::Words`.
+    #[inline]
+    pub fn word_dict(&self) -> Option<&WordDictionary> {
+        self.word_dict.as_ref()
+    }
+
+    /// Returns `true` if this codec preserves exact lexicographical sort order over its domain.
+    ///
+    /// Note: `AlphabetKind::Words` uses `CodeLeaf::Escape` for out-of-vocabulary words rather than
+    /// interleaved lexicographical intervals, so it is not globally sort-preserving.
+    #[inline]
+    pub fn is_sort_preserving(&self) -> bool {
+        self.strategy.is_sort_preserving() && !matches!(self.alphabet, AlphabetKind::Words { .. })
+    }
+
     /// Estimates the in-memory footprint (bytes) of the compiled runtime tables.
     pub fn memory_footprint_bytes(&self) -> usize {
         let mut total = core::mem::size_of::<Self>();
         total += self.single_sym_states.len() * core::mem::size_of::<(u32, u32)>();
+        if let Some(ref dict) = self.word_dict {
+            total += dict.memory_footprint_bytes();
+        }
         match &self.backend {
             CodecBackend::Prefix(states) => {
                 for st in states {
@@ -526,13 +583,354 @@ impl CompiledCodec {
                 let ch = char::from_u32(sym).ok_or(CodecError::InvalidUtf8)?;
                 Ok((ch.len_utf8() * 8) as u8)
             }
-            AlphabetKind::Tokens { vocab_size } => {
+            AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
                 if sym >= vocab_size {
                     return Err(CodecError::InvalidSymbol(sym));
                 }
                 Ok(bits_needed(vocab_size as u64))
             }
         }
+    }
+
+    /// Returns the exact bit cost (integer for prefix-free, fractional `-log2(P)` for arithmetic/range)
+    /// to encode a prefix-free word slice `word` in `state`, along with `(next_state, dict_id_if_in_vocab)`.
+    pub fn word_surprisal(
+        &self,
+        state: u32,
+        word: &[u8],
+    ) -> Result<(f64, u32, Option<u32>), CodecError> {
+        let dict = self
+            .word_dict
+            .as_ref()
+            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        match &self.backend {
+            CodecBackend::Prefix(states) => {
+                let st = &states[state as usize];
+                let dict_id = dict.lookup(word);
+                if let Some(sym) = dict_id {
+                    if let Ok(idx) = st.sparse_encode.binary_search_by_key(&sym, |&(s, _)| s) {
+                        let e = st.sparse_encode[idx].1;
+                        return Ok((e.len as f64, e.next_state, Some(sym)));
+                    }
+                }
+                let esc = st.escape.ok_or(CodecError::InvalidCodeword)?;
+                let raw_bits = raw_word_bit_len(word);
+                let next = dict_id
+                    .map(|id| st.next_state_for(id, &self.single_sym_states))
+                    .unwrap_or(0);
+                Ok(((esc.len as usize + raw_bits) as f64, next, dict_id))
+            }
+            CodecBackend::Arithmetic(states) => {
+                states[state as usize].word_surprisal(word, dict, &self.single_sym_states)
+            }
+        }
+    }
+
+    #[inline]
+    fn encode_one_word_prefix(
+        &self,
+        states: &[CompiledState],
+        dict: &WordDictionary,
+        state: &mut u32,
+        word: &[u8],
+        writer: &mut BitWriter,
+    ) -> Result<usize, CodecError> {
+        let st = &states[*state as usize];
+        let dict_id = dict.lookup(word);
+        if let Some(sym) = dict_id {
+            if let Ok(idx) = st.sparse_encode.binary_search_by_key(&sym, |&(s, _)| s) {
+                let e = st.sparse_encode[idx].1;
+                writer.write_bits(e.bits, e.len);
+                *state = e.next_state;
+                return Ok(e.len as usize);
+            }
+        }
+        let esc = st.escape.ok_or(CodecError::InvalidCodeword)?;
+        writer.write_bits(esc.bits, esc.len);
+        let raw_bits = encode_raw_word_bits(word, writer)?;
+        *state = dict_id
+            .map(|id| st.next_state_for(id, &self.single_sym_states))
+            .unwrap_or(0);
+        Ok(esc.len as usize + raw_bits)
+    }
+
+    #[inline]
+    fn decode_one_word_prefix(
+        &self,
+        states: &[CompiledState],
+        dict: &WordDictionary,
+        state: &mut u32,
+        reader: &mut BitReader<'_>,
+    ) -> Result<Option<Vec<u8>>, CodecError> {
+        let st = &states[*state as usize];
+        let mut entry = st.decode_root[reader.peek_bits(st.root_bits) as usize];
+        loop {
+            match entry.action {
+                DecodeAction::Subtable { offset, bits } => {
+                    reader.consume_bits(entry.len)?;
+                    let sub_idx = offset as usize + reader.peek_bits(bits) as usize;
+                    entry = st.decode_sub[sub_idx];
+                }
+                DecodeAction::Symbol { sym, next_state } => {
+                    reader.consume_bits(entry.len)?;
+                    let word = dict
+                        .word_bytes(sym)
+                        .ok_or(CodecError::InvalidSymbol(sym))?
+                        .to_vec();
+                    *state = next_state;
+                    return Ok(Some(word));
+                }
+                DecodeAction::Eos => {
+                    reader.consume_bits(entry.len)?;
+                    return Ok(None);
+                }
+                DecodeAction::Escape => {
+                    reader.consume_bits(entry.len)?;
+                    let word = decode_raw_word_bits(reader)?;
+                    *state = dict
+                        .lookup(&word)
+                        .map(|id| st.next_state_for(id, &self.single_sym_states))
+                        .unwrap_or(0);
+                    return Ok(Some(word));
+                }
+                DecodeAction::Interval { .. } | DecodeAction::Invalid => {
+                    return Err(CodecError::InvalidCodeword);
+                }
+            }
+        }
+    }
+
+    fn encode_words_impl(
+        &self,
+        input: &[u8],
+        with_eos: bool,
+        mut hist: Option<&mut BitLengthHistogram>,
+    ) -> Result<(Vec<u8>, usize), CodecError> {
+        if with_eos && self.framing != Framing::EosDelimited {
+            return Err(CodecError::FramingMismatch);
+        }
+        let dict = self
+            .word_dict
+            .as_ref()
+            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let mut state = 0u32;
+        let mut word_count = 0usize;
+
+        let encoded = match &self.backend {
+            CodecBackend::Prefix(states) => {
+                let mut writer =
+                    BitWriter::with_capacity(input.len() / 2 + if with_eos { 4 } else { 2 });
+                for word in WordSlices::new(input) {
+                    let bits =
+                        self.encode_one_word_prefix(states, dict, &mut state, word, &mut writer)?;
+                    if let Some(ref mut h) = hist {
+                        h.record(bits.min(255) as u8);
+                    }
+                    word_count += 1;
+                }
+                if with_eos {
+                    let eos = states[state as usize]
+                        .eos
+                        .ok_or(CodecError::FramingMismatch)?;
+                    writer.write_bits(eos.bits, eos.len);
+                }
+                writer.finish()
+            }
+            CodecBackend::Arithmetic(states) => match self.strategy {
+                CodeStrategy::Arithmetic => {
+                    let mut writer = BitWriter::with_capacity(input.len() / 2 + 8);
+                    let mut enc = BitArithEncoder::new();
+                    for word in WordSlices::new(input) {
+                        let bits = encode_word_bit_arith(
+                            states,
+                            &self.single_sym_states,
+                            dict,
+                            &mut state,
+                            word,
+                            &mut enc,
+                            &mut writer,
+                        )?;
+                        if let Some(ref mut h) = hist {
+                            h.record_fractional(bits);
+                        }
+                        word_count += 1;
+                    }
+                    if with_eos {
+                        let st = &states[state as usize];
+                        let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+                        enc.encode_pow2(eos_low as u32, eos_freq as u32, st.cdf_bits, &mut writer)?;
+                    }
+                    enc.finish(&mut writer)?;
+                    writer.finish()
+                }
+                CodeStrategy::Range => {
+                    let mut out = Vec::with_capacity(input.len() / 2 + 8);
+                    let mut enc = RangeEncoder::new();
+                    for word in WordSlices::new(input) {
+                        let bits = encode_word_range(
+                            states,
+                            &self.single_sym_states,
+                            dict,
+                            &mut state,
+                            word,
+                            &mut enc,
+                            &mut out,
+                        )?;
+                        if let Some(ref mut h) = hist {
+                            h.record_fractional(bits);
+                        }
+                        word_count += 1;
+                    }
+                    if with_eos {
+                        let st = &states[state as usize];
+                        let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+                        enc.encode_pow2(eos_low as u32, eos_freq as u32, st.cdf_bits, &mut out)?;
+                    }
+                    enc.finish(&mut out)?;
+                    out
+                }
+                _ => unreachable!(),
+            },
+        };
+        Ok((encoded, word_count))
+    }
+
+    /// Encodes raw bytes using prefix-free word segmentation and frequent-word aliasing (length-declared).
+    /// Returns `(encoded_bytes, word_count)`.
+    pub fn encode_words(&self, input: &[u8]) -> Result<(Vec<u8>, usize), CodecError> {
+        self.encode_words_impl(input, false, None)
+    }
+
+    /// Encodes raw bytes using prefix-free word segmentation and appends `EOS`.
+    /// Returns `(encoded_bytes, word_count)`.
+    pub fn encode_words_eos(&self, input: &[u8]) -> Result<(Vec<u8>, usize), CodecError> {
+        self.encode_words_impl(input, true, None)
+    }
+
+    /// Decodes exactly `expected_words` prefix-free words back into exact original bytes.
+    pub fn decode_words_exact(
+        &self,
+        input: &[u8],
+        expected_words: usize,
+    ) -> Result<Vec<u8>, CodecError> {
+        let dict = self
+            .word_dict
+            .as_ref()
+            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let mut out = Vec::with_capacity(expected_words * 5);
+        let mut state = 0u32;
+        match &self.backend {
+            CodecBackend::Prefix(states) => {
+                let mut reader = BitReader::new(input);
+                for _ in 0..expected_words {
+                    match self.decode_one_word_prefix(states, dict, &mut state, &mut reader)? {
+                        Some(word) => out.extend_from_slice(&word),
+                        None => return Err(CodecError::UnexpectedEof),
+                    }
+                }
+            }
+            CodecBackend::Arithmetic(states) => match self.strategy {
+                CodeStrategy::Arithmetic => {
+                    let mut dec = BitArithDecoder::new(input);
+                    for _ in 0..expected_words {
+                        match decode_word_bit_arith(
+                            states,
+                            &self.single_sym_states,
+                            dict,
+                            &mut state,
+                            &mut dec,
+                        )? {
+                            Some(word) => out.extend_from_slice(&word),
+                            None => return Err(CodecError::UnexpectedEof),
+                        }
+                    }
+                }
+                CodeStrategy::Range => {
+                    let mut dec = RangeDecoder::new(input);
+                    for _ in 0..expected_words {
+                        match decode_word_range(
+                            states,
+                            &self.single_sym_states,
+                            dict,
+                            &mut state,
+                            &mut dec,
+                        )? {
+                            Some(word) => out.extend_from_slice(&word),
+                            None => return Err(CodecError::UnexpectedEof),
+                        }
+                    }
+                }
+                _ => unreachable!(),
+            },
+        }
+        Ok(out)
+    }
+
+    /// Decodes an EOS-delimited prefix-free word bitstream back into exact original bytes.
+    pub fn decode_words_eos(&self, input: &[u8]) -> Result<Vec<u8>, CodecError> {
+        if self.framing != Framing::EosDelimited {
+            return Err(CodecError::FramingMismatch);
+        }
+        let dict = self
+            .word_dict
+            .as_ref()
+            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let mut out = Vec::with_capacity(input.len() * 2);
+        let mut state = 0u32;
+        match &self.backend {
+            CodecBackend::Prefix(states) => {
+                let mut reader = BitReader::new(input);
+                while let Some(word) =
+                    self.decode_one_word_prefix(states, dict, &mut state, &mut reader)?
+                {
+                    out.extend_from_slice(&word);
+                }
+            }
+            CodecBackend::Arithmetic(states) => match self.strategy {
+                CodeStrategy::Arithmetic => {
+                    let mut dec = BitArithDecoder::new(input);
+                    while let Some(word) = decode_word_bit_arith(
+                        states,
+                        &self.single_sym_states,
+                        dict,
+                        &mut state,
+                        &mut dec,
+                    )? {
+                        out.extend_from_slice(&word);
+                    }
+                }
+                CodeStrategy::Range => {
+                    let mut dec = RangeDecoder::new(input);
+                    while let Some(word) = decode_word_range(
+                        states,
+                        &self.single_sym_states,
+                        dict,
+                        &mut state,
+                        &mut dec,
+                    )? {
+                        out.extend_from_slice(&word);
+                    }
+                }
+                _ => unreachable!(),
+            },
+        }
+        Ok(out)
+    }
+
+    /// Computes the encoded word bit-length histogram without allocating a bitstream.
+    pub fn encode_words_histogram(&self, input: &[u8]) -> Result<BitLengthHistogram, CodecError> {
+        let mut hist = BitLengthHistogram::new();
+        let mut state = 0u32;
+        for word in WordSlices::new(input) {
+            let (bits, next_state, _) = self.word_surprisal(state, word)?;
+            if self.strategy.is_arithmetic() {
+                hist.record_fractional(bits);
+            } else {
+                hist.record((bits as usize).min(255) as u8);
+            }
+            state = next_state;
+        }
+        Ok(hist)
     }
 
     /// Returns the exact bit cost (integer for prefix-free, fractional `-log2(P)` for arithmetic/range)
@@ -1557,8 +1955,20 @@ impl CompiledCodec {
             }
             AlphabetKind::Tokens { .. } => {
                 return Err(CodecError::InvalidConfig(
-                    "generate_bytes requires Bytes, ASCII, or Utf8 alphabet",
+                    "generate_bytes requires Bytes, ASCII, Utf8, or Words alphabet",
                 ));
+            }
+            AlphabetKind::Words { .. } => {
+                let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+                    "Words codec missing embedded dictionary",
+                ))?;
+                let mut bytes = Vec::with_capacity(gen.symbols.len() * 5);
+                for &sym in &gen.symbols {
+                    if let Some(w) = dict.word_bytes(sym) {
+                        bytes.extend_from_slice(w);
+                    }
+                }
+                bytes
             }
         };
         Ok((out, gen))

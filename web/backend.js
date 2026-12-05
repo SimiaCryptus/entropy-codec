@@ -28,21 +28,40 @@ export class NativeBackend {
       strategy: opts.strategy ?? 'huffman',
       framing: opts.framing ?? 'eos_delimited',
     });
+    if (opts.alphabet === 'tokens' || opts.alphabet === 'bpe') {
+      params.set('bpe_vocab', String(opts.bpe_vocab ?? 512));
+    }
+    if (opts.alphabet === 'words') {
+      params.set('word_vocab', String(opts.word_vocab ?? 2048));
+    }
     return this._fetchJson(`/api/train?${params}`, {
       method: 'POST',
       body: corpusBytes,
     });
   }
 
-  async loadCodec(ecdcBytes) {
-    return this._fetchJson('/api/load', {
+  async loadCodec(ecdcBytes, bpeBytes = null) {
+    let info = await this._fetchJson('/api/load', {
       method: 'POST',
       body: ecdcBytes,
     });
+    if (bpeBytes && bpeBytes.length > 0) {
+      info = await this._fetchJson(`/api/attach-bpe?handle=${info.handle}`, {
+        method: 'POST',
+        body: bpeBytes,
+      });
+    }
+    return info;
   }
 
   async saveCodec(handle) {
     const res = await fetch(`/api/save?handle=${handle}`);
+    if (!res.ok) throw new Error(await res.text());
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  async saveBpe(handle) {
+    const res = await fetch(`/api/save-bpe?handle=${handle}`);
     if (!res.ok) throw new Error(await res.text());
     return new Uint8Array(await res.arrayBuffer());
   }
@@ -60,8 +79,9 @@ export class NativeBackend {
     if (!res.ok) throw new Error(await res.text());
     const bytes = new Uint8Array(await res.arrayBuffer());
     const serverUs = Number(res.headers.get('X-Elapsed-Us') || 0);
+    const symbolCount = Number(res.headers.get('X-Symbol-Count') || bytes.length);
     const elapsedMs = serverUs > 0 ? serverUs / 1000 : performance.now() - t0;
-    return { bytes, elapsedMs };
+    return { bytes, symbolCount, elapsedMs };
   }
 
   async encodeHistogram(handle, inputBytes, format = 'svg') {
@@ -93,8 +113,9 @@ export class NativeBackend {
     if (!res.ok) throw new Error(await res.text());
     const bytes = new Uint8Array(await res.arrayBuffer());
     const serverUs = Number(res.headers.get('X-Elapsed-Us') || 0);
+    const symbolCount = Number(res.headers.get('X-Symbol-Count') || bytes.length);
     const elapsedMs = serverUs > 0 ? serverUs / 1000 : performance.now() - t0;
-    return { bytes, elapsedMs };
+    return { bytes, symbolCount, elapsedMs };
   }
 
   async analyze(handle, inputBytes) {

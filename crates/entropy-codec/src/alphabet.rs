@@ -13,6 +13,12 @@ pub enum AlphabetKind {
     Utf8,
     /// Fixed-width unsigned token IDs (`0..vocab_size`, e.g., LLM tokenizers).
     Tokens { vocab_size: u32 },
+    /// Prefix-free word tokens (`W^k D | W^L`) over an open-ended sparse dictionary domain.
+    ///
+    /// Frequent words are aliased to compact dictionary symbol IDs (`0..vocab_size`), while
+    /// out-of-vocabulary or pruned words fall back via `CodeLeaf::Escape` + raw prefix-free
+    /// word encoding.
+    Words { vocab_size: u32 },
 }
 
 impl AlphabetKind {
@@ -22,7 +28,9 @@ impl AlphabetKind {
         match *self {
             AlphabetKind::Bytes => 255,
             AlphabetKind::Utf8 => 0x10_FFFF,
-            AlphabetKind::Tokens { vocab_size } => vocab_size.saturating_sub(1),
+            AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
+                vocab_size.saturating_sub(1)
+            }
         }
     }
 
@@ -43,7 +51,7 @@ impl AlphabetKind {
                 Ok(())
             }
             AlphabetKind::Utf8 => Utf8Code.encode_symbol(sym, out),
-            AlphabetKind::Tokens { vocab_size } => {
+            AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
                 if sym >= vocab_size {
                     return Err(CodecError::InvalidSymbol(sym));
                 }
@@ -68,7 +76,7 @@ impl AlphabetKind {
                 out.write_byte(sym as u8)
             }
             AlphabetKind::Utf8 => Utf8Code.encode_symbol_slice(sym, out),
-            AlphabetKind::Tokens { vocab_size } => {
+            AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
                 if sym >= vocab_size {
                     return Err(CodecError::InvalidSymbol(sym));
                 }
@@ -85,7 +93,7 @@ impl AlphabetKind {
             AlphabetKind::Utf8 => Utf8Code
                 .decode_symbol(inp)?
                 .ok_or(CodecError::UnexpectedEof),
-            AlphabetKind::Tokens { vocab_size } => {
+            AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
                 let bits = bits_needed(vocab_size as u64);
                 let sym = inp.read_bits(bits)?;
                 if sym >= vocab_size {
@@ -618,6 +626,281 @@ impl PrefixCode for StaticPrefixCode {
     }
 }
 
+/// Maximum byte length of a single prefix-free word token (`W^k D` for `k < 32`, or `W^32`).
+pub const MAX_WORD_LEN: usize = 32;
+
+/// Sentinel symbol ID used during Markov training to track out-of-vocabulary (OOV) word
+/// frequencies so `CodeLeaf::Escape` receives its exact empirical probability.
+pub const OOV_WORD_SYM: u32 = u32::MAX;
+
+/// Returns `true` if `b` is a word-body byte (`[0-9A-Za-z]` or UTF-8 multibyte `>= 0x80`).
+#[inline]
+pub const fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b >= 0x80
+}
+
+/// Returns `true` if `b` is a word-terminating delimiter byte (ASCII whitespace, punctuation, or control).
+#[inline]
+pub const fn is_delim_byte(b: u8) -> bool {
+    !is_word_byte(b)
+}
+
+/// Returns `true` if `word` is a complete, self-delimiting codeword in
+/// $\mathcal{W} = \{ W^k D \mid 0 \le k < \text{MAX\_WORD\_LEN} \} \cup \{ W^{\text{MAX\_WORD\_LEN}} \}$.
+#[inline]
+pub fn is_prefix_free_word(word: &[u8]) -> bool {
+    !word.is_empty()
+        && word.len() <= MAX_WORD_LEN
+        && (word.len() == MAX_WORD_LEN || is_delim_byte(word[word.len() - 1]))
+}
+
+/// Zero-allocation iterator partitioning an arbitrary byte slice into prefix-free word slices.
+///
+/// Every emitted slice (except possibly a trailing `W^k` at EOF with `1 <= k < MAX_WORD_LEN`)
+/// belongs to the complete prefix-free code $\mathcal{W} = \{ W^k D \mid 0 \le k < 32 \} \cup \{ W^{32} \}$.
+/// Concatenating all yielded slices reproduces the original byte slice identically.
+#[derive(Debug, Clone)]
+pub struct WordSlices<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> WordSlices<'a> {
+    #[inline]
+    pub fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+}
+
+impl<'a> Iterator for WordSlices<'a> {
+    type Item = &'a [u8];
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.pos >= self.data.len() {
+            return None;
+        }
+        let start = self.pos;
+        let limit = (start + MAX_WORD_LEN).min(self.data.len());
+        while self.pos < limit {
+            let b = self.data[self.pos];
+            self.pos += 1;
+            if is_delim_byte(b) {
+                break;
+            }
+        }
+        Some(&self.data[start..self.pos])
+    }
+}
+
+/// Segments an arbitrary byte slice into prefix-free word slices (`W^k D | W^32`, plus optional EOF `W^k`).
+pub fn segment_words(input: &[u8]) -> Vec<&[u8]> {
+    WordSlices::new(input).collect()
+}
+
+/// Bit length required to emit a raw escaped word into a bitstream.
+#[inline]
+pub fn raw_word_bit_len(word: &[u8]) -> usize {
+    if is_prefix_free_word(word) {
+        1 + word.len() * 8
+    } else {
+        1 + 5 + word.len() * 8
+    }
+}
+
+/// Encodes a raw (escaped/OOV) word into a `BitWriter` using prefix-free self-delimiting framing.
+///
+/// - Bit `0`: self-delimiting word in $\mathcal{W}$ (`W^k D` or `W^32`), written as raw bytes.
+/// - Bit `1`: EOF-unterminated word `W^k` (`1 <= k < 32`), written as 5-bit `(k - 1)` + `k` bytes.
+pub fn encode_raw_word_bits(word: &[u8], out: &mut BitWriter) -> Result<usize, CodecError> {
+    if word.is_empty() || word.len() > MAX_WORD_LEN {
+        return Err(CodecError::InvalidConfig("word length must be in 1..=32"));
+    }
+    if is_prefix_free_word(word) {
+        out.write_bit(false);
+        for &b in word {
+            out.write_byte(b);
+        }
+        Ok(1 + word.len() * 8)
+    } else {
+        out.write_bit(true);
+        out.write_bits((word.len() - 1) as u32, 5);
+        for &b in word {
+            out.write_byte(b);
+        }
+        Ok(1 + 5 + word.len() * 8)
+    }
+}
+
+/// Encodes a raw (escaped/OOV) word into a zero-allocation `SliceBitWriter`.
+pub fn encode_raw_word_slice(word: &[u8], out: &mut SliceBitWriter<'_>) -> Result<(), CodecError> {
+    if word.is_empty() || word.len() > MAX_WORD_LEN {
+        return Err(CodecError::InvalidConfig("word length must be in 1..=32"));
+    }
+    if is_prefix_free_word(word) {
+        out.write_bits(0, 1)?;
+        for &b in word {
+            out.write_byte(b)?;
+        }
+    } else {
+        out.write_bits(1, 1)?;
+        out.write_bits((word.len() - 1) as u32, 5)?;
+        for &b in word {
+            out.write_byte(b)?;
+        }
+    }
+    Ok(())
+}
+
+/// Decodes a raw (escaped/OOV) word from a `BitReader`.
+pub fn decode_raw_word_bits(inp: &mut BitReader<'_>) -> Result<Vec<u8>, CodecError> {
+    let is_unterminated = inp.read_bit()?;
+    if is_unterminated {
+        let len = (inp.read_bits(5)? as usize) + 1;
+        if len > MAX_WORD_LEN {
+            return Err(CodecError::InvalidCodeword);
+        }
+        let mut word = Vec::with_capacity(len);
+        for _ in 0..len {
+            word.push(inp.read_byte()?);
+        }
+        Ok(word)
+    } else {
+        let mut word = Vec::with_capacity(8);
+        for _ in 0..MAX_WORD_LEN {
+            let b = inp.read_byte()?;
+            word.push(b);
+            if is_delim_byte(b) {
+                break;
+            }
+        }
+        Ok(word)
+    }
+}
+
+/// Frequent-word dictionary mapping common prefix-free words to compact symbol IDs (`0..vocab_size`).
+///
+/// Embedded directly inside `.ecdc` files when `AlphabetKind::Words` is used, enabling
+/// self-contained frequent-word aliasing compression over an open-ended sparse code domain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordDictionary {
+    /// Dictionary entries indexed by symbol ID `0..entries.len()`.
+    entries: Vec<Vec<u8>>,
+    /// Exact lookup table `word_bytes -> symbol_id`.
+    lookup: BTreeMap<Vec<u8>, u32>,
+}
+
+impl WordDictionary {
+    /// Trains a frequent-word dictionary from a single corpus byte slice.
+    ///
+    /// Retains up to `max_vocab` most frequent prefix-free words occurring at least `min_count`
+    /// times (falling back to `min_count = 1` if no word meets `min_count`).
+    pub fn train(corpus: &[u8], max_vocab: u32, min_count: u64) -> Self {
+        Self::train_chunks(&[corpus], max_vocab, min_count)
+    }
+
+    /// Trains a frequent-word dictionary across multiple corpus chunks.
+    pub fn train_chunks(chunks: &[&[u8]], max_vocab: u32, min_count: u64) -> Self {
+        let mut counts: BTreeMap<&[u8], u64> = BTreeMap::new();
+        for &chunk in chunks {
+            for word in WordSlices::new(chunk) {
+                *counts.entry(word).or_insert(0) += 1;
+            }
+        }
+
+        let cap = max_vocab.max(1) as usize;
+        let mut ranked: Vec<(&[u8], u64)> = counts
+            .iter()
+            .filter(|&(_, &c)| c >= min_count.max(1))
+            .map(|(&w, &c)| (w, c))
+            .collect();
+
+        // Fallback for tiny corpora where no word repeats >= min_count
+        if ranked.is_empty() && !counts.is_empty() {
+            ranked = counts.into_iter().collect();
+        }
+
+        // Rank by descending frequency, then descending byte length (aliasing longer words saves more bits),
+        // then lexicographically for determinism.
+        ranked.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| b.0.len().cmp(&a.0.len()))
+                .then_with(|| a.0.cmp(b.0))
+        });
+        ranked.truncate(cap);
+
+        let mut entries = Vec::with_capacity(ranked.len());
+        let mut lookup = BTreeMap::new();
+        for (idx, (word, _)) in ranked.into_iter().enumerate() {
+            let owned = word.to_vec();
+            lookup.insert(owned.clone(), idx as u32);
+            entries.push(owned);
+        }
+        Self { entries, lookup }
+    }
+
+    /// Reconstructs and validates a `WordDictionary` from an ordered list of word byte strings.
+    pub fn from_entries(entries: Vec<Vec<u8>>) -> Result<Self, CodecError> {
+        let mut lookup = BTreeMap::new();
+        for (idx, word) in entries.iter().enumerate() {
+            if word.is_empty() || word.len() > MAX_WORD_LEN {
+                return Err(CodecError::InvalidFormat(
+                    "invalid word length in dictionary",
+                ));
+            }
+            if lookup.insert(word.clone(), idx as u32).is_some() {
+                return Err(CodecError::InvalidFormat(
+                    "duplicate word entry in dictionary",
+                ));
+            }
+        }
+        Ok(Self { entries, lookup })
+    }
+
+    /// Number of frequent words in this dictionary (`0..vocab_size()`).
+    #[inline]
+    pub fn vocab_size(&self) -> u32 {
+        self.entries.len() as u32
+    }
+
+    /// Returns all dictionary word entries in ID order.
+    #[inline]
+    pub fn entries(&self) -> &[Vec<u8>] {
+        &self.entries
+    }
+
+    /// Returns the raw byte slice for dictionary symbol ID `id`.
+    #[inline]
+    pub fn word_bytes(&self, id: u32) -> Option<&[u8]> {
+        self.entries.get(id as usize).map(|v| v.as_slice())
+    }
+
+    /// Looks up a prefix-free word slice in the dictionary.
+    #[inline]
+    pub fn lookup(&self, word: &[u8]) -> Option<u32> {
+        self.lookup.get(word).copied()
+    }
+
+    /// Segments `input` into prefix-free words and maps them to symbol IDs
+    /// (`0..vocab_size` for dictionary words, `OOV_WORD_SYM` for unseen words).
+    pub fn encode_to_symbols(&self, input: &[u8]) -> Vec<u32> {
+        WordSlices::new(input)
+            .map(|w| self.lookup(w).unwrap_or(OOV_WORD_SYM))
+            .collect()
+    }
+
+    /// Estimates the in-memory footprint (bytes) of this dictionary.
+    pub fn memory_footprint_bytes(&self) -> usize {
+        let entries_bytes: usize = self
+            .entries
+            .iter()
+            .map(|w| core::mem::size_of::<Vec<u8>>() + w.len())
+            .sum();
+        // BTreeMap overhead + duplicated keys
+        core::mem::size_of::<Self>() + entries_bytes * 2
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -654,5 +937,56 @@ mod tests {
     #[test]
     fn static_prefix_code_rejects_non_prefix_free() {
         assert!(StaticPrefixCode::new(&[(0, 0b0, 1), (1, 0b01, 2)]).is_err());
+    }
+
+    #[test]
+    fn prefix_free_word_segmentation_and_raw_roundtrip() {
+        let samples: &[&[u8]] = &[
+            b"",
+            b"the quick brown fox",
+            b"the quick brown fox jumps over the lazy dog.\n",
+            b"hello, world!  caf\xc3\xa9\x00binary",
+            b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", // 40 word bytes (> MAX_WORD_LEN)
+            b"   ...,,,!!!",
+            b"eofword",
+        ];
+        for &sample in samples {
+            let words = segment_words(sample);
+            let rejoined: Vec<u8> = words.iter().flat_map(|w| w.iter().copied()).collect();
+            assert_eq!(rejoined.as_slice(), sample);
+
+            // Verify every non-final word is strictly in prefix-free set W^k D | W^32
+            for w in words.iter().take(words.len().saturating_sub(1)) {
+                assert!(is_prefix_free_word(w), "non-final word {:?} not prefix-free", w);
+            }
+
+            // Round-trip raw word bit framing
+            let mut bw = BitWriter::new();
+            for w in &words {
+                encode_raw_word_bits(w, &mut bw).unwrap();
+            }
+            let encoded = bw.finish();
+            let mut br = BitReader::new(&encoded);
+            let mut decoded = Vec::new();
+            for _ in 0..words.len() {
+                let dw = decode_raw_word_bits(&mut br).unwrap();
+                decoded.extend_from_slice(&dw);
+            }
+            assert_eq!(decoded.as_slice(), sample);
+        }
+    }
+
+    #[test]
+    fn word_dictionary_trains_and_maps_oov() {
+        let corpus = b"the cat sat on the mat and the cat ate the rat ";
+        let dict = WordDictionary::train(corpus, 4, 2);
+        assert!(dict.vocab_size() <= 4);
+        assert!(dict.lookup(b"the ").is_some());
+        assert!(dict.lookup(b"cat ").is_some());
+        assert_eq!(dict.lookup(b"unicorn "), None);
+        let syms = dict.encode_to_symbols(b"the unicorn ");
+        assert_eq!(syms.len(), 2);
+        assert_ne!(syms[0], OOV_WORD_SYM);
+        assert_eq!(syms[1], OOV_WORD_SYM);
     }
 }

@@ -7,9 +7,10 @@ use std::process;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use entropy_codec::{
-    analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, trace_surprisal, AlphabetKind,
-    ByteBpeTokenizer, ByteCode, CodeStrategy, CodecConfig, CompiledCodec, Framing,
-    HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer, Transcoder, Utf8Code, VarIntCode,
+    analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
+    trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
+    CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer,
+    Transcoder, Utf8Code, VarIntCode, WordDictionary,
 };
 
 fn main() {
@@ -36,10 +37,12 @@ USAGE:
   ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
 
 TRAIN OPTIONS:
-  --order <N>                             Markov order (default: 1)
-  --alphabet <bytes|ascii|utf8|tokens>    Alphabet type (default: bytes)
+  --order <N>                             Markov order (default: 1; use 0 or 1 for words)
+  --alphabet <bytes|ascii|utf8|tokens|words>
+                                          Alphabet type (default: bytes)
   --bpe-vocab <N>                         Target vocab size for --alphabet tokens (default: 512)
   --bpe-out <path>                        Output path for BPE merge table (default: <model>.bpe.txt)
+  --word-vocab <N>                        Max dictionary size for --alphabet words (default: 2048)
   --sort-preserving                       Use Garsia-Wachs optimal alphabetic codes
   --gilbert-moore                         Use Gilbert-Moore alphabetic codes
   --arithmetic                            Use bit-renormalizing arithmetic coder (sort-preserving)
@@ -136,6 +139,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     let mut alphabet_mode = String::from("bytes");
     let mut bpe_vocab = 512u32;
     let mut bpe_out: Option<String> = None;
+    let mut word_vocab = 2048u32;
     let mut strategy = CodeStrategy::CanonicalHuffman;
     let mut max_states = 256usize;
     let mut min_count = 4u64;
@@ -163,10 +167,18 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
                 alphabet_mode = args.get(i).ok_or("missing value for --alphabet")?.clone();
                 if !matches!(
                     alphabet_mode.as_str(),
-                    "bytes" | "ascii" | "utf8" | "tokens"
+                    "bytes" | "ascii" | "utf8" | "tokens" | "words"
                 ) {
                     return Err(format!("unsupported alphabet '{}'", alphabet_mode));
                 }
+            }
+            "--word-vocab" => {
+                i += 1;
+                word_vocab = args
+                    .get(i)
+                    .ok_or("missing value for --word-vocab")?
+                    .parse()
+                    .map_err(|_| "invalid --word-vocab")?;
             }
             "--bpe-vocab" => {
                 i += 1;
@@ -234,10 +246,10 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
         raw_chunks.push((path.as_str(), data));
     }
 
-    let (alphabet, trained_bpe) = match alphabet_mode.as_str() {
-        "bytes" => (AlphabetKind::Bytes, None),
-        "ascii" => (AlphabetKind::Tokens { vocab_size: 128 }, None),
-        "utf8" => (AlphabetKind::Utf8, None),
+    let (alphabet, trained_bpe, trained_words) = match alphabet_mode.as_str() {
+        "bytes" => (AlphabetKind::Bytes, None, None),
+        "ascii" => (AlphabetKind::Tokens { vocab_size: 128 }, None, None),
+        "utf8" => (AlphabetKind::Utf8, None, None),
         "tokens" => {
             if bpe_vocab < 257 {
                 return Err("--bpe-vocab must be >= 257".into());
@@ -271,17 +283,44 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
                     vocab_size: bpe.vocab_size(),
                 },
                 Some(bpe),
+                None,
+            )
+        }
+        "words" => {
+            if word_vocab == 0 {
+                return Err("--word-vocab must be >= 1".into());
+            }
+            let chunk_slices: Vec<&[u8]> = raw_chunks.iter().map(|(_, d)| d.as_slice()).collect();
+            let dict = WordDictionary::train_chunks(&chunk_slices, word_vocab, 2);
+            eprintln!(
+                "Trained prefix-free word dictionary (vocab_size={} frequent words, embedded in .ecdc)",
+                dict.vocab_size()
+            );
+            (
+                AlphabetKind::Words {
+                    vocab_size: dict.vocab_size(),
+                },
+                None,
+                Some(dict),
             )
         }
         _ => unreachable!(),
     };
 
-    let mut mcfg = MarkovConfig {
-        alphabet,
-        order,
-        max_states,
-        min_context_count: min_count,
-        ..MarkovConfig::default()
+    let mut mcfg = match alphabet {
+        AlphabetKind::Words { vocab_size } => {
+            let mut cfg = MarkovConfig::words(vocab_size, order);
+            cfg.max_states = if order == 0 { 1 } else { max_states };
+            cfg.min_context_count = min_count;
+            cfg
+        }
+        _ => MarkovConfig {
+            alphabet,
+            order,
+            max_states,
+            min_context_count: min_count,
+            ..MarkovConfig::default()
+        },
     };
     if alphabet == AlphabetKind::Utf8 && max_states == 256 {
         mcfg.max_states = 512;
@@ -307,6 +346,10 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
                     return Err("tokens alphabet requires BPE tokenizer".into());
                 }
             }
+            AlphabetKind::Words { .. } => {
+                let dict = trained_words.as_ref().unwrap();
+                trainer.feed_words(data, dict);
+            }
         }
     }
 
@@ -318,7 +361,11 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
         cdf_bits,
         ..CodecConfig::default()
     };
-    let codec = CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?;
+    let codec = if let Some(dict) = trained_words {
+        CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
+    } else {
+        CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+    };
     let serialized = codec.to_bytes();
     fs::write(&out_path, &serialized)
         .map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
@@ -431,6 +478,7 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
                 };
                 codec.encode_symbols_histogram(&syms)
             }
+            AlphabetKind::Words { .. } => codec.encode_words_histogram(&input),
         }
         .map_err(|e| e.to_string())?;
 
@@ -464,6 +512,12 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
                 Framing::EosDelimited => codec.encode_symbols_eos(&syms),
                 Framing::LengthDeclared => codec.encode_symbols(&syms),
             }
+        }
+        (AlphabetKind::Words { .. }, Framing::EosDelimited) => {
+            codec.encode_words_eos(&input).map(|(b, _)| b)
+        }
+        (AlphabetKind::Words { .. }, Framing::LengthDeclared) => {
+            codec.encode_words(&input).map(|(b, _)| b)
         }
     }
     .map_err(|e| e.to_string())?;
@@ -545,6 +599,11 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
                 return Err("tokens codec requires --bpe <merges.txt>".into());
             };
             Ok(bytes)
+        }
+        (AlphabetKind::Words { .. }, Framing::EosDelimited, None) => codec.decode_words_eos(&input),
+        (AlphabetKind::Words { .. }, _, Some(n)) => codec.decode_words_exact(&input, n),
+        (AlphabetKind::Words { .. }, Framing::LengthDeclared, None) => {
+            return Err("length-declared words codec requires --length <words>".into());
         }
     }
     .map_err(|e| e.to_string())?;
@@ -658,7 +717,7 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
             (m, syms)
         }
         AlphabetKind::Utf8 => {
-            let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
+            let s = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
             let syms: Vec<u32> = s.chars().map(|c| c as u32).collect();
             let m = evaluate_codec_symbols(&codec, &syms, s.len()).map_err(|e| e.to_string())?;
             (m, syms)
@@ -674,6 +733,10 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
             };
             let m = evaluate_codec_symbols(&codec, &syms, raw_bytes).map_err(|e| e.to_string())?;
             (m, syms)
+        }
+        AlphabetKind::Words { .. } => {
+            let m = evaluate_codec_words(&codec, &input).map_err(|e| e.to_string())?;
+            (m, Vec::new())
         }
     };
 
@@ -703,6 +766,28 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
     }
 
     if show_surprisal {
+        if matches!(codec.alphabet(), AlphabetKind::Words { .. }) {
+            let trace = trace_word_surprisal(&codec, &input).map_err(|e| e.to_string())?;
+            println!(
+                "Surprisal trace: mean={:.3} bits/word, max={:.2} bits (showing top 10 highest-cost words)",
+                trace.mean_bits, trace.max_surprisal_bits
+            );
+            let mut ranked = trace.entries;
+            ranked.sort_by(|a, b| {
+                b.surprisal_bits
+                    .total_cmp(&a.surprisal_bits)
+                    .then_with(|| a.index.cmp(&b.index))
+            });
+            for e in ranked.into_iter().take(10) {
+                let text = String::from_utf8_lossy(&e.word);
+                let tag = if e.dict_id.is_some() { "dict" } else { "OOV " };
+                println!(
+                    "  idx={:<6} [{}] word={:?} state={:<4} bits={:.3}",
+                    e.index, tag, text, e.state, e.surprisal_bits
+                );
+            }
+            return Ok(());
+        }
         let trace = trace_surprisal(&codec, &syms).map_err(|e| e.to_string())?;
         println!(
             "Surprisal trace: mean={:.3} bits, max={:.2} bits (showing top 10 highest-cost positions)",
@@ -740,8 +825,11 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     println!("Alphabet:         {:?}", codec.alphabet());
     println!("Markov order:     {}", codec.order());
     println!("Strategy:         {:?}", codec.strategy());
-    println!("Sort-preserving:  {}", codec.strategy().is_sort_preserving());
+    println!("Sort-preserving:  {}", codec.is_sort_preserving());
     println!("Framing:          {:?}", codec.framing());
+    if let Some(dict) = codec.word_dict() {
+        println!("Word dictionary:  {} frequent words", dict.vocab_size());
+    }
     println!("States:           {}", codec.num_states());
     if codec.strategy().is_arithmetic() {
         println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
@@ -880,6 +968,36 @@ fn cmd_bench(args: &[String]) -> Result<(), String> {
             println!("Encode: {:.2} MB/s ({} iters)", total_mb / enc_dt, iters);
             println!("Decode: {:.2} MB/s ({} iters)", total_mb / dec_dt, iters);
         }
+        AlphabetKind::Words { .. } => {
+            let t0 = Instant::now();
+            let mut enc = Vec::new();
+            let mut word_count = 0usize;
+            for _ in 0..iters {
+                let (e, n) = codec.encode_words(&input).map_err(|e| e.to_string())?;
+                enc = e;
+                word_count = n;
+            }
+            let enc_dt = t0.elapsed().as_secs_f64();
+
+            let t1 = Instant::now();
+            let mut dec = Vec::new();
+            for _ in 0..iters {
+                dec = codec
+                    .decode_words_exact(&enc, word_count)
+                    .map_err(|e| e.to_string())?;
+            }
+            let dec_dt = t1.elapsed().as_secs_f64();
+            assert_eq!(dec, input);
+            println!(
+                "Input: {} bytes ({} words) -> Encoded: {} bytes ({:.2}x)",
+                input.len(),
+                word_count,
+                enc.len(),
+                input.len() as f64 / enc.len().max(1) as f64
+            );
+            println!("Encode: {:.2} MB/s ({} iters)", total_mb / enc_dt, iters);
+            println!("Decode: {:.2} MB/s ({} iters)", total_mb / dec_dt, iters);
+        }
     }
     Ok(())
 }
@@ -976,6 +1094,18 @@ fn cmd_generate(args: &[String]) -> Result<(), String> {
             } else {
                 return Err("tokens codec requires --bpe <merges.txt>".into());
             }
+        }
+        AlphabetKind::Words { .. } => {
+            let dict = codec
+                .word_dict()
+                .ok_or("words codec missing embedded dictionary")?;
+            let mut out = Vec::with_capacity(gen.symbols.len() * 5);
+            for &sym in &gen.symbols {
+                if let Some(w) = dict.word_bytes(sym) {
+                    out.extend_from_slice(w);
+                }
+            }
+            out
         }
     };
 

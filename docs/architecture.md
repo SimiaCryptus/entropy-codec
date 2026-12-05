@@ -8,10 +8,13 @@
 Source Bitstream (Code A) ──decode──► Symbol Stream (s₀, s₁, …) ──encode(sᵢ | cᵢ)──► Target Bitstream (Code B)
 ```
 
-Built-in `PrefixCode` implementations:
-- **`ByteCode`**: 8-bit fixed-width bytes (`0..=255`).
-- **`Utf8Code`**: Standard UTF-8 (prefix-free and lexicographically order-preserving over Unicode scalar values `0..=0x10FFFF`).
-- **`FixedWidthCode`**: $b$-bit big-endian unsigned IDs (e.g., LLM token IDs).
+Built-in `PrefixCode` and source alphabet implementations:
+- **`ByteCode`** (`AlphabetKind::Bytes`): 8-bit fixed-width bytes (`0..=255`).
+- **`Utf8Code`** (`AlphabetKind::Utf8`): Standard UTF-8 (prefix-free and lexicographically order-preserving over Unicode scalar values `0..=0x10FFFF`).
+- **`FixedWidthCode`** (`AlphabetKind::Tokens`): $b$-bit big-endian unsigned IDs (e.g., LLM token IDs / `ByteBpeTokenizer`).
+- **Prefix-Free Word Code** (`AlphabetKind::Words`): Delimiter-terminated words over bytes:
+  $$\mathcal{W} = \{ W^k D \mid 0 \le k < 32 \} \cup \{ W^{32} \}$$
+  where $W$ is word-body bytes (`[0-9A-Za-z]` or UTF-8 multibyte $\ge \text{0x80}$) and $D = \Sigma \setminus W$ is ASCII whitespace, punctuation, and control bytes. Because $W \cap D = \emptyset$, no element of $\mathcal{W}$ is a prefix of another. Frequent words are aliased to compact dictionary symbol IDs (`0..vocab_size`) embedded directly in `.ecdc`, while out-of-vocabulary (OOV) or pruned words fall back via `CodeLeaf::Escape` plus a 1-bit self-delimiting/EOF-length raw word frame — turning a shallow ($n=1$ unigram or $n=2$ bigram) dictionary model into a lossless frequent-word aliasing compressor over an open-ended sparse code domain.
 - **`VarIntCode`**: 7-bit continuation LEB128 varints.
 - **`StaticPrefixCode`**: Arbitrary user-defined prefix-free code validated via a binary decode trie.
 
@@ -80,14 +83,15 @@ All multi-byte integers are little-endian.
 |--------|------|-------|-------------|
 | 0 | 4 | `magic` | ASCII `"ECDC"` |
 | 4 | 1 | `version` | Format version (`1`) |
-| 5 | 1 | `flags` | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens) |
+| 5 | 1 | `flags` | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words) |
 | 6 | 1 | `order` | Markov order $k$ |
 | 7 | 1 | `max_code_len` | Max codeword length (`1..=24`) |
 | 8 | 1 | `root_bits` | Root decode table width (`4..=12`) |
-| 9 | 3 | `reserved` | Zero bytes |
-| 12 | 4 | `vocab_size` | Token vocabulary size (`0` for Bytes/Utf8) |
+| 9 | 3 | `reserved` | Zero bytes (v1); `[strategy_id, cdf_bits, 0]` (v2 Arithmetic/Range) |
+| 12 | 4 | `vocab_size` | Token or Word dictionary size (`0` for Bytes/Utf8) |
 | 16 | 4 | `num_states` | Total Markov states ($\ge 1$) |
 | 20 | 4 | `single_sym_count` | Number of 1-symbol fallback context mappings |
 | 24 | variable | `single_sym_states` | `single_sym_count` pairs of `(sym: u32, state_id: u32)` |
-| … | variable | `states[0..num_states]` | Per-state leaf list + transition list (`CanonicalHuffman` and `GarsiaWachs` store only 1-byte bit lengths; `GilbertMoore` also stores `bits: u32`) |
+| … | variable | `word_dictionary` | Present only when Alphabet=`3` (`Words`): `vocab_size` entries of `(len: u8, bytes[len])` |
+| … | variable | `states[0..num_states]` | Per-state leaf list + transition list (`CanonicalHuffman` and `GarsiaWachs` store only 1-byte bit lengths; `GilbertMoore` also stores `bits: u32`; v2 Arithmetic/Range stores quantized `freq: u16`) |
 | EOF-4 | 4 | `crc32` | IEEE 802.3 CRC-32 checksum over all preceding bytes |

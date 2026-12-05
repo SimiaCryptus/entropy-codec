@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+use crate::alphabet::{WordSlices, OOV_WORD_SYM};
 use crate::codec::CompiledCodec;
 use crate::error::CodecError;
 
@@ -50,6 +51,26 @@ pub struct SurprisalEntry {
 #[derive(Debug, Clone)]
 pub struct SurprisalTrace {
     pub entries: Vec<SurprisalEntry>,
+    pub mean_bits: f64,
+    pub max_bits: u8,
+    pub max_surprisal_bits: f64,
+}
+
+/// Per-word bit cost / surprisal measurement for `AlphabetKind::Words` codecs.
+#[derive(Debug, Clone)]
+pub struct WordSurprisalEntry {
+    pub index: usize,
+    pub word: Vec<u8>,
+    pub dict_id: Option<u32>,
+    pub state: u32,
+    pub code_bits: u8,
+    pub surprisal_bits: f64,
+}
+
+/// Full per-word surprisal trace over an input byte stream.
+#[derive(Debug, Clone)]
+pub struct WordSurprisalTrace {
+    pub entries: Vec<WordSurprisalEntry>,
     pub mean_bits: f64,
     pub max_bits: u8,
     pub max_surprisal_bits: f64,
@@ -192,6 +213,90 @@ pub fn trace_surprisal(
     };
 
     Ok(SurprisalTrace {
+        entries,
+        mean_bits,
+        max_bits,
+        max_surprisal_bits,
+    })
+}
+
+/// Evaluates a word-alphabet `CompiledCodec` against raw bytes.
+pub fn evaluate_codec_words(codec: &CompiledCodec, data: &[u8]) -> Result<CodecMetrics, CodecError> {
+    let trace = trace_word_surprisal(codec, data)?;
+    // Assign unique synthetic IDs to distinct words in `data` for empirical word-level H_0 / H_k
+    let mut word_to_id: BTreeMap<&[u8], u32> = BTreeMap::new();
+    let mut syms = Vec::with_capacity(trace.entries.len());
+    for word in WordSlices::new(data) {
+        let next_id = word_to_id.len() as u32;
+        let id = *word_to_id.entry(word).or_insert(next_id);
+        syms.push(id);
+    }
+    let stats = analyze_symbols(&syms, codec.order());
+    let exact_total_bits: f64 = trace.entries.iter().map(|e| e.surprisal_bits).sum();
+    let total_bits = (exact_total_bits + 0.5) as usize;
+    let bits_per_symbol = if syms.is_empty() {
+        0.0
+    } else {
+        exact_total_bits / (syms.len() as f64)
+    };
+    let empirical_h_order = *stats.conditional_entropies.last().unwrap_or(&0.0);
+    let encoded_bytes = (total_bits + 7) / 8;
+    let compression_ratio = if encoded_bytes == 0 {
+        1.0
+    } else {
+        (data.len() as f64) / (encoded_bytes as f64)
+    };
+
+    Ok(CodecMetrics {
+        symbol_count: syms.len(),
+        total_bits,
+        bits_per_symbol,
+        empirical_h0: stats.h0_bits_per_symbol,
+        empirical_h_order,
+        redundancy_bits: bits_per_symbol - empirical_h_order,
+        compression_ratio,
+    })
+}
+
+/// Traces per-word bit costs (including OOV escape + raw prefix-free word bits) across `data`.
+pub fn trace_word_surprisal(
+    codec: &CompiledCodec,
+    data: &[u8],
+) -> Result<WordSurprisalTrace, CodecError> {
+    let mut entries = Vec::new();
+    let mut state = 0u32;
+    let mut total_bits = 0.0f64;
+    let mut max_bits = 0u8;
+    let mut max_surprisal_bits = 0.0f64;
+
+    for (index, word) in WordSlices::new(data).enumerate() {
+        let (surprisal_bits, next_state, dict_id) = codec.word_surprisal(state, word)?;
+        let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+        total_bits += surprisal_bits;
+        if code_bits > max_bits {
+            max_bits = code_bits;
+        }
+        if surprisal_bits > max_surprisal_bits {
+            max_surprisal_bits = surprisal_bits;
+        }
+        entries.push(WordSurprisalEntry {
+            index,
+            word: word.to_vec(),
+            dict_id: dict_id.filter(|&id| id != OOV_WORD_SYM),
+            state,
+            code_bits,
+            surprisal_bits,
+        });
+        state = next_state;
+    }
+
+    let mean_bits = if entries.is_empty() {
+        0.0
+    } else {
+        total_bits / (entries.len() as f64)
+    };
+
+    Ok(WordSurprisalTrace {
         entries,
         mean_bits,
         max_bits,

@@ -12,10 +12,14 @@ ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
 ```
 
 Options:
-- `--order <N>`: Markov context order (default: `1`).
-- `--alphabet <bytes|utf8>`: Symbol alphabet (default: `bytes`).
+- `--order <N>`: Markov context order (default: `1`; use `0` for `n=1` unigram or `1` for `n=2` bigram with `--alphabet words`).
+- `--alphabet <bytes|ascii|utf8|tokens|words>`: Symbol alphabet (default: `bytes`). `words` segments input into prefix-free delimiter-terminated words, embeds the top `--word-vocab` frequent words directly in `.ecdc`, and losslessly escapes unseen words.
+- `--word-vocab <N>`: Maximum frequent-word dictionary size for `--alphabet words` (default: `2048`).
+- `--bpe-vocab <N>`: Target vocab size for `--alphabet tokens` (default: `512`).
 - `--sort-preserving`: Compile with **Garsia-Wachs** optimal alphabetic codes.
 - `--gilbert-moore`: Compile with **Gilbert-Moore** alphabetic codes.
+- `--arithmetic`: Compile with bit-renormalizing arithmetic coder.
+- `--range`: Compile with byte-renormalizing range coder.
 - `--max-states <N>`: Maximum Markov states to retain (default: `256`, `512` for UTF-8).
 - `--min-count <N>`: Minimum observations for non-root contexts (default: `4`).
 - `--max-code-len <N>`: Maximum prefix codeword length in bits (default: `15`).
@@ -100,7 +104,7 @@ The embedded `ecdc ui` server exposes the following endpoints (matched 1:1 by `w
 | Method & Path | Query Params / Body | Response |
 |---------------|---------------------|----------|
 | `GET /api/health` | — | JSON `{ mode: "native", version, threads, preloaded_codec }` |
-| `POST /api/train` | `?order&max_states&alphabet&strategy&framing`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, …) |
+| `POST /api/train` | `?order&max_states&alphabet&strategy&framing&word_vocab`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, `word_vocab`, …) |
 | `POST /api/load` | body = raw `.ecdc` bytes | JSON codec inspect metadata |
 | `GET /api/save` | `?handle=H` | `application/octet-stream` `.ecdc` bytes |
 | `GET /api/inspect` | `?handle=H` | JSON codec metadata |

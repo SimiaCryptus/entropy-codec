@@ -801,3 +801,109 @@ fn adaptive_arithmetic_codec_roundtrip_histograms_and_metrics() {
         assert!(hist.render(HistogramFormat::Svg).contains("<svg"));
     }
 }
+
+#[test]
+fn words_input_codec_roundtrip_compression_and_ecdc_serialization() {
+    use entropy_codec::{
+        evaluate_codec_words, trace_word_surprisal, AlphabetKind, WordDictionary,
+    };
+
+    let corpus = SAMPLE_CORPUS.repeat(12);
+    let dict = WordDictionary::train(&corpus, 256, 2);
+    assert!(dict.vocab_size() > 10);
+    assert!(dict.lookup(b"the ").is_some());
+
+    let edge_cases: &[&[u8]] = &[
+        b"",
+        b"The quick brown fox jumps over the lazy dog.",
+        b"The quick brown fox with UNSEEN_SUPER_RARE_WORD and trailing",
+        b"caf\xc3\xa9 r\xc3\xa9sum\xc3\xa9 \x00\x01\xff binary",
+        b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", // > MAX_WORD_LEN
+        b"   ...,,,!!!\n",
+    ];
+
+    for &order in &[0usize, 1usize] {
+        let mut trainer =
+            MarkovTrainer::new(MarkovConfig::words(dict.vocab_size(), order)).unwrap();
+        trainer.feed_words(&corpus, &dict);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &[
+            CodeStrategy::CanonicalHuffman,
+            CodeStrategy::GarsiaWachs,
+            CodeStrategy::GilbertMoore,
+            CodeStrategy::Arithmetic,
+            CodeStrategy::Range,
+        ] {
+            let codec = CompiledCodec::compile_words(
+                &model,
+                dict.clone(),
+                CodecConfig::default()
+                    .with_strategy(strategy)
+                    .with_framing(Framing::EosDelimited),
+            )
+            .unwrap();
+
+            // Verify self-contained .ecdc serialization round-trip (embedded word dictionary)
+            let bytes = codec.to_bytes();
+            let reloaded = CompiledCodec::from_bytes(&bytes).unwrap();
+            assert_eq!(
+                reloaded.alphabet(),
+                AlphabetKind::Words {
+                    vocab_size: dict.vocab_size()
+                }
+            );
+            assert_eq!(reloaded.word_dict(), Some(&dict));
+            assert!(!reloaded.is_sort_preserving());
+
+            for &sample in edge_cases {
+                let (enc_eos, count) = reloaded.encode_words_eos(sample).unwrap();
+                let dec_eos = reloaded.decode_words_eos(&enc_eos).unwrap();
+                assert_eq!(
+                    dec_eos.as_slice(),
+                    sample,
+                    "EOS roundtrip failed (order={}, strategy={:?})",
+                    order,
+                    strategy
+                );
+
+                let (enc_ld, count_ld) = reloaded.encode_words(sample).unwrap();
+                assert_eq!(count, count_ld);
+                let dec_ld = reloaded.decode_words_exact(&enc_ld, count_ld).unwrap();
+                assert_eq!(
+                    dec_ld.as_slice(),
+                    sample,
+                    "Length-declared roundtrip failed (order={}, strategy={:?})",
+                    order,
+                    strategy
+                );
+            }
+
+            // Frequent word aliasing should achieve strong compression on the prose corpus
+            let (enc_corpus, _) = reloaded.encode_words_eos(SAMPLE_CORPUS).unwrap();
+            let ratio = (SAMPLE_CORPUS.len() as f64) / (enc_corpus.len() as f64);
+            assert!(
+                ratio > 2.0,
+                "Words codec (order={}, strategy={:?}) should compress prose >2x, got {:.2}x",
+                order,
+                strategy,
+                ratio
+            );
+
+            // Analysis, surprisal trace, histogram, and generative decoding
+            let metrics = evaluate_codec_words(&reloaded, SAMPLE_CORPUS).unwrap();
+            assert!(metrics.compression_ratio > 2.0);
+            let trace = trace_word_surprisal(&reloaded, b"The quick UNSEEN_WORD dog.").unwrap();
+            assert!(!trace.entries.is_empty());
+            assert!(trace.entries.iter().any(|e| e.dict_id.is_none()));
+            assert!(trace.entries.iter().any(|e| e.dict_id.is_some()));
+
+            let hist = reloaded.encode_words_histogram(SAMPLE_CORPUS).unwrap();
+            assert_eq!(hist.total_tokens(), metrics.symbol_count);
+
+            let (gen_bytes, gen_out) = reloaded.generate_bytes(32, 42, false).unwrap();
+            assert!(!gen_out.symbols.is_empty());
+            assert!(!gen_bytes.is_empty());
+        }
+    }
+}

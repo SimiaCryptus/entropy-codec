@@ -77,7 +77,14 @@ export class WasmBackend {
   }
 
   async train(corpusBytes, opts) {
-    const alphaId = opts.alphabet === 'utf8' ? 1 : 0;
+    const alphaId =
+      opts.alphabet === 'utf8'
+        ? 1
+        : opts.alphabet === 'tokens' || opts.alphabet === 'bpe'
+        ? 2
+        : opts.alphabet === 'words'
+        ? 3
+        : 0;
     const stratId =
       opts.strategy === 'gilbert_moore'
         ? 1
@@ -105,16 +112,34 @@ export class WasmBackend {
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }
 
-  async loadCodec(ecdcBytes) {
-    const handle = this._withInputBytes(ecdcBytes, (ptr, len) =>
-      this.exp.ecdc_wasm_load_codec(ptr, len)
-    );
+  async loadCodec(ecdcBytes, bpeBytes = null) {
+    let handle;
+    if (bpeBytes && bpeBytes.length > 0 && this.exp.ecdc_wasm_load_codec_with_bpe) {
+      handle = this._withInputBytes(ecdcBytes, (ePtr, eLen) =>
+        this._withInputBytes(bpeBytes, (bPtr, bLen) =>
+          this.exp.ecdc_wasm_load_codec_with_bpe(ePtr, eLen, bPtr, bLen)
+        )
+      );
+    } else {
+      handle = this._withInputBytes(ecdcBytes, (ptr, len) =>
+        this.exp.ecdc_wasm_load_codec(ptr, len)
+      );
+    }
     if (handle < 0) throw new Error(this._readError());
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }
 
   async saveCodec(handle) {
     const rc = this.exp.ecdc_wasm_save_codec(handle);
+    if (rc < 0) throw new Error(this._readError());
+    return this._readResultBytes();
+  }
+
+  async saveBpe(handle) {
+    if (!this.exp.ecdc_wasm_save_bpe) {
+      throw new Error('WASM module does not support BPE export');
+    }
+    const rc = this.exp.ecdc_wasm_save_bpe(handle);
     if (rc < 0) throw new Error(this._readError());
     return this._readResultBytes();
   }
@@ -132,7 +157,10 @@ export class WasmBackend {
     );
     const elapsedMs = performance.now() - t0;
     if (rc < 0) throw new Error(this._readError());
-    return { bytes: this._readResultBytes(), elapsedMs };
+    const symbolCount = this.exp.ecdc_wasm_last_symbol_count
+      ? this.exp.ecdc_wasm_last_symbol_count()
+      : encodedBytes.length;
+    return { bytes: this._readResultBytes(), symbolCount, elapsedMs };
   }
 
   async encodeHistogram(handle, inputBytes, format = 'svg') {
@@ -154,7 +182,10 @@ export class WasmBackend {
     );
     const elapsedMs = performance.now() - t0;
     if (rc < 0) throw new Error(this._readError());
-    return { bytes: this._readResultBytes(), elapsedMs };
+    const symbolCount = this.exp.ecdc_wasm_last_symbol_count
+      ? this.exp.ecdc_wasm_last_symbol_count()
+      : encodedBytes.length;
+    return { bytes: this._readResultBytes(), symbolCount, elapsedMs };
   }
 
   async analyze(handle, inputBytes) {
@@ -176,16 +207,18 @@ export class WasmBackend {
 
   async bench(handle, inputBytes, iters = 100, useEos = false) {
     let encBytes = new Uint8Array(0);
+    let symCount = inputBytes.length;
     const t0 = performance.now();
     for (let i = 0; i < iters; i++) {
       const r = await this.encode(handle, inputBytes, useEos);
       encBytes = r.bytes;
+      symCount = r.symbolCount ?? inputBytes.length;
     }
     const encSec = (performance.now() - t0) / 1000;
 
     const t1 = performance.now();
     for (let i = 0; i < iters; i++) {
-      await this.decode(handle, encBytes, inputBytes.length, useEos);
+      await this.decode(handle, encBytes, symCount, useEos);
     }
     const decSec = (performance.now() - t1) / 1000;
 

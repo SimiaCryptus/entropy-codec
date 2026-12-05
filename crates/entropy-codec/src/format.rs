@@ -1,5 +1,5 @@
 use alloc::vec::Vec;
-use crate::alphabet::AlphabetKind;
+use crate::alphabet::{AlphabetKind, WordDictionary, MAX_WORD_LEN};
 use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
 use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
@@ -41,6 +41,7 @@ impl CompiledCodec {
             AlphabetKind::Bytes => (0u8, 0u32),
             AlphabetKind::Utf8 => (1u8, 0u32),
             AlphabetKind::Tokens { vocab_size } => (2u8, vocab_size),
+            AlphabetKind::Words { vocab_size } => (3u8, vocab_size),
         };
         let eos_bit = if self.framing == Framing::EosDelimited {
             1u8
@@ -68,6 +69,16 @@ impl CompiledCodec {
         for &(sym, st_id) in &self.single_sym_states {
             out.extend_from_slice(&sym.to_le_bytes());
             out.extend_from_slice(&st_id.to_le_bytes());
+        }
+
+        // Embedded frequent-word dictionary (for AlphabetKind::Words)
+        if matches!(self.alphabet, AlphabetKind::Words { .. }) {
+            if let Some(ref dict) = self.word_dict {
+                for word in dict.entries() {
+                    out.push(word.len() as u8);
+                    out.extend_from_slice(word);
+                }
+            }
         }
 
         // Per-state payload and transitions
@@ -187,6 +198,12 @@ impl CompiledCodec {
                 }
                 AlphabetKind::Tokens { vocab_size }
             }
+            3 => {
+                if vocab_size == 0 {
+                    return Err(CodecError::InvalidFormat("word vocab_size cannot be 0"));
+                }
+                AlphabetKind::Words { vocab_size }
+            }
             _ => return Err(CodecError::InvalidFormat("unknown alphabet kind")),
         };
 
@@ -200,6 +217,24 @@ impl CompiledCodec {
             single_sym_states.push((sym, st_id));
         }
         single_sym_states.sort_unstable();
+
+        let word_dict = if let AlphabetKind::Words { vocab_size } = alphabet {
+            if vocab_size > 1_000_000 {
+                return Err(CodecError::InvalidFormat("invalid word vocab_size"));
+            }
+            let mut entries = Vec::with_capacity((vocab_size as usize).min(4096));
+            for _ in 0..vocab_size {
+                let wlen = cur.read_u8()? as usize;
+                if wlen == 0 || wlen > MAX_WORD_LEN {
+                    return Err(CodecError::InvalidFormat("invalid word entry length"));
+                }
+                let bytes = cur.read_bytes(wlen)?;
+                entries.push(bytes.to_vec());
+            }
+            Some(WordDictionary::from_entries(entries)?)
+        } else {
+            None
+        };
 
         if strategy.is_arithmetic() {
             let cdf_bits = reserved[1];
@@ -250,6 +285,7 @@ impl CompiledCodec {
                 root_bits,
                 cdf_bits,
                 single_sym_states,
+                word_dict,
                 state_parts,
             );
         }
@@ -336,6 +372,7 @@ impl CompiledCodec {
             max_code_len,
             root_bits,
             single_sym_states,
+            word_dict,
             state_parts,
         )
     }

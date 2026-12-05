@@ -28,13 +28,15 @@ pub mod model;
 
 pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
 pub use alphabet::{
-    AlphabetKind, ByteBpeTokenizer, ByteCode, FixedWidthCode, PrefixCode, StaticPrefixCode,
-    Tokenizer, Utf8Code, VarIntCode,
+    is_delim_byte, is_prefix_free_word, is_word_byte, segment_words, AlphabetKind,
+    ByteBpeTokenizer, ByteCode, FixedWidthCode, PrefixCode, StaticPrefixCode, Tokenizer, Utf8Code,
+    VarIntCode, WordDictionary, WordSlices, MAX_WORD_LEN, OOV_WORD_SYM,
 };
 pub use analysis::{
     analyze_bytes, analyze_symbols, evaluate_codec_bytes, evaluate_codec_symbols,
-    kl_divergence_bytes, trace_surprisal, CodecMetrics, CorpusStats, SurprisalEntry,
-    SurprisalTrace,
+    evaluate_codec_words, kl_divergence_bytes, trace_surprisal, trace_word_surprisal,
+    CodecMetrics, CorpusStats, SurprisalEntry, SurprisalTrace, WordSurprisalEntry,
+    WordSurprisalTrace,
 };
 pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};
