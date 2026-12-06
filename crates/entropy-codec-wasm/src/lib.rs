@@ -12,8 +12,9 @@ use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, list_archive_entries,
     pack_archive_entries, parse_archive_header, trace_surprisal, trace_word_surprisal,
     AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec, Framing,
-    HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
-    Tokenizer, WordDictionary, ECAR_FLAG_EXECUTABLE,
+    HistogramFormat, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, Lz77Config,
+    MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig, Tokenizer, WordDictionary,
+    DEFAULT_LENGTH_GOLOMB_K, ECAR_FLAG_EXECUTABLE,
 };
 
 #[derive(Clone)]
@@ -749,6 +750,109 @@ pub unsafe extern "C" fn ecdc_wasm_analyze(
             Err(e) => return set_error(e),
         }
     };
+    set_result(json.into_bytes())
+}
+
+/// Evaluates binary cyclic interleaving of two loaded codecs (`handle_a`, `handle_b`) on `input`,
+/// returning JSON with `encoded_bytes`, `switches`, `codec_symbol_counts`, `single_codec_bits`,
+/// and segment attribution.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_interleave_trace(
+    handle_a: i32,
+    handle_b: i32,
+    in_ptr: *const u8,
+    in_len: usize,
+    use_eos: u32,
+    context_policy: u32,
+    golomb_k: u32,
+) -> i32 {
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let (entry_a, entry_b) = {
+        let st = STATE.lock().unwrap();
+        let Some(a) = st.codecs.get(&handle_a).cloned() else {
+            return set_error("invalid first codec handle");
+        };
+        let Some(b) = st.codecs.get(&handle_b).cloned() else {
+            return set_error("invalid second codec handle");
+        };
+        (a, b)
+    };
+
+    let framing = if use_eos != 0 {
+        Framing::EosDelimited
+    } else {
+        Framing::LengthDeclared
+    };
+    let policy = match context_policy {
+        1 => InterleaveContextPolicy::ResumeOwn,
+        2 => InterleaveContextPolicy::ResetPerSegment,
+        _ => InterleaveContextPolicy::Lockstep,
+    };
+    let k = if golomb_k <= 16 {
+        golomb_k as u8
+    } else {
+        DEFAULT_LENGTH_GOLOMB_K
+    };
+
+    let cfg = InterleavedConfig::default()
+        .with_framing(framing)
+        .with_context_policy(policy)
+        .with_length_golomb_k(k);
+
+    let ic = match InterleavedCodec::new(vec![entry_a.codec, entry_b.codec], cfg) {
+        Ok(c) => c,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let trace = match ic.alphabet() {
+        AlphabetKind::Bytes => ic.trace_bytes(input),
+        AlphabetKind::Utf8 => match std::str::from_utf8(input) {
+            Ok(s) => ic.trace_str(s),
+            Err(_) => return set_error("input is not valid UTF-8"),
+        },
+        AlphabetKind::Tokens { .. } => {
+            let Some(ref bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
+                return set_error("Tokens alphabet requires a loaded BPE tokenizer");
+            };
+            let syms = bpe.encode_bytes(input);
+            ic.trace_symbols(&syms)
+        }
+        AlphabetKind::Words { .. } => ic.trace_words(input),
+    };
+
+    let trace = match trace {
+        Ok(t) => t,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let mut json = String::with_capacity(256 + trace.segments.len().min(512) * 64);
+    let _ = write!(
+        json,
+        "{{\"total_symbols\":{},\"encoded_bytes\":{},\"switches\":{},\"codec_symbol_counts\":[{},{}],\"single_codec_bits\":[{:.2},{:.2}],\"segments\":[",
+        trace.total_symbols,
+        trace.encoded_bytes,
+        trace.switches,
+        trace.codec_symbol_counts.first().copied().unwrap_or(0),
+        trace.codec_symbol_counts.get(1).copied().unwrap_or(0),
+        trace.single_codec_bits.first().copied().unwrap_or(0.0),
+        trace.single_codec_bits.get(1).copied().unwrap_or(0.0),
+    );
+    let max_segs = trace.segments.len().min(512);
+    for (idx, seg) in trace.segments.iter().take(max_segs).enumerate() {
+        if idx > 0 {
+            json.push(',');
+        }
+        let _ = write!(
+            json,
+            "{{\"codec\":{},\"start\":{},\"len\":{},\"payload_bits\":{:.2},\"overhead_bits\":{}}}",
+            seg.codec_index, seg.symbol_start, seg.symbol_len, seg.payload_bits, seg.overhead_bits
+        );
+    }
+    json.push_str("]}");
     set_result(json.into_bytes())
 }
 

@@ -72,6 +72,7 @@ export class CustomCodecWorkshop {
       scanLimit: 50,
       matchRule: 'beats-archive', // 'beats-archive' | 'ratio-1.8' | 'ratio-2.0' | 'top-half'
       includeTrained: false,
+      interleaveWithOriginal: false,
     };
 
     this._renderShell();
@@ -273,6 +274,9 @@ export class CustomCodecWorkshop {
           <label class="ctl-check" style="margin-bottom:6px">
             <input type="checkbox" id="cc-include-trained" /> Include training articles
           </label>
+          <label class="ctl-check" style="margin-bottom:6px" title="Cyclically interleave each article's original archive codec with your custom codec (requires matching alphabet/tokenizer)">
+            <input type="checkbox" id="cc-interleave-original" /> Interleave with original codec
+          </label>
           <div class="btn-row" style="margin-top:0">
             <button class="btn primary small" id="cc-scan-btn" disabled>Start Streaming Scan</button>
             <button class="btn small" id="cc-stop-scan-btn" hidden>Stop Scan</button>
@@ -297,7 +301,7 @@ export class CustomCodecWorkshop {
                 <th>Article (click to browse)</th>
                 <th class="num">Raw</th>
                 <th class="num">Archive .sfx</th>
-                <th class="num">Custom Size</th>
+                <th class="num" id="cc-col-custom-size">Custom Size</th>
                 <th class="num">Custom Ratio</th>
                 <th class="num">Bits/Byte</th>
                 <th class="num">Gain vs Archive</th>
@@ -348,6 +352,13 @@ export class CustomCodecWorkshop {
     });
     this._q('#cc-include-trained').addEventListener('change', (e) => {
       this.config.includeTrained = e.target.checked;
+    });
+    this._q('#cc-interleave-original').addEventListener('change', (e) => {
+      this.config.interleaveWithOriginal = e.target.checked;
+      const colHead = this._q('#cc-col-custom-size');
+      if (colHead) {
+        colHead.textContent = e.target.checked ? 'Interleaved Size' : 'Custom Size';
+      }
     });
 
     this._q('#cc-clear-basket').addEventListener('click', () => {
@@ -443,6 +454,8 @@ export class CustomCodecWorkshop {
       rawBytes: res.rawBytes,
       sfxBytes: res.sfxBytes,
       codecId: res.codecId,
+      codecHandle: res.codecHandle ?? null,
+      codecInfo: res.codecInfo ?? null,
     };
     this.decodedCache.set(article.path, entry);
     return entry;
@@ -522,7 +535,7 @@ export class CustomCodecWorkshop {
 
   _evalMatch(row, medianGain = 0) {
     if (this.config.matchRule === 'beats-archive') {
-      return row.gainPct > 0;
+      return row.gainPct > 0 && (!row.interleaved || row.customSharePct > 0);
     }
     if (this.config.matchRule === 'ratio-1.6') {
       return row.customRatio >= 1.6;
@@ -582,12 +595,13 @@ export class CustomCodecWorkshop {
     const limit = this.config.scanLimit > 0 ? Math.min(this.config.scanLimit, candidates.length) : candidates.length;
     const queue = candidates.slice(0, limit);
     const useEos = this.customCodec.info?.framing === 'eos_delimited';
+    const interleaveOriginal = !!this.config.interleaveWithOriginal;
 
     for (let i = 0; i < queue.length; i++) {
       if (token !== this.scanToken) return;
       const art = queue[i];
       const pct = Math.round((i / Math.max(1, queue.length)) * 100);
-      progText.textContent = `Streaming scan ${i + 1}/${queue.length}: ${art.title}…`;
+      progText.textContent = `Streaming ${interleaveOriginal ? 'interleaved ' : ''}scan ${i + 1}/${queue.length}: ${art.title}…`;
       progPct.textContent = `${pct}%`;
       progFill.style.width = `${Math.max(3, pct)}%`;
       await yieldToBrowser();
@@ -598,11 +612,41 @@ export class CustomCodecWorkshop {
         if (token !== this.scanToken) return;
         if (!dec.bytes.length) continue;
 
-        const enc = await this.wasm.encode(this.customCodec.handle, dec.bytes, useEos);
-        if (token !== this.scanToken) return;
+        let customBytes = 0;
+        let interleaved = false;
+        let switches = 0;
+        let customSharePct = 100;
+        let interleaveFallback = null;
+
+        if (interleaveOriginal && dec.codecHandle > 0) {
+          try {
+            const trace = await this.wasm.interleaveTrace(
+              dec.codecHandle,
+              this.customCodec.handle,
+              dec.bytes,
+              { useEos }
+            );
+            if (token !== this.scanToken) return;
+            customBytes = trace.encoded_bytes;
+            interleaved = true;
+            switches = trace.switches || 0;
+            const totalSyms = trace.total_symbols || 0;
+            const customSyms = trace.codec_symbol_counts?.[1] || 0;
+            customSharePct = totalSyms > 0 ? (customSyms / totalSyms) * 100 : 0;
+          } catch (ilErr) {
+            interleaveFallback = ilErr?.message || 'Incompatible alphabet';
+          }
+        } else if (interleaveOriginal) {
+          interleaveFallback = 'No original archive codec';
+        }
+
+        if (!interleaved) {
+          const enc = await this.wasm.encode(this.customCodec.handle, dec.bytes, useEos);
+          if (token !== this.scanToken) return;
+          customBytes = enc.bytes.length;
+        }
 
         const rawBytes = dec.bytes.length;
-        const customBytes = enc.bytes.length;
         const sfxBytes = dec.sfxBytes || rawBytes;
         const customRatio = rawBytes / Math.max(1, customBytes);
         const archiveRatio = rawBytes / Math.max(1, sfxBytes);
@@ -620,6 +664,10 @@ export class CustomCodecWorkshop {
           bitsPerByte,
           gainPct,
           inTraining,
+          interleaved,
+          switches,
+          customSharePct,
+          interleaveFallback,
           isMatch: false,
           selected: false,
         };
@@ -767,11 +815,22 @@ export class CustomCodecWorkshop {
       )
       .join('');
 
+    const colHead = this._q('#cc-col-custom-size');
+    if (colHead) {
+      const anyInterleaved = this.config.interleaveWithOriginal || this.scanResults.some((r) => r.interleaved);
+      colHead.textContent = anyInterleaved ? 'Interleaved Size' : 'Custom Size';
+    }
+
     tbody.innerHTML = this.scanResults
       .map((r, idx) => {
         const inBasket = this.basket.has(r.article.path);
         const gainStr = `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%`;
         const gainCls = r.gainPct > 0 ? 'gain-pos' : 'gain-neg';
+        const sizeSub = r.interleaved
+          ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
+          : r.interleaveFallback
+          ? `<div class="muted" style="font-size:11px" title="${escHtml(r.interleaveFallback)}">standalone</div>`
+          : '';
         return `
           <tr class="${r.isMatch ? 'scan-match' : ''}">
             <td><input type="checkbox" class="scan-chk" data-idx="${idx}" ${r.selected ? 'checked' : ''} /></td>
@@ -781,7 +840,7 @@ export class CustomCodecWorkshop {
             </td>
             <td class="num">${fmtBytes(r.rawBytes)}</td>
             <td class="num">${fmtBytes(r.sfxBytes)}</td>
-            <td class="num"><strong>${fmtBytes(r.customBytes)}</strong></td>
+            <td class="num"><strong>${fmtBytes(r.customBytes)}</strong>${sizeSub}</td>
             <td class="num"><strong>${r.customRatio.toFixed(2)}×</strong></td>
             <td class="num">${r.bitsPerByte.toFixed(2)}</td>
             <td class="num ${gainCls}">${gainStr}</td>

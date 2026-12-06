@@ -1444,3 +1444,105 @@ fn lz77_utf8_tokens_and_words_roundtrip() {
     let (w_enc_len, _) = c_words.encode_words(&prose).unwrap();
     assert_eq!(c_words.decode_words_exact(&w_enc_len, w_cnt).unwrap(), prose);
 }
+
+#[test]
+fn interleaved_binary_and_kway_fuzz_roundtrip_and_non_degradation() {
+    use entropy_codec::{InterleaveContextPolicy, InterleavedCodec, InterleavedConfig};
+
+    let corpora: [&[u8]; 4] = [
+        b"The quick brown fox jumps over the lazy dog. Natural language prose has strong bigram structure. ",
+        br#"{"user":"alice","roles":["admin","editor"],"count":42,"enabled":true,"tags":["a","b","c"]}"#,
+        b"ACGTACGTACGTAAAACCCCGGGGTTTTACGTACGTACGTAAAACCCCGGGGTTTT",
+        b"fn compute(x: usize) -> usize { if x <= 1 { 1 } else { x * compute(x - 1) } } ",
+    ];
+
+    let train = |data: &[u8], strategy: CodeStrategy| -> CompiledCodec {
+        let mut t = MarkovTrainer::new(MarkovConfig::bytes(2)).unwrap();
+        t.feed_bytes(&data.repeat(8));
+        CompiledCodec::compile(
+            &t.build().unwrap(),
+            CodecConfig::default().with_strategy(strategy),
+        )
+        .unwrap()
+    };
+
+    // 1. Binary Range interleaving beats both individual codecs on alternating prose/JSON
+    let r_prose = train(corpora[0], CodeStrategy::Range);
+    let r_json = train(corpora[1], CodeStrategy::Range);
+    let ic_range = InterleavedCodec::new(
+        vec![r_prose.clone(), r_json.clone()],
+        InterleavedConfig::default(),
+    )
+    .unwrap();
+
+    let mut mixed = Vec::new();
+    for _ in 0..5 {
+        mixed.extend_from_slice(corpora[0]);
+        mixed.extend_from_slice(corpora[1]);
+    }
+    let enc_ic = ic_range.encode_bytes(&mixed).unwrap();
+    let dec_ic = ic_range.decode_bytes_exact(&enc_ic, mixed.len()).unwrap();
+    assert_eq!(dec_ic, mixed);
+
+    let enc_prose = r_prose.encode_bytes(&mixed).unwrap();
+    let enc_json = r_json.encode_bytes(&mixed).unwrap();
+    assert!(
+        enc_ic.len() < enc_prose.len() && enc_ic.len() < enc_json.len(),
+        "range interleaved ({}) should beat prose ({}) and json ({})",
+        enc_ic.len(),
+        enc_prose.len(),
+        enc_json.len()
+    );
+
+    // 2. Non-degradation on homogeneous input (single winning segment)
+    let homogeneous = corpora[1].repeat(6);
+    let trace_homo = ic_range.trace_bytes(&homogeneous).unwrap();
+    assert_eq!(trace_homo.segments.len(), 1);
+    assert_eq!(trace_homo.segments[0].codec_index, 1);
+
+    // 3. 4-way cyclic fuzz roundtrip across random mixtures (Huffman + Range + streaming hysteresis)
+    let h_codecs: Vec<CompiledCodec> = corpora
+        .iter()
+        .map(|c| train(c, CodeStrategy::CanonicalHuffman))
+        .collect();
+    let ic4_dp = InterleavedCodec::new(
+        h_codecs.clone(),
+        InterleavedConfig::default()
+            .with_context_policy(InterleaveContextPolicy::Lockstep)
+            .with_length_golomb_k(3),
+    )
+    .unwrap();
+    let ic4_stream = InterleavedCodec::new(
+        h_codecs,
+        InterleavedConfig::default()
+            .with_context_policy(InterleaveContextPolicy::ResumeOwn)
+            .with_lookahead_window(Some(48)),
+    )
+    .unwrap();
+
+    // Verify .ecic serialization and CRC-32 corruption detection
+    let mut ecic_bytes = ic4_dp.to_bytes();
+    let reloaded = InterleavedCodec::from_bytes(&ecic_bytes).unwrap();
+    ecic_bytes[10] ^= 0xFF;
+    assert!(InterleavedCodec::from_bytes(&ecic_bytes).is_err());
+
+    let mut rng = Rng(0x5EED_CAFE_1234_5678);
+    for _ in 0..25 {
+        let mut payload = Vec::new();
+        let blocks = 1 + rng.range(8);
+        for _ in 0..blocks {
+            let src = corpora[rng.range(4)];
+            let start = rng.range(src.len());
+            let len = 1 + rng.range(src.len() - start);
+            payload.extend_from_slice(&src[start..start + len]);
+        }
+
+        for ic in [&reloaded, &ic4_stream] {
+            let enc = ic.encode_bytes(&payload).unwrap();
+            assert_eq!(ic.decode_bytes_exact(&enc, payload.len()).unwrap(), payload);
+
+            let enc_eos = ic.encode_bytes_eos(&payload).unwrap();
+            assert_eq!(ic.decode_bytes_eos(&enc_eos).unwrap(), payload);
+        }
+    }
+}

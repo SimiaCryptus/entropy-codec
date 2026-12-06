@@ -808,7 +808,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn encode_one_word_prefix(
+    pub(crate) fn encode_one_word_prefix(
         &self,
         states: &[CompiledState],
         dict: &WordDictionary,
@@ -836,7 +836,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn decode_one_word_prefix(
+    pub(crate) fn decode_one_word_prefix(
         &self,
         states: &[CompiledState],
         dict: &WordDictionary,
@@ -1263,7 +1263,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn encode_one_prefix_vec(
+    pub(crate) fn encode_one_prefix_vec(
         &self,
         states: &[CompiledState],
         state: &mut u32,
@@ -1344,7 +1344,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn decode_one_prefix(
+    pub(crate) fn decode_one_prefix(
         &self,
         states: &[CompiledState],
         state: &mut u32,
@@ -2750,7 +2750,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn advance_state_syms(&self, state: &mut u32, slice: &[u32]) {
+    pub(crate) fn advance_state_syms(&self, state: &mut u32, slice: &[u32]) {
         if self.order == 0 {
             return;
         }
@@ -2788,7 +2788,7 @@ impl CompiledCodec {
     }
 
     #[inline]
-    fn advance_state_words(&self, state: &mut u32, dict: &WordDictionary, words: &[&[u8]]) {
+    pub(crate) fn advance_state_words(&self, state: &mut u32, dict: &WordDictionary, words: &[&[u8]]) {
         if self.order == 0 {
             return;
         }

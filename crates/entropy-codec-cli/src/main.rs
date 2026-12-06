@@ -11,9 +11,10 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
     trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
-    CodecConfig, CompiledCodec, Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer,
+    CodecConfig, CompiledCodec, Framing, HistogramFormat, InterleaveContextPolicy,
+    InterleavedCodec, InterleavedConfig, Lz77Config, MarkovConfig, MarkovTrainer,
     NeuralActivation, NeuralConfig, OutputFormat, Tokenizer, Transcoder, Utf8Code, VarIntCode,
-    WordDictionary,
+    WordDictionary, ECIC_MAGIC,
 };
 
 fn main() {
@@ -39,6 +40,10 @@ USAGE:
   ecdc inspect <model.ecdc>
   ecdc bench --codec <model.ecdc> [--bpe <merges.txt>] <input> [--iters <N>]
   ecdc generate --codec <model.ecdc> [--bpe <merges.txt>] [--symbols <N>] [--seed <U64>] [--random-in <file>] [--stop-on-eos] [-o <output>]
+  ecdc interleave-build --codecs <a.ecdc,b.ecdc,...> -o <bundle.ecic> [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--length-declared]
+  ecdc interleave-encode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--length-declared]
+  ecdc interleave-decode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>]
+  ecdc interleave-trace (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>]
   ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
 
 TRAIN OPTIONS:
@@ -108,6 +113,10 @@ fn is_known_subcommand(s: &str) -> bool {
             | "inspect"
             | "bench"
             | "generate"
+            | "interleave-build"
+            | "interleave-encode"
+            | "interleave-decode"
+            | "interleave-trace"
             | "ui"
     )
 }
@@ -307,6 +316,10 @@ fn run() -> Result<(), String> {
         "inspect" => cmd_inspect(&args[1..]),
         "bench" => cmd_bench(&args[1..]),
         "generate" => cmd_generate(&args[1..]),
+        "interleave-build" => cmd_interleave_build(&args[1..]),
+        "interleave-encode" => cmd_interleave_encode(&args[1..]),
+        "interleave-decode" => cmd_interleave_decode(&args[1..]),
+        "interleave-trace" => cmd_interleave_trace(&args[1..]),
         "ui" => cmd_ui(&args[1..]),
         other => {
             if std::path::Path::new(other).is_file() {
@@ -1587,8 +1600,40 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
 }
 
 fn cmd_inspect(args: &[String]) -> Result<(), String> {
-    let path = args.first().ok_or("usage: ecdc inspect <model.ecdc>")?;
+    let path = args
+        .first()
+        .ok_or("usage: ecdc inspect <model.ecdc|bundle.ecic>")?;
     let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+    if raw.starts_with(ECIC_MAGIC) {
+        let ic = InterleavedCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
+        let cfg = ic.config();
+        println!("File:             {} ({} bytes on disk)", path, raw.len());
+        println!("Format:           ECIC (Cyclic Interleaved Codec)");
+        println!("Codecs (K):       {}", ic.num_codecs());
+        println!("Alphabet:         {:?}", ic.alphabet());
+        println!("Framing:          {:?}", cfg.framing);
+        println!("Context policy:   {:?}", cfg.context_policy);
+        println!("Length Golomb k:  {}", cfg.length_golomb_k);
+        println!(
+            "Encoder mode:     {}",
+            match cfg.lookahead_window {
+                Some(w) => format!("Streaming hysteresis (window={})", w),
+                None => "Offline Viterbi DP".to_string(),
+            }
+        );
+        println!("Sort-preserving:  {}", ic.is_sort_preserving());
+        for (idx, c) in ic.codecs().iter().enumerate() {
+            println!(
+                "  Codec [{}]:      {:?}, order={}, states={}, mem={} bytes",
+                idx,
+                c.strategy(),
+                c.order(),
+                c.num_states(),
+                c.memory_footprint_bytes()
+            );
+        }
+        return Ok(());
+    }
     let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
 
     println!("File:             {} ({} bytes on disk)", path, raw.len());
@@ -1955,6 +2000,546 @@ fn cmd_ui(args: &[String]) -> Result<(), String> {
     server::run_ui_server(&host, port, codec_path.as_deref())
 }
 
+
+fn parse_context_policy(s: &str) -> Result<InterleaveContextPolicy, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "lockstep" => Ok(InterleaveContextPolicy::Lockstep),
+        "resume" | "resume-own" | "resume_own" => Ok(InterleaveContextPolicy::ResumeOwn),
+        "reset" | "reset-per-segment" | "reset_per_segment" => {
+            Ok(InterleaveContextPolicy::ResetPerSegment)
+        }
+        other => Err(format!(
+            "unknown --context '{}'; expected lockstep, resume, or reset",
+            other
+        )),
+    }
+}
+
+fn load_interleaved_codec(
+    bundle_path: Option<&str>,
+    codec_paths: &[String],
+    framing: Framing,
+    context_policy: InterleaveContextPolicy,
+    golomb_k: u8,
+    lookahead: Option<usize>,
+) -> Result<InterleavedCodec, String> {
+    if let Some(path) = bundle_path {
+        let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+        return InterleavedCodec::from_bytes(&raw).map_err(|e| e.to_string());
+    }
+    if codec_paths.len() < 2 {
+        return Err(
+            "provide either --codec <bundle.ecic> or --codecs <a.ecdc,b.ecdc,...> (at least 2)"
+                .to_string(),
+        );
+    }
+    let mut codecs = Vec::with_capacity(codec_paths.len());
+    for p in codec_paths {
+        codecs.push(load_codec_file(p)?);
+    }
+    let cfg = InterleavedConfig::default()
+        .with_framing(framing)
+        .with_context_policy(context_policy)
+        .with_length_golomb_k(golomb_k)
+        .with_lookahead_window(lookahead);
+    InterleavedCodec::new(codecs, cfg).map_err(|e| e.to_string())
+}
+
+fn cmd_interleave_build(args: &[String]) -> Result<(), String> {
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut output_path: Option<String> = None;
+    let mut framing = Framing::EosDelimited;
+    let mut context_policy = InterleaveContextPolicy::Lockstep;
+    let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
+    let mut lookahead: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "--context" => {
+                i += 1;
+                context_policy =
+                    parse_context_policy(args.get(i).ok_or("missing value for --context")?)?;
+            }
+            "--golomb-k" => {
+                i += 1;
+                golomb_k = args
+                    .get(i)
+                    .ok_or("missing value for --golomb-k")?
+                    .parse()
+                    .map_err(|_| "invalid --golomb-k")?;
+            }
+            "--lookahead" => {
+                i += 1;
+                let w: usize = args
+                    .get(i)
+                    .ok_or("missing value for --lookahead")?
+                    .parse()
+                    .map_err(|_| "invalid --lookahead")?;
+                lookahead = Some(w);
+            }
+            "--length-declared" => framing = Framing::LengthDeclared,
+            flag => return Err(format!("unknown flag '{}'", flag)),
+        }
+        i += 1;
+    }
+
+    let out_path = output_path.ok_or("missing required -o <bundle.ecic>")?;
+    let ic = load_interleaved_codec(
+        None,
+        &codec_paths,
+        framing,
+        context_policy,
+        golomb_k,
+        lookahead,
+    )?;
+    let bytes = ic.to_bytes();
+    fs::write(&out_path, &bytes).map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
+    eprintln!(
+        "Built {} ({} bytes): K={} codecs, alphabet={:?}, context={:?}, framing={:?}",
+        out_path,
+        bytes.len(),
+        ic.num_codecs(),
+        ic.alphabet(),
+        ic.config().context_policy,
+        ic.config().framing
+    );
+    Ok(())
+}
+
+fn cmd_interleave_encode(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut format = OutputFormat::Binary;
+    let mut framing = Framing::EosDelimited;
+    let mut context_policy = InterleaveContextPolicy::Lockstep;
+    let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
+    let mut lookahead: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "-f" | "--format" => {
+                i += 1;
+                format = parse_output_format(args.get(i).ok_or("missing --format")?)?;
+            }
+            "--context" => {
+                i += 1;
+                context_policy =
+                    parse_context_policy(args.get(i).ok_or("missing value for --context")?)?;
+            }
+            "--golomb-k" => {
+                i += 1;
+                golomb_k = args
+                    .get(i)
+                    .ok_or("missing value for --golomb-k")?
+                    .parse()
+                    .map_err(|_| "invalid --golomb-k")?;
+            }
+            "--lookahead" => {
+                i += 1;
+                let w: usize = args
+                    .get(i)
+                    .ok_or("missing value for --lookahead")?
+                    .parse()
+                    .map_err(|_| "invalid --lookahead")?;
+                lookahead = Some(w);
+            }
+            "--length-declared" => framing = Framing::LengthDeclared,
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let ic = load_interleaved_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        framing,
+        context_policy,
+        golomb_k,
+        lookahead,
+    )?;
+    let input = read_input(input_path.as_deref())?;
+    let use_eos = ic.config().framing == Framing::EosDelimited;
+
+    let encoded = match ic.alphabet() {
+        AlphabetKind::Bytes => {
+            if use_eos {
+                ic.encode_bytes_eos(&input)
+            } else {
+                ic.encode_bytes(&input)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Utf8 => {
+            let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
+            if use_eos {
+                ic.encode_str_eos(text)
+            } else {
+                ic.encode_str(text)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = bpe.encode_bytes(&input);
+            if use_eos {
+                ic.encode_symbols_eos(&syms)
+            } else {
+                ic.encode_symbols(&syms)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => {
+            let (bytes, _) = if use_eos {
+                ic.encode_words_eos(&input)
+            } else {
+                ic.encode_words(&input)
+            }
+            .map_err(|e| e.to_string())?;
+            bytes
+        }
+    };
+
+    let wire = format.encode(&encoded);
+    write_output(output_path.as_deref(), &wire)
+}
+
+fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut format = OutputFormat::Binary;
+    let mut expected_len: Option<usize> = None;
+    let mut context_policy = InterleaveContextPolicy::Lockstep;
+    let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "-f" | "--format" => {
+                i += 1;
+                format = parse_output_format(args.get(i).ok_or("missing --format")?)?;
+            }
+            "--length" | "-n" => {
+                i += 1;
+                expected_len = Some(
+                    args.get(i)
+                        .ok_or("missing value for --length")?
+                        .parse()
+                        .map_err(|_| "invalid --length")?,
+                );
+            }
+            "--context" => {
+                i += 1;
+                context_policy =
+                    parse_context_policy(args.get(i).ok_or("missing value for --context")?)?;
+            }
+            "--golomb-k" => {
+                i += 1;
+                golomb_k = args
+                    .get(i)
+                    .ok_or("missing value for --golomb-k")?
+                    .parse()
+                    .map_err(|_| "invalid --golomb-k")?;
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let framing = if expected_len.is_some() {
+        Framing::LengthDeclared
+    } else {
+        Framing::EosDelimited
+    };
+    let ic = load_interleaved_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        framing,
+        context_policy,
+        golomb_k,
+        None,
+    )?;
+    let raw_in = read_input(input_path.as_deref())?;
+    let encoded = format.decode(&raw_in).map_err(|e| e.to_string())?;
+
+    let decoded: Vec<u8> = match ic.alphabet() {
+        AlphabetKind::Bytes => {
+            if let Some(n) = expected_len {
+                ic.decode_bytes_exact(&encoded, n)
+            } else {
+                ic.decode_bytes_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Utf8 => {
+            let s = if let Some(n) = expected_len {
+                ic.decode_str_exact(&encoded, n)
+            } else {
+                ic.decode_str_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?;
+            s.into_bytes()
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = if let Some(n) = expected_len {
+                ic.decode_symbols_exact(&encoded, n)
+            } else {
+                ic.decode_symbols_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?;
+            bpe.decode_bytes(&syms).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => {
+            if let Some(n) = expected_len {
+                ic.decode_words_exact(&encoded, n)
+            } else {
+                ic.decode_words_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?
+        }
+    };
+
+    write_output(output_path.as_deref(), &decoded)
+}
+
+fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut json_out = false;
+    let mut context_policy = InterleaveContextPolicy::Lockstep;
+    let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
+    let mut lookahead: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "--json" => json_out = true,
+            "--context" => {
+                i += 1;
+                context_policy =
+                    parse_context_policy(args.get(i).ok_or("missing value for --context")?)?;
+            }
+            "--golomb-k" => {
+                i += 1;
+                golomb_k = args
+                    .get(i)
+                    .ok_or("missing value for --golomb-k")?
+                    .parse()
+                    .map_err(|_| "invalid --golomb-k")?;
+            }
+            "--lookahead" => {
+                i += 1;
+                let w: usize = args
+                    .get(i)
+                    .ok_or("missing value for --lookahead")?
+                    .parse()
+                    .map_err(|_| "invalid --lookahead")?;
+                lookahead = Some(w);
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let ic = load_interleaved_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        Framing::EosDelimited,
+        context_policy,
+        golomb_k,
+        lookahead,
+    )?;
+    let input = read_input(input_path.as_deref())?;
+
+    let trace = match ic.alphabet() {
+        AlphabetKind::Bytes => ic.trace_bytes(&input).map_err(|e| e.to_string())?,
+        AlphabetKind::Utf8 => {
+            let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
+            ic.trace_str(text).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = bpe.encode_bytes(&input);
+            ic.trace_symbols(&syms).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => ic.trace_words(&input).map_err(|e| e.to_string())?,
+    };
+
+    if json_out {
+        println!("{{");
+        println!("  \"total_symbols\": {},", trace.total_symbols);
+        println!("  \"encoded_bytes\": {},", trace.encoded_bytes);
+        println!("  \"switches\": {},", trace.switches);
+        println!("  \"codec_symbol_counts\": {:?},", trace.codec_symbol_counts);
+        let single_strs: Vec<String> = trace
+            .single_codec_bits
+            .iter()
+            .map(|b| format!("{:.2}", b))
+            .collect();
+        println!("  \"single_codec_bits\": [{}],", single_strs.join(", "));
+        println!("  \"segments\": [");
+        for (idx, seg) in trace.segments.iter().enumerate() {
+            let comma = if idx + 1 < trace.segments.len() { "," } else { "" };
+            println!(
+                "    {{\"codec\": {}, \"start\": {}, \"len\": {}, \"payload_bits\": {:.2}, \"overhead_bits\": {}}}{}",
+                seg.codec_index, seg.symbol_start, seg.symbol_len, seg.payload_bits, seg.overhead_bits, comma
+            );
+        }
+        println!("  ]");
+        println!("}}");
+    } else {
+        println!(
+            "Interleaved trace: {} symbols -> {} bytes ({} segments, {} switches)",
+            trace.total_symbols,
+            trace.encoded_bytes,
+            trace.segments.len(),
+            trace.switches
+        );
+        for (ci, (&cnt, &bits)) in trace
+            .codec_symbol_counts
+            .iter()
+            .zip(trace.single_codec_bits.iter())
+            .enumerate()
+        {
+            let pct = if trace.total_symbols > 0 {
+                100.0 * (cnt as f64) / (trace.total_symbols as f64)
+            } else {
+                0.0
+            };
+            println!(
+                "  Codec [{}]: {} symbols ({:.1}%) | standalone baseline: {:.1} bits ({:.0} bytes)",
+                ci,
+                cnt,
+                pct,
+                bits,
+                (bits / 8.0).ceil()
+            );
+        }
+        println!("Segments:");
+        for seg in &trace.segments {
+            println!(
+                "  C{} [{}..{}] len={} payload={:.1}b overhead={}b",
+                seg.codec_index,
+                seg.symbol_start,
+                seg.symbol_start + seg.symbol_len,
+                seg.symbol_len,
+                seg.payload_bits,
+                seg.overhead_bits
+            );
+        }
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod sfx_tests {

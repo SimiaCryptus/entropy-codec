@@ -385,4 +385,36 @@ export class WasmBackend {
     if (rc < 0) throw new Error(this._readError());
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }
+
+  /**
+   * Evaluates binary cyclic interleaving of two loaded codecs (`handleA`, `handleB`) on `inputBytes`.
+   * Returns `{ total_symbols, encoded_bytes, switches, codec_symbol_counts, single_codec_bits, segments }`.
+   */
+  async interleaveTrace(
+    handleA,
+    handleB,
+    inputBytes,
+    { useEos = true, contextPolicy = 'lockstep', golombK = 4 } = {}
+  ) {
+    if (!this.exp.ecdc_wasm_interleave_trace) {
+      throw new Error(
+        'WASM binary does not export ecdc_wasm_interleave_trace; rebuild web/ecdc.wasm'
+      );
+    }
+    const policyId =
+      contextPolicy === 'resume' ? 1 : contextPolicy === 'reset' ? 2 : 0;
+    const rc = this._withInputBytes(inputBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_interleave_trace(
+        handleA,
+        handleB,
+        ptr,
+        len,
+        useEos ? 1 : 0,
+        policyId,
+        golombK
+      )
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
 }
