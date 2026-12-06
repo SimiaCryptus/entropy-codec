@@ -248,7 +248,7 @@ export class CustomCodecWorkshop {
           </div>
           <div class="toolbar-actions" style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn small" id="cc-add-matches-btn" disabled>Add Selected to Basket</button>
-            <button class="btn primary small" id="cc-retrain-matches-btn" disabled>Re-train on Matching Articles</button>
+            <button class="btn primary small" id="cc-retrain-matches-btn" disabled>Re-train on Selected Articles</button>
           </div>
         </div>
 
@@ -347,7 +347,7 @@ export class CustomCodecWorkshop {
     });
     this._q('#cc-match-rule').addEventListener('change', (e) => {
       this.config.matchRule = e.target.value;
-      this._recomputeMatches();
+      this._recomputeMatches(true);
       this._renderScanTable();
     });
     this._q('#cc-include-trained').addEventListener('change', (e) => {
@@ -406,7 +406,10 @@ export class CustomCodecWorkshop {
 
     this._q('#cc-select-all-matches').addEventListener('change', (e) => {
       const checked = e.target.checked;
-      for (const r of this.scanResults) r.selected = checked;
+      for (const r of this.scanResults) {
+        r.selected = checked;
+        r.userToggled = true;
+      }
       this._renderScanTable();
     });
 
@@ -534,6 +537,9 @@ export class CustomCodecWorkshop {
   }
 
   _evalMatch(row, medianGain = 0) {
+    if (row.encodeError || !Number.isFinite(row.gainPct)) {
+      return false;
+    }
     if (this.config.matchRule === 'beats-archive') {
       return row.gainPct > 0 && (!row.interleaved || row.customSharePct > 0);
     }
@@ -549,13 +555,21 @@ export class CustomCodecWorkshop {
     return row.gainPct > 0;
   }
 
-  _recomputeMatches() {
+  _recomputeMatches(resetSelections = false) {
     if (!this.scanResults.length) return;
-    const gains = this.scanResults.map((r) => r.gainPct).sort((a, b) => a - b);
+    const gains = this.scanResults
+      .map((r) => r.gainPct)
+      .filter((g) => Number.isFinite(g))
+      .sort((a, b) => a - b);
     const medianGain = gains[Math.floor(gains.length / 2)] ?? 0;
     for (const r of this.scanResults) {
       r.isMatch = this._evalMatch(r, medianGain);
-      r.selected = r.isMatch && !r.inTraining;
+      if (resetSelections) {
+        r.userToggled = false;
+      }
+      if (!r.userToggled) {
+        r.selected = r.isMatch && !r.inTraining;
+      }
     }
   }
 
@@ -607,52 +621,61 @@ export class CustomCodecWorkshop {
       await yieldToBrowser();
       if (token !== this.scanToken) return;
 
+      const inTraining = trainedPaths.has(art.path);
       try {
         const dec = await this._decodeArticleCached(source, art);
         if (token !== this.scanToken) return;
-        if (!dec.bytes.length) continue;
 
-        let customBytes = 0;
+        const rawBytes = dec.bytes.length;
+        const sfxBytes = dec.sfxBytes || rawBytes;
+        let customBytes = null;
         let interleaved = false;
         let switches = 0;
         let customSharePct = 100;
         let interleaveFallback = null;
+        let encodeError = null;
 
-        if (interleaveOriginal && dec.codecHandle > 0) {
-          try {
-            const trace = await this.wasm.interleaveTrace(
-              dec.codecHandle,
-              this.customCodec.handle,
-              dec.bytes,
-              { useEos }
-            );
-            if (token !== this.scanToken) return;
-            customBytes = trace.encoded_bytes;
-            interleaved = true;
-            switches = trace.switches || 0;
-            const totalSyms = trace.total_symbols || 0;
-            const customSyms = trace.codec_symbol_counts?.[1] || 0;
-            customSharePct = totalSyms > 0 ? (customSyms / totalSyms) * 100 : 0;
-          } catch (ilErr) {
-            interleaveFallback = ilErr?.message || 'Incompatible alphabet';
+        if (rawBytes === 0) {
+          encodeError = 'Empty article';
+        } else {
+          if (interleaveOriginal && dec.codecHandle > 0) {
+            try {
+              const trace = await this.wasm.interleaveTrace(
+                dec.codecHandle,
+                this.customCodec.handle,
+                dec.bytes,
+                { useEos }
+              );
+              if (token !== this.scanToken) return;
+              customBytes = trace.encoded_bytes;
+              interleaved = true;
+              switches = trace.switches || 0;
+              const totalSyms = trace.total_symbols || 0;
+              const customSyms = trace.codec_symbol_counts?.[1] || 0;
+              customSharePct = totalSyms > 0 ? (customSyms / totalSyms) * 100 : 0;
+            } catch (ilErr) {
+              interleaveFallback = ilErr?.message || 'Incompatible alphabet';
+            }
+          } else if (interleaveOriginal) {
+            interleaveFallback = 'No original archive codec';
           }
-        } else if (interleaveOriginal) {
-          interleaveFallback = 'No original archive codec';
+
+          if (!interleaved) {
+            try {
+              const enc = await this.wasm.encode(this.customCodec.handle, dec.bytes, useEos);
+              if (token !== this.scanToken) return;
+              customBytes = enc.bytes.length;
+            } catch (encErr) {
+              encodeError = encErr?.message || 'Encode failed';
+            }
+          }
         }
 
-        if (!interleaved) {
-          const enc = await this.wasm.encode(this.customCodec.handle, dec.bytes, useEos);
-          if (token !== this.scanToken) return;
-          customBytes = enc.bytes.length;
-        }
-
-        const rawBytes = dec.bytes.length;
-        const sfxBytes = dec.sfxBytes || rawBytes;
-        const customRatio = rawBytes / Math.max(1, customBytes);
+        const hasCustom = customBytes != null && encodeError == null;
+        const customRatio = hasCustom ? rawBytes / Math.max(1, customBytes) : null;
         const archiveRatio = rawBytes / Math.max(1, sfxBytes);
-        const bitsPerByte = (customBytes * 8) / Math.max(1, rawBytes);
-        const gainPct = ((sfxBytes - customBytes) / Math.max(1, sfxBytes)) * 100;
-        const inTraining = trainedPaths.has(art.path);
+        const bitsPerByte = hasCustom ? (customBytes * 8) / Math.max(1, rawBytes) : null;
+        const gainPct = hasCustom ? ((sfxBytes - customBytes) / Math.max(1, sfxBytes)) * 100 : -Infinity;
 
         const row = {
           article: art,
@@ -668,15 +691,39 @@ export class CustomCodecWorkshop {
           switches,
           customSharePct,
           interleaveFallback,
+          encodeError,
           isMatch: false,
           selected: false,
+          userToggled: false,
         };
         this.scanResults.push(row);
         this.scanResults.sort((a, b) => b.gainPct - a.gainPct);
         this._recomputeMatches();
         this._renderScanTable();
       } catch (err) {
-        console.warn(`Scan skipped ${art.title}:`, err);
+        console.warn(`Scan decode failed for ${art.title}:`, err);
+        this.scanResults.push({
+          article: art,
+          rawBytes: art.rawBytes ?? 0,
+          sfxBytes: art.sfxBytes ?? 0,
+          customBytes: null,
+          customRatio: null,
+          archiveRatio: null,
+          bitsPerByte: null,
+          gainPct: -Infinity,
+          inTraining,
+          interleaved: false,
+          switches: 0,
+          customSharePct: 0,
+          interleaveFallback: null,
+          encodeError: err?.message || 'Decode failed',
+          isMatch: false,
+          selected: false,
+          userToggled: false,
+        });
+        this.scanResults.sort((a, b) => b.gainPct - a.gainPct);
+        this._recomputeMatches();
+        this._renderScanTable();
       }
     }
 
@@ -782,10 +829,15 @@ export class CustomCodecWorkshop {
     const retrainBtn = this._q('#cc-retrain-matches-btn');
 
     const selectedCount = this.scanResults.filter((r) => r.selected).length;
+    const selectAllChk = this._q('#cc-select-all-matches');
+    if (selectAllChk) {
+      selectAllChk.checked = this.scanResults.length > 0 && selectedCount === this.scanResults.length;
+      selectAllChk.indeterminate = selectedCount > 0 && selectedCount < this.scanResults.length;
+    }
     addBtn.disabled = selectedCount === 0;
     retrainBtn.disabled = selectedCount === 0;
     addBtn.textContent = selectedCount > 0 ? `Add Selected (${selectedCount}) to Basket` : 'Add Selected to Basket';
-    retrainBtn.textContent = selectedCount > 0 ? `Re-train on Matching (${selectedCount})` : 'Re-train on Matching Articles';
+    retrainBtn.textContent = selectedCount > 0 ? `Re-train on Selected (${selectedCount})` : 'Re-train on Selected Articles';
 
     if (!this.scanResults.length) {
       kpis.hidden = true;
@@ -798,16 +850,30 @@ export class CustomCodecWorkshop {
     }
 
     const matchCount = this.scanResults.filter((r) => r.isMatch).length;
-    const best = this.scanResults[0];
-    const avgRatio =
-      this.scanResults.reduce((s, r) => s + r.customRatio, 0) / Math.max(1, this.scanResults.length);
+    const encodedRows = this.scanResults.filter((r) => !r.encodeError && Number.isFinite(r.gainPct));
+    const best = encodedRows[0] ?? null;
+    const avgRatio = encodedRows.length
+      ? encodedRows.reduce((s, r) => s + r.customRatio, 0) / encodedRows.length
+      : null;
 
     kpis.hidden = false;
     kpis.innerHTML = [
       ['Scanned', `${this.scanResults.length} articles`, `${matchCount} matching`],
-      ['Best Gain', `${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%`, best.article.title],
-      ['Best Ratio', `${fmtNum(best.customRatio, 2)}×`, `${best.bitsPerByte.toFixed(2)} b/B`],
-      ['Mean Ratio', `${fmtNum(avgRatio, 2)}×`, `${selectedCount} selected for re-train`],
+      [
+        'Best Gain',
+        best ? `${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%` : '—',
+        best ? best.article.title : 'No encodable articles',
+      ],
+      [
+        'Best Ratio',
+        best ? `${fmtNum(best.customRatio, 2)}×` : '—',
+        best ? `${best.bitsPerByte.toFixed(2)} b/B` : '',
+      ],
+      [
+        'Mean Ratio',
+        avgRatio != null ? `${fmtNum(avgRatio, 2)}×` : '—',
+        `${selectedCount} selected for re-train`,
+      ],
     ]
       .map(
         ([k, v, sub]) =>
@@ -824,13 +890,21 @@ export class CustomCodecWorkshop {
     tbody.innerHTML = this.scanResults
       .map((r, idx) => {
         const inBasket = this.basket.has(r.article.path);
-        const gainStr = `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%`;
-        const gainCls = r.gainPct > 0 ? 'gain-pos' : 'gain-neg';
-        const sizeSub = r.interleaved
+        const hasCustom = !r.encodeError && Number.isFinite(r.gainPct);
+        const gainStr = hasCustom ? `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%` : 'N/A';
+        const gainCls = hasCustom ? (r.gainPct > 0 ? 'gain-pos' : 'gain-neg') : 'muted';
+        const sizeSub = r.encodeError
+          ? `<div class="muted" style="font-size:11px" title="${escHtml(r.encodeError)}">unencodable</div>`
+          : r.interleaved
           ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
           : r.interleaveFallback
           ? `<div class="muted" style="font-size:11px" title="${escHtml(r.interleaveFallback)}">standalone</div>`
           : '';
+        const matchPill = r.encodeError
+          ? `<span class="pill pill-muted" title="${escHtml(r.encodeError)}">Incompatible</span>`
+          : r.isMatch
+          ? '<span class="pill pill-green">Benefit</span>'
+          : '<span class="pill pill-muted">Below</span>';
         return `
           <tr class="${r.isMatch ? 'scan-match' : ''}">
             <td><input type="checkbox" class="scan-chk" data-idx="${idx}" ${r.selected ? 'checked' : ''} /></td>
@@ -838,13 +912,13 @@ export class CustomCodecWorkshop {
               <a href="#" class="scan-art-link" data-idx="${idx}"><strong>${escHtml(r.article.title)}</strong></a>
               ${r.inTraining ? ' <span class="pill pill-muted">Trained</span>' : ''}
             </td>
-            <td class="num">${fmtBytes(r.rawBytes)}</td>
-            <td class="num">${fmtBytes(r.sfxBytes)}</td>
-            <td class="num"><strong>${fmtBytes(r.customBytes)}</strong>${sizeSub}</td>
-            <td class="num"><strong>${r.customRatio.toFixed(2)}×</strong></td>
-            <td class="num">${r.bitsPerByte.toFixed(2)}</td>
-            <td class="num ${gainCls}">${gainStr}</td>
-            <td>${r.isMatch ? '<span class="pill pill-green">Benefit</span>' : '<span class="pill pill-muted">Below</span>'}</td>
+            <td class="num">${r.rawBytes ? fmtBytes(r.rawBytes) : '—'}</td>
+            <td class="num">${r.sfxBytes ? fmtBytes(r.sfxBytes) : '—'}</td>
+            <td class="num">${hasCustom ? `<strong>${fmtBytes(r.customBytes)}</strong>` : '—'}${sizeSub}</td>
+            <td class="num">${hasCustom ? `<strong>${r.customRatio.toFixed(2)}×</strong>` : '—'}</td>
+            <td class="num">${hasCustom ? r.bitsPerByte.toFixed(2) : '—'}</td>
+            <td class="num ${gainCls}"${r.encodeError ? ` title="${escHtml(r.encodeError)}"` : ''}>${gainStr}</td>
+            <td>${matchPill}</td>
             <td>
               <button type="button" class="btn small scan-basket-btn" data-idx="${idx}">${inBasket ? '✓ In Basket' : '+ Basket'}</button>
             </td>
@@ -857,6 +931,7 @@ export class CustomCodecWorkshop {
         const r = this.scanResults[Number(chk.dataset.idx)];
         if (r) {
           r.selected = chk.checked;
+          r.userToggled = true;
           this._renderScanTable();
         }
       });

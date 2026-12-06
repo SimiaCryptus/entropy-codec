@@ -8,6 +8,8 @@ Two-stage single-pass streaming workflow (enabled by default; disable with `--no
      and sorts/groups sampled files by their winning seed codec.
   3. Retrains higher-order archive-specific `.ecdc` codecs (`--retrain-order 3`,
      `--retrain-max-states 2048` by default) on each populated cluster + the full sample,
+     plus a compact per-entry arithmetic dictionary specialized for small entries
+     (`<= --small-entry-bytes`, default 50 B, capturing redirect syntax and EOS framing),
      capturing archive-specific syntax (e.g. Wikipedia `{{cite web|`, `[[Category:`, `<ref>`).
   4. Packages ONLY the archive-specific `.ecdc` codecs into `codecs/` inside `.ecdc.tar`,
      encodes the buffered sample + streams the rest of the archive in parallel across all
@@ -453,9 +455,13 @@ def encode_best_in_bank(ffi: EcdcFFI, bank: list[dict], data: bytes):
     best_handle = None
     data_len = len(data)
     has_non_lz = any(not c["has_lz77"] for c in bank)
+    has_general = any(c.get("small_max_bytes") is None for c in bank)
 
     for c in bank:
         if data_len < 128 and c["has_lz77"] and has_non_lz:
+            continue
+        small_cap = c.get("small_max_bytes")
+        if small_cap is not None and data_len > small_cap and has_general:
             continue
         enc = ffi.encode_eos(c["handle"], data)
         if best_enc is None or len(enc) < len(best_enc):
@@ -475,9 +481,14 @@ def retrain_archive_codecs(
     workers: int,
     seed: int,
     ecdc_bin: str,
+    small_entry_bytes: int = 50,
+    small_order: int = 4,
+    small_max_states: int = 512,
+    small_strategy: str = "arithmetic",
 ):
     """Classify a random population of sampled items by winning seed codec,
-    then retrain archive-specific high-order `.ecdc` codecs per cluster + overall.
+    then retrain archive-specific high-order `.ecdc` codecs per cluster + overall,
+    including a dedicated dictionary specialized for small entries (`<= small_entry_bytes`).
     """
     t0 = time.perf_counter()
     # Shuffle deterministically if we subsample or cap per-cluster training bytes
@@ -494,15 +505,32 @@ def retrain_archive_codecs(
         return idx, cid, len(enc)
 
     clusters: dict[str, list[bytes]] = defaultdict(list)
+    small_blobs: list[bytes] = []
     seed_total_raw = 0
     seed_total_enc = 0
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         for idx, cid, enc_len in pool.map(classify_one, indices):
             data = sample_file_items[idx][2]
-            clusters[cid].append(data)
+            if small_entry_bytes > 0 and 0 < len(data) <= small_entry_bytes:
+                small_blobs.append(data)
+            else:
+                clusters[cid].append(data)
             seed_total_raw += len(data)
             seed_total_enc += enc_len
+
+    # If too few small entries to train a dedicated small-entry codec, fold them back into seed clusters
+    train_small_codec = (
+        small_entry_bytes > 0
+        and len(small_blobs) >= min_cluster_files
+        and sum(len(b) for b in small_blobs) >= 256
+    )
+    if small_blobs and not train_small_codec:
+        for idx in indices:
+            data = sample_file_items[idx][2]
+            if 0 < len(data) <= small_entry_bytes:
+                cid, _, _ = encode_best_in_bank(ffi, seed_bank, data)
+                clusters[cid].append(data)
 
     seed_ratio = seed_total_raw / max(1, seed_total_enc)
     print(
@@ -511,6 +539,13 @@ def retrain_archive_codecs(
         file=sys.stderr,
         flush=True,
     )
+    if train_small_codec:
+        print(
+            f"    small cluster <= {small_entry_bytes}B{'':<11} {len(small_blobs):>4} files "
+            f"({sum(len(b) for b in small_blobs)/1e6:.2f} MB)",
+            file=sys.stderr,
+            flush=True,
+        )
     for cid, blobs in sorted(clusters.items(), key=lambda kv: -len(kv[1])):
         print(
             f"    seed cluster {cid:<28} {len(blobs):>4} files ({sum(len(b) for b in blobs)/1e6:.2f} MB)",
@@ -518,9 +553,11 @@ def retrain_archive_codecs(
             flush=True,
         )
 
-    # 2. Build retraining jobs: one per qualifying cluster + one archive-wide general LZ77 codec
+    # 2. Build retraining jobs: archive-wide general LZ77 + dedicated small-entry dictionary + qualifying clusters
+    # Each job tuple: (cid, blobs, train_args, per_file, small_max_bytes)
     jobs = []
     max_train_bytes_per_codec = 12 * 1024 * 1024  # cap at 12 MB per codec for fast training
+    max_small_train_files = 2000  # cap per-file argv count for fast training
 
     # Always include an archive-wide general high-order Range+LZ77 codec
     all_blobs = [sample_file_items[i][2] for i in indices]
@@ -534,8 +571,33 @@ def retrain_archive_codecs(
                 "--range",
                 "--lz77", "--lz77-window", "65536", "--lz77-max-match", "512",
             ],
+            False,
+            None,
         )
     )
+
+    small_codec_id = None
+    if train_small_codec:
+        strat_tag = {"arithmetic": "arith", "range": "range", "huffman": "huff"}[small_strategy]
+        small_codec_id = f"archive-small-le{small_entry_bytes}-o{small_order}-{strat_tag}"
+        small_args = [
+            "--order", str(small_order),
+            "--max-states", str(small_max_states),
+            "--min-count", "2",
+        ]
+        if small_strategy == "arithmetic":
+            small_args.append("--arithmetic")
+        elif small_strategy == "range":
+            small_args.append("--range")
+        jobs.append(
+            (
+                small_codec_id,
+                small_blobs,
+                small_args,
+                True,  # Feed each small entry separately to learn BOS (e.g. #REDIRECT [[) & EOS transitions
+                max(small_entry_bytes * 4, 256),
+            )
+        )
 
     for seed_cid, blobs in sorted(clusters.items(), key=lambda kv: -len(kv[1])):
         total_b = sum(len(b) for b in blobs)
@@ -560,33 +622,60 @@ def retrain_archive_codecs(
                 "--range",
                 "--lz77", "--lz77-window", win, "--lz77-max-match", "512",
             ]
-        jobs.append((new_id, blobs, train_args))
+        jobs.append((new_id, blobs, train_args, False, None))
 
     # 3. Train archive-specific codecs in parallel inside a temp dir, then load into memory
     new_bank = []
     with tempfile.TemporaryDirectory() as td:
         def run_train(job):
-            cid, blobs, train_args = job
-            corpus_p = os.path.join(td, f"{cid}.corpus")
-            ecdc_p = os.path.join(td, f"{cid}.ecdc")
+            cid, blobs, train_args, per_file, small_cap = job
+            ecdc_p = os.path.abspath(os.path.join(td, f"{cid}.ecdc"))
             written = 0
-            with open(corpus_p, "wb") as f:
+            n_used = 0
+            t_tr = time.perf_counter()
+            if per_file:
+                corpus_dir = os.path.join(td, f"{cid}_files")
+                os.makedirs(corpus_dir, exist_ok=True)
+                rel_paths = []
                 for b in blobs:
+                    if n_used >= max_small_train_files:
+                        break
                     if written + len(b) > max_train_bytes_per_codec and written > 0:
                         break
-                    f.write(b)
-                    f.write(b"\n")
-                    written += len(b) + 1
-            t_tr = time.perf_counter()
-            subprocess.run(
-                [ecdc_bin, "train", corpus_p, "-o", ecdc_p] + train_args,
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+                    fname = str(n_used)
+                    with open(os.path.join(corpus_dir, fname), "wb") as f:
+                        f.write(b)
+                    rel_paths.append(fname)
+                    written += len(b)
+                    n_used += 1
+                subprocess.run(
+                    [ecdc_bin, "train", *rel_paths, "-o", ecdc_p] + train_args,
+                    cwd=corpus_dir,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            else:
+                corpus_p = os.path.join(td, f"{cid}.corpus")
+                with open(corpus_p, "wb") as f:
+                    for b in blobs:
+                        if written + len(b) > max_train_bytes_per_codec and written > 0:
+                            break
+                        f.write(b)
+                        f.write(b"\n")
+                        written += len(b) + 1
+                        n_used += 1
+                subprocess.run(
+                    [ecdc_bin, "train", corpus_p, "-o", ecdc_p] + train_args,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             ms = (time.perf_counter() - t_tr) * 1000.0
             entry = load_codec_entry(ffi, cid, ecdc_p)
-            return entry, ms, len(blobs), written
+            if entry is not None and small_cap is not None:
+                entry["small_max_bytes"] = small_cap
+            return entry, ms, n_used, written
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
             for entry, ms, nfiles, nbytes in pool.map(run_train, jobs):
@@ -629,6 +718,7 @@ def retrain_archive_codecs(
                 ffi.free_codec(c["handle"])
         new_bank = active_bank
 
+    surviving_small_id = small_codec_id if (small_codec_id and new_wins[small_codec_id] > 0) else None
     retrain_stats = {
         "sample_files": len(sample_file_items),
         "sample_raw_bytes": seed_total_raw,
@@ -637,6 +727,9 @@ def retrain_archive_codecs(
         "retrain_seconds": round(retrain_sec, 2),
         "retrain_order": order,
         "retrain_max_states": max_states,
+        "small_entry_bytes": small_entry_bytes,
+        "small_sample_files": len(small_blobs),
+        "small_codec_id": surviving_small_id,
         "seed_cluster_counts": {k: len(v) for k, v in clusters.items()},
     }
     return new_bank, retrain_stats
@@ -758,6 +851,10 @@ def main():
     ap.add_argument("--sample-max-mb", type=float, default=32.0, help="Max uncompressed MB buffered for bootstrap sample (default: 32)")
     ap.add_argument("--retrain-order", type=int, default=3, help="Markov order for archive-specific retrained codecs (default: 3)")
     ap.add_argument("--retrain-max-states", type=int, default=2048, help="Max Markov states for archive-specific codecs (default: 2048)")
+    ap.add_argument("--small-entry-bytes", type=int, default=50, help="Max uncompressed bytes for dedicated small-entry dictionary/codec (0 to disable, default: 50)")
+    ap.add_argument("--small-order", type=int, default=4, help="Markov order for the small-entry codec (default: 4)")
+    ap.add_argument("--small-max-states", type=int, default=512, help="Max Markov states for the small-entry codec (default: 512)")
+    ap.add_argument("--small-strategy", choices=["arithmetic", "range", "huffman"], default="arithmetic", help="Entropy coding strategy for the small-entry codec (default: arithmetic)")
     ap.add_argument("--min-cluster-files", type=int, default=15, help="Min sample files in a seed cluster to train a dedicated codec (default: 15)")
     ap.add_argument("--seed", type=int, default=42, help="Deterministic PRNG seed for bootstrap sampling (default: 42)")
     ap.add_argument("--limit", type=int, default=None, help="Optional maximum number of files/articles to rewrite (default: unlimited)")
@@ -850,6 +947,10 @@ def main():
                     workers=args.workers,
                     seed=args.seed,
                     ecdc_bin=args.ecdc_bin,
+                    small_entry_bytes=args.small_entry_bytes,
+                    small_order=args.small_order,
+                    small_max_states=args.small_max_states,
+                    small_strategy=args.small_strategy,
                 )
                 free_bank(ffi, seed_bank)
 

@@ -248,7 +248,6 @@ deploy_wiki_data() {
     log "Syncing wiki codecs -> s3://${BUCKET}/wiki/data/codecs/"
     aws s3 sync "${WIKI_TMP_DIR}/codecs/" "s3://${BUCKET}/wiki/data/codecs/" \
       --delete \
-      --size-only \
       --only-show-errors \
       --content-type "application/octet-stream" \
       --cache-control "public, max-age=86400" \
@@ -278,7 +277,6 @@ deploy_wiki_data() {
     local b
     for (( b = 0; b < active_batches; b++ )); do
       aws s3 sync "${batch_root}/${b}/" "s3://${BUCKET}/wiki/data/articles/" \
-        --size-only \
         --only-show-errors \
         --content-type "application/octet-stream" \
         --cache-control "public, max-age=86400" &

@@ -31,12 +31,48 @@ entropy-codec/
 │   └── entropy-codec-wasm/     # Zero-dep WebAssembly module for static web hosting
 ├── web/                        # HTML + ES6 Studio UI (auto-detects native server or WASM)
 ├── docs/
+│   ├── composable-architecture.md # Composable strategy slots, implementations & research notes
+│   ├── use-cases.md            # Practical & research use cases with empirical results
 │   ├── architecture.md         # Math, algorithms, LZ77, decode tables & .ecdc format spec
+│   ├── binary-interleaved-codecs.md # Binary & K-way cyclic interleaved codec design (.ecic)
+│   ├── ecar-format.md          # Entropy-Coded Archive (.ecar) spec & enwik9 prep guide
 │   ├── cli.md                  # `ecdc` CLI reference, LZ77, self-extracting (#!) & executable inputs
 │   ├── api.md                  # Rust library API, embedded HTTP server API & static WASM ABI
 │   ├── ffi.md                  # C-ABI reference & linking guide
 │   └── wikipedia-encoder.md    # Blueprint for an optimal per-article Wikipedia blob encoder
 ```
+
+---
+
+## Composable Strategy Architecture
+
+`entropy-codec` decomposes lossless coding into **eight orthogonal strategy slots**, allowing you to navigate the **compression ratio × throughput × model size × sort-preservation** Pareto frontier without rewriting the pipeline:
+
+| Strategy Slot | Built-in Implementations |
+|---|---|
+| **1. Alphabet & Tokenization** | `Bytes`, `Utf8`, `Tokens` (+ `no_std` `ByteBpeTokenizer`), `Words` (prefix-free dictionary + OOV escape), `VarIntCode`, `StaticPrefixCode` |
+| **2. Context & Probability Model** | Pruned $n$-gram `MarkovModel` (`WittenBell`, `Laplace`, `EscapeBackoff`), deterministic `no_std` `NeuralModel` (MLP + self-attention, `Gelu`/`Relu`/`Tanh`/`Silu`), streaming `AdaptiveArithmeticCodec` (Fenwick tree) |
+| **3. Redundancy Transform** | Optional cost-aware hash-chain `Lz77Config` (inline `CodeLeaf::Match`, lazy matching, lockstep Markov state) |
+| **4. Entropy Coding Engine** | `CanonicalHuffman`, `FuzzyHuffman`, `GarsiaWachs`, `GilbertMoore`, `Arithmetic`, `Range`, `Neural` |
+| **5. Stream Framing** | `LengthDeclared` (zero EOS overhead) and `EosDelimited` (self-delimiting, variable-length sort-preserving keys) |
+| **6. Meta-Codec Composition** | `InterleavedCodec` (`.ecic` binary/$K$-way cyclic interleaving via Viterbi DP or streaming hysteresis) & EM-trained MDL codec banks |
+| **7. Wire Presentation** | `Binary`, `SortedBase64` (unpadded URL-safe order-isomorphism), `Hex` |
+| **8. Container & Runtime** | `.ecdc` (v1–v3), `.ecic`, `.ecar` (zero-padding archive with entropy-coded filenames), `.sfx` executables; native CLI, C-ABI FFI, and `ecdc.wasm` |
+
+See **[Composable Strategy Architecture & Research Reference](docs/composable-architecture.md)** for the full pipeline diagram, compatibility matrix, mathematical invariants, and deep dive into every strategy slot.
+
+---
+
+## Key Use Cases
+
+- **Sort-Preserving Database Keys & Indexes**: Compress variable-length keys (`4.4×` on 56B keys where `deflate` expands to `0.87×`) while preserving exact lexicographical order in `Binary` or URL-safe `SortedBase64`.
+- **Micro-Payload & High-Fanout Record Compression**: Share a pre-trained `.ecdc` model across millions of small JSON, telemetry, or stub blobs (`9.37×` on 256B JSON vs. `1.83×` for `deflate`).
+- **Random-Access Per-Document Archives (`.ecar` + `.sfx`)**: Achieve `3.14×` across held-out Wikipedia articles with $O(1)$ per-article access (native or browser `File.slice()` + WASM) and zero POSIX `tar` 512-byte block bloat.
+- **Zero-Training Classification & Language Detection**: Minimum-bit cross-entropy classification (`100%` accuracy on 6 European languages at order 2) and interactive EM corpus clustering.
+- **Surprisal Profiling & Anomaly Detection**: Pinpoint per-symbol self-information spikes, schema drift, or code-switching with `trace_surprisal` and `BitLengthHistogram`.
+- **Multi-Regime Streams, Generative Sampling & Rate–Distortion Research**: Interleave specialized codecs with zero selector bits ($K=2$), sample synthetic data by decoding random bits, obfuscate bit-bias with `FuzzyHuffman`, and explore 184 pre-trained codecs on the Pareto frontier.
+
+See **[Use Cases & Applied Research Guide](docs/use-cases.md)** for detailed strategy recipes, empirical benchmarks, and runnable examples.
 
 ---
 
@@ -277,7 +313,11 @@ Selected results (`--release`, Linux x86\_64):
 
 ## Documentation
 
-- [Architecture, Algorithms & `.ecdc` Wire Format](docs/architecture.md)
+- [Composable Strategy Architecture & Research Reference](docs/composable-architecture.md)
+- [Use Cases & Applied Research Guide](docs/use-cases.md)
+- [Low-Level Architecture, Algorithms & `.ecdc` Wire Format](docs/architecture.md)
+- [Binary & $K$-Way Cyclic Interleaved Codecs (`.ecic`)](docs/binary-interleaved-codecs.md)
+- [`.ecar` Archive Format Specification & `enwik9.ecar` Guide](docs/ecar-format.md)
 - [CLI Reference (`ecdc`, LZ77, Self-Extracting & Executable Inputs)](docs/cli.md)
 - [API Reference (Rust Library, Embedded HTTP Server & WebAssembly)](docs/api.md)
 - [C-ABI FFI Reference](docs/ffi.md)
