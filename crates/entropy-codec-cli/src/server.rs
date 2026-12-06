@@ -270,8 +270,45 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             Ok(json) => write_response(&mut stream, 200, "application/json", json.as_bytes(), &[]),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
+        ("GET", p) if p == "/library" || p.starts_with("/library/") => {
+            serve_library_file(&mut stream, p)
+        }
         _ => write_response(&mut stream, 404, "text/plain", b"Not Found", &[]),
     }
+}
+
+fn serve_library_file(stream: &mut TcpStream, req_path: &str) -> std::io::Result<()> {
+    let rel = req_path
+        .strip_prefix("/library")
+        .unwrap_or("")
+        .trim_start_matches('/');
+    let rel = if rel.is_empty() { "index.html" } else { rel };
+
+    // Reject path traversal or hidden cache directories
+    if rel.contains("..") || rel.starts_with('.') || rel.split('/').any(|s| s.starts_with('.')) {
+        return write_response(stream, 404, "text/plain", b"Not Found", &[]);
+    }
+
+    let base = std::path::Path::new("library");
+    let mut full = base.join(rel);
+    if full.is_dir() {
+        full = full.join("index.html");
+    }
+    let bytes = match std::fs::read(&full) {
+        Ok(b) => b,
+        Err(_) => return write_response(stream, 404, "text/plain", b"Not Found", &[]),
+    };
+    let mime = match full.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" => "application/javascript; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "txt" | "md" | "sh" => "text/plain; charset=utf-8",
+        "ecdc" => "application/octet-stream",
+        _ => "application/octet-stream",
+    };
+    write_response(stream, 200, mime, &bytes, &[])
 }
 
 fn write_response(
