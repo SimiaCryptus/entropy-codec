@@ -6,8 +6,29 @@
 
 import { escHtml, fmtBytes, fmtNum } from './codec-library.js';
 
+const DEFAULT_DISPLAY_ROWS = 100;
+const DISPLAY_ROWS_STEP = 100;
+const SCAN_RENDER_INTERVAL_MS = 150;
+const SCAN_YIELD_INTERVAL_MS = 24;
+const MAX_DECODED_CACHE = 64;
+
 function yieldToBrowser() {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function parseTitleFilterTerms(raw) {
+  const trimmed = (raw || '').trim().toLowerCase();
+  if (!trimmed) return [];
+  return trimmed.split(/\s+/).filter(Boolean);
+}
+
+function matchesTitleFilter(title, terms) {
+  if (!terms.length) return true;
+  const lower = (title || '').toLowerCase();
+  for (let i = 0; i < terms.length; i++) {
+    if (!lower.includes(terms[i])) return false;
+  }
+  return true;
 }
 
 function concatCorpus(byteChunks, maxBytes = 2 * 1024 * 1024) {
@@ -61,7 +82,9 @@ export class CustomCodecWorkshop {
 
     this.scanToken = 0;
     this.scanning = false;
-    this.scanResults = []; // [{ article, rawBytes, sfxBytes, customBytes, customRatio, archiveRatio, bitsPerByte, gainPct, isMatch, selected, inTraining }]
+    this.scanResults = []; // sorted descending by gainPct
+    this.scanResultsByPath = new Map(); // article.path -> row
+    this.displayLimit = DEFAULT_DISPLAY_ROWS;
 
     this.config = {
       name: 'Custom Wiki Codec',
@@ -71,6 +94,7 @@ export class CustomCodecWorkshop {
       alphabet: 'bytes',
       scanLimit: 50,
       matchRule: 'beats-archive', // 'beats-archive' | 'ratio-1.8' | 'ratio-2.0' | 'top-half'
+      titleFilter: '',
       includeTrained: false,
       interleaveWithOriginal: false,
     };
@@ -89,6 +113,8 @@ export class CustomCodecWorkshop {
     this.basket.clear();
     this.decodedCache.clear();
     this.scanResults = [];
+    this.scanResultsByPath.clear();
+    this.displayLimit = DEFAULT_DISPLAY_ROWS;
     if (this.customCodec?.handle > 0) {
       this.wasm.ecarFreeCodec(this.customCodec.handle);
     }
@@ -253,13 +279,18 @@ export class CustomCodecWorkshop {
         </div>
 
         <div class="scanner-controls">
+          <label class="ctl-label scanner-filter-label">
+            Title Filter
+            <input id="cc-scan-filter" type="search" placeholder="Filter article names…" autocomplete="off" />
+          </label>
           <label class="ctl-label">
             Scan Limit
             <select id="cc-scan-limit">
-              <option value="25">25 articles</option>
-              <option value="50" selected>50 articles</option>
-              <option value="150">150 articles</option>
-              <option value="0">All archive articles</option>
+              <option value="25">25 random articles</option>
+              <option value="50" selected>50 random articles</option>
+              <option value="150">150 random articles</option>
+              <option value="500">500 random articles</option>
+              <option value="0">All archive (random)</option>
             </select>
           </label>
           <label class="ctl-label">
@@ -342,6 +373,11 @@ export class CustomCodecWorkshop {
     this._q('#cc-states').addEventListener('change', (e) => {
       this.config.maxStates = Number(e.target.value);
     });
+    this._q('#cc-scan-filter').addEventListener('input', (e) => {
+      this.config.titleFilter = e.target.value;
+      this.displayLimit = DEFAULT_DISPLAY_ROWS;
+      this._renderScanTable();
+    });
     this._q('#cc-scan-limit').addEventListener('change', (e) => {
       this.config.scanLimit = Number(e.target.value);
     });
@@ -396,6 +432,8 @@ export class CustomCodecWorkshop {
       }
       this.customCodec = null;
       this.scanResults = [];
+      this.scanResultsByPath.clear();
+      this.displayLimit = DEFAULT_DISPLAY_ROWS;
       this.render();
       this.onCodecChanged?.(null);
       this.toast('Discarded custom codec');
@@ -406,11 +444,54 @@ export class CustomCodecWorkshop {
 
     this._q('#cc-select-all-matches').addEventListener('change', (e) => {
       const checked = e.target.checked;
-      for (const r of this.scanResults) {
+      const visible = this._getFilteredScanResults();
+      for (const r of visible) {
         r.selected = checked;
         r.userToggled = true;
       }
       this._renderScanTable();
+    });
+
+    // Event delegation on scan table body (avoids re-binding 3*N listeners per render)
+    const tbody = this._q('#cc-scan-tbody');
+    tbody.addEventListener('change', (e) => {
+      const chk = e.target.closest('.scan-chk');
+      if (!chk) return;
+      const r = this.scanResultsByPath.get(chk.dataset.path);
+      if (r) {
+        r.selected = chk.checked;
+        r.userToggled = true;
+        this._renderScanTable();
+      }
+    });
+    tbody.addEventListener('click', (e) => {
+      const showMoreBtn = e.target.closest('#cc-show-more-btn');
+      if (showMoreBtn) {
+        this.displayLimit += DISPLAY_ROWS_STEP;
+        this._renderScanTable();
+        return;
+      }
+      const showAllBtn = e.target.closest('#cc-show-all-btn');
+      if (showAllBtn) {
+        this.displayLimit = Math.max(this.displayLimit, this.scanResults.length);
+        this._renderScanTable();
+        return;
+      }
+      const link = e.target.closest('.scan-art-link');
+      if (link) {
+        e.preventDefault();
+        const r = this.scanResultsByPath.get(link.dataset.path);
+        if (r) this.onOpenArticle?.(r.article);
+        return;
+      }
+      const basketBtn = e.target.closest('.scan-basket-btn');
+      if (basketBtn) {
+        const r = this.scanResultsByPath.get(basketBtn.dataset.path);
+        if (r) {
+          this.toggleArticle(r.article);
+          this._renderScanTable();
+        }
+      }
     });
 
     this._q('#cc-add-matches-btn').addEventListener('click', () => {
@@ -448,7 +529,7 @@ export class CustomCodecWorkshop {
     this._q('#cc-back-article').hidden = !has;
   }
 
-  async _decodeArticleCached(source, article) {
+  async _decodeArticleCached(source, article, { cache = true } = {}) {
     const cached = this.decodedCache.get(article.path);
     if (cached) return cached;
     const res = await this.decoder.decodeArticle(source, article);
@@ -460,7 +541,21 @@ export class CustomCodecWorkshop {
       codecHandle: res.codecHandle ?? null,
       codecInfo: res.codecInfo ?? null,
     };
-    this.decodedCache.set(article.path, entry);
+    if (cache) {
+      if (this.decodedCache.size >= MAX_DECODED_CACHE) {
+        for (const key of this.decodedCache.keys()) {
+          if (!this.basket.has(key)) {
+            this.decodedCache.delete(key);
+            break;
+          }
+        }
+        if (this.decodedCache.size >= MAX_DECODED_CACHE) {
+          const oldest = this.decodedCache.keys().next().value;
+          if (oldest !== undefined) this.decodedCache.delete(oldest);
+        }
+      }
+      this.decodedCache.set(article.path, entry);
+    }
     return entry;
   }
 
@@ -555,13 +650,42 @@ export class CustomCodecWorkshop {
     return row.gainPct > 0;
   }
 
+  _insertScanRowSorted(row) {
+    this.scanResultsByPath.set(row.article.path, row);
+    const arr = this.scanResults;
+    const g = row.gainPct;
+    let lo = 0;
+    let hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (arr[mid].gainPct >= g) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    arr.splice(lo, 0, row);
+  }
+
+  _getFilteredScanResults() {
+    const terms = parseTitleFilterTerms(this.config.titleFilter);
+    if (!terms.length) return this.scanResults;
+    return this.scanResults.filter((r) => matchesTitleFilter(r.article.title, terms));
+  }
+
   _recomputeMatches(resetSelections = false) {
     if (!this.scanResults.length) return;
-    const gains = this.scanResults
-      .map((r) => r.gainPct)
-      .filter((g) => Number.isFinite(g))
-      .sort((a, b) => a - b);
-    const medianGain = gains[Math.floor(gains.length / 2)] ?? 0;
+    let medianGain = 0;
+    if (this.config.matchRule === 'top-half') {
+      const finiteCount = this.scanResults.reduce(
+        (n, r) => n + (Number.isFinite(r.gainPct) ? 1 : 0),
+        0
+      );
+      if (finiteCount > 0) {
+        // scanResults is sorted descending, so finite values occupy [0..finiteCount-1]
+        medianGain = this.scanResults[Math.floor((finiteCount - 1) / 2)]?.gainPct ?? 0;
+      }
+    }
     for (const r of this.scanResults) {
       r.isMatch = this._evalMatch(r, medianGain);
       if (resetSelections) {
@@ -574,12 +698,19 @@ export class CustomCodecWorkshop {
   }
 
   stopScan() {
+    const wasScanning = this.scanning;
     this.scanToken++;
     this.scanning = false;
     const stopBtn = this._q('#cc-stop-scan-btn');
     const scanBtn = this._q('#cc-scan-btn');
     if (stopBtn) stopBtn.hidden = true;
     if (scanBtn) scanBtn.disabled = !this.customCodec;
+    if (wasScanning) {
+      if (this.config.matchRule === 'top-half') {
+        this._recomputeMatches();
+      }
+      this._renderScanTable();
+    }
   }
 
   async startScan() {
@@ -589,6 +720,8 @@ export class CustomCodecWorkshop {
     const token = ++this.scanToken;
     this.scanning = true;
     this.scanResults = [];
+    this.scanResultsByPath.clear();
+    this.displayLimit = DEFAULT_DISPLAY_ROWS;
 
     const progBox = this._q('#cc-scan-progress');
     const progText = this._q('#cc-scan-text');
@@ -603,27 +736,62 @@ export class CustomCodecWorkshop {
     this._renderScanTable();
 
     const trainedPaths = this.customCodec.trainedOnPaths;
+    const filterTerms = parseTitleFilterTerms(this.config.titleFilter);
     const candidates = source.articles.filter(
-      (a) => this.config.includeTrained || !trainedPaths.has(a.path)
+      (a) =>
+        (this.config.includeTrained || !trainedPaths.has(a.path)) &&
+        matchesTitleFilter(a.title, filterTerms)
     );
-    const limit = this.config.scanLimit > 0 ? Math.min(this.config.scanLimit, candidates.length) : candidates.length;
-    const queue = candidates.slice(0, limit);
+    const totalCandidates = candidates.length;
+    const limit = this.config.scanLimit > 0 ? Math.min(this.config.scanLimit, totalCandidates) : totalCandidates;
+
+    if (limit === 0) {
+      this.scanning = false;
+      stopBtn.hidden = true;
+      scanBtn.disabled = false;
+      progFill.style.width = '100%';
+      progPct.textContent = '100%';
+      progText.textContent = filterTerms.length
+        ? `No archive articles match filter "${this.config.titleFilter.trim()}".`
+        : 'No eligible archive articles to scan.';
+      this._renderScanTable();
+      return;
+    }
+
+    // Lazy Fisher-Yates index pool: uniform random sampling without replacement
+    // for both finite limits and unending ("all archive") scans, with O(1) per step.
+    const pool = new Uint32Array(totalCandidates);
+    for (let k = 0; k < totalCandidates; k++) pool[k] = k;
+
     const useEos = this.customCodec.info?.framing === 'eos_delimited';
     const interleaveOriginal = !!this.config.interleaveWithOriginal;
+    let lastYieldAt = performance.now();
+    let lastRenderAt = 0;
 
-    for (let i = 0; i < queue.length; i++) {
+    for (let i = 0; i < limit; i++) {
       if (token !== this.scanToken) return;
-      const art = queue[i];
-      const pct = Math.round((i / Math.max(1, queue.length)) * 100);
-      progText.textContent = `Streaming ${interleaveOriginal ? 'interleaved ' : ''}scan ${i + 1}/${queue.length}: ${art.title}…`;
-      progPct.textContent = `${pct}%`;
-      progFill.style.width = `${Math.max(3, pct)}%`;
-      await yieldToBrowser();
-      if (token !== this.scanToken) return;
+      const swapIdx = i + Math.floor(Math.random() * (totalCandidates - i));
+      const picked = pool[swapIdx];
+      pool[swapIdx] = pool[i];
+      const art = candidates[picked];
+
+      const now = performance.now();
+      if (i === 0 || now - lastYieldAt >= SCAN_YIELD_INTERVAL_MS) {
+        const pct = Math.round((i / Math.max(1, limit)) * 100);
+        progText.textContent = `Random ${interleaveOriginal ? 'interleaved ' : ''}scan ${i + 1}/${limit}: ${art.title}…`;
+        progPct.textContent = `${pct}%`;
+        progFill.style.width = `${Math.max(3, pct)}%`;
+        await yieldToBrowser();
+        if (token !== this.scanToken) return;
+        lastYieldAt = performance.now();
+      }
 
       const inTraining = trainedPaths.has(art.path);
       try {
-        const dec = await this._decodeArticleCached(source, art);
+        // Avoid filling decodedCache during large scans unless already in basket
+        const dec = await this._decodeArticleCached(source, art, {
+          cache: this.basket.has(art.path),
+        });
         if (token !== this.scanToken) return;
 
         const rawBytes = dec.bytes.length;
@@ -696,13 +864,14 @@ export class CustomCodecWorkshop {
           selected: false,
           userToggled: false,
         };
-        this.scanResults.push(row);
-        this.scanResults.sort((a, b) => b.gainPct - a.gainPct);
-        this._recomputeMatches();
-        this._renderScanTable();
+        if (this.config.matchRule !== 'top-half') {
+          row.isMatch = this._evalMatch(row);
+          row.selected = row.isMatch && !row.inTraining;
+        }
+        this._insertScanRowSorted(row);
       } catch (err) {
         console.warn(`Scan decode failed for ${art.title}:`, err);
-        this.scanResults.push({
+        this._insertScanRowSorted({
           article: art,
           rawBytes: art.rawBytes ?? 0,
           sfxBytes: art.sfxBytes ?? 0,
@@ -721,20 +890,29 @@ export class CustomCodecWorkshop {
           selected: false,
           userToggled: false,
         });
-        this.scanResults.sort((a, b) => b.gainPct - a.gainPct);
-        this._recomputeMatches();
+      }
+
+      const renderNow = performance.now();
+      if (i < 8 || renderNow - lastRenderAt >= SCAN_RENDER_INTERVAL_MS) {
+        if (this.config.matchRule === 'top-half') {
+          this._recomputeMatches();
+        }
         this._renderScanTable();
+        lastRenderAt = performance.now();
       }
     }
 
     if (token !== this.scanToken) return;
+    if (this.config.matchRule === 'top-half') {
+      this._recomputeMatches();
+    }
     this.scanning = false;
     stopBtn.hidden = true;
     scanBtn.disabled = false;
     progFill.style.width = '100%';
     progPct.textContent = '100%';
     const matches = this.scanResults.filter((r) => r.isMatch).length;
-    progText.textContent = `Scan complete: ${matches} of ${this.scanResults.length} scanned articles match.`;
+    progText.textContent = `Scan complete: ${matches} of ${this.scanResults.length} randomly scanned articles match.`;
     this._renderScanTable();
   }
 
@@ -828,37 +1006,59 @@ export class CustomCodecWorkshop {
     const addBtn = this._q('#cc-add-matches-btn');
     const retrainBtn = this._q('#cc-retrain-matches-btn');
 
-    const selectedCount = this.scanResults.filter((r) => r.selected).length;
+    const totalScanned = this.scanResults.length;
+    const filtered = this._getFilteredScanResults();
+    const hasFilter = parseTitleFilterTerms(this.config.titleFilter).length > 0;
+
+    let selectedCount = 0;
+    let matchCount = 0;
+    let ratioSum = 0;
+    let encodedCount = 0;
+    let best = null;
+    for (let i = 0; i < totalScanned; i++) {
+      const r = this.scanResults[i];
+      if (r.selected) selectedCount++;
+      if (r.isMatch) matchCount++;
+      if (!r.encodeError && Number.isFinite(r.gainPct)) {
+        if (!best) best = r;
+        ratioSum += r.customRatio;
+        encodedCount++;
+      }
+    }
+
+    let filteredSelectedCount = 0;
+    for (let i = 0; i < filtered.length; i++) {
+      if (filtered[i].selected) filteredSelectedCount++;
+    }
     const selectAllChk = this._q('#cc-select-all-matches');
     if (selectAllChk) {
-      selectAllChk.checked = this.scanResults.length > 0 && selectedCount === this.scanResults.length;
-      selectAllChk.indeterminate = selectedCount > 0 && selectedCount < this.scanResults.length;
+      selectAllChk.checked = filtered.length > 0 && filteredSelectedCount === filtered.length;
+      selectAllChk.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filtered.length;
     }
     addBtn.disabled = selectedCount === 0;
     retrainBtn.disabled = selectedCount === 0;
     addBtn.textContent = selectedCount > 0 ? `Add Selected (${selectedCount}) to Basket` : 'Add Selected to Basket';
     retrainBtn.textContent = selectedCount > 0 ? `Re-train on Selected (${selectedCount})` : 'Re-train on Selected Articles';
 
-    if (!this.scanResults.length) {
+    if (!totalScanned) {
       kpis.hidden = true;
       tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">${
         this.scanning
-          ? 'Streaming articles through ecdc.wasm…'
+          ? 'Streaming random articles through ecdc.wasm…'
           : 'Train a prototype custom codec above, then run a streaming scan to discover matching articles.'
       }</td></tr>`;
       return;
     }
 
-    const matchCount = this.scanResults.filter((r) => r.isMatch).length;
-    const encodedRows = this.scanResults.filter((r) => !r.encodeError && Number.isFinite(r.gainPct));
-    const best = encodedRows[0] ?? null;
-    const avgRatio = encodedRows.length
-      ? encodedRows.reduce((s, r) => s + r.customRatio, 0) / encodedRows.length
-      : null;
+    const avgRatio = encodedCount > 0 ? ratioSum / encodedCount : null;
 
     kpis.hidden = false;
     kpis.innerHTML = [
-      ['Scanned', `${this.scanResults.length} articles`, `${matchCount} matching`],
+      [
+        'Scanned',
+        `${totalScanned} articles`,
+        hasFilter ? `${filtered.length} match title filter · ${matchCount} benefit` : `${matchCount} matching`,
+      ],
       [
         'Best Gain',
         best ? `${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%` : '—',
@@ -887,29 +1087,37 @@ export class CustomCodecWorkshop {
       colHead.textContent = anyInterleaved ? 'Interleaved Size' : 'Custom Size';
     }
 
-    tbody.innerHTML = this.scanResults
-      .map((r, idx) => {
-        const inBasket = this.basket.has(r.article.path);
-        const hasCustom = !r.encodeError && Number.isFinite(r.gainPct);
-        const gainStr = hasCustom ? `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%` : 'N/A';
-        const gainCls = hasCustom ? (r.gainPct > 0 ? 'gain-pos' : 'gain-neg') : 'muted';
-        const sizeSub = r.encodeError
-          ? `<div class="muted" style="font-size:11px" title="${escHtml(r.encodeError)}">unencodable</div>`
-          : r.interleaved
-          ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
-          : r.interleaveFallback
-          ? `<div class="muted" style="font-size:11px" title="${escHtml(r.interleaveFallback)}">standalone</div>`
-          : '';
-        const matchPill = r.encodeError
-          ? `<span class="pill pill-muted" title="${escHtml(r.encodeError)}">Incompatible</span>`
-          : r.isMatch
-          ? '<span class="pill pill-green">Benefit</span>'
-          : '<span class="pill pill-muted">Below</span>';
-        return `
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">No scanned articles match filter "${escHtml(this.config.titleFilter.trim())}". Click <strong>Start Streaming Scan</strong> to sample matching articles from the archive.</td></tr>`;
+      return;
+    }
+
+    const visibleCount = Math.min(filtered.length, this.displayLimit);
+    const rowsHtml = new Array(visibleCount);
+    for (let i = 0; i < visibleCount; i++) {
+      const r = filtered[i];
+      const pathAttr = escHtml(r.article.path);
+      const inBasket = this.basket.has(r.article.path);
+      const hasCustom = !r.encodeError && Number.isFinite(r.gainPct);
+      const gainStr = hasCustom ? `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%` : 'N/A';
+      const gainCls = hasCustom ? (r.gainPct > 0 ? 'gain-pos' : 'gain-neg') : 'muted';
+      const sizeSub = r.encodeError
+        ? `<div class="muted" style="font-size:11px" title="${escHtml(r.encodeError)}">unencodable</div>`
+        : r.interleaved
+        ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
+        : r.interleaveFallback
+        ? `<div class="muted" style="font-size:11px" title="${escHtml(r.interleaveFallback)}">standalone</div>`
+        : '';
+      const matchPill = r.encodeError
+        ? `<span class="pill pill-muted" title="${escHtml(r.encodeError)}">Incompatible</span>`
+        : r.isMatch
+        ? '<span class="pill pill-green">Benefit</span>'
+        : '<span class="pill pill-muted">Below</span>';
+      rowsHtml[i] = `
           <tr class="${r.isMatch ? 'scan-match' : ''}">
-            <td><input type="checkbox" class="scan-chk" data-idx="${idx}" ${r.selected ? 'checked' : ''} /></td>
+            <td><input type="checkbox" class="scan-chk" data-path="${pathAttr}" ${r.selected ? 'checked' : ''} /></td>
             <td>
-              <a href="#" class="scan-art-link" data-idx="${idx}"><strong>${escHtml(r.article.title)}</strong></a>
+              <a href="#" class="scan-art-link" data-path="${pathAttr}"><strong>${escHtml(r.article.title)}</strong></a>
               ${r.inTraining ? ' <span class="pill pill-muted">Trained</span>' : ''}
             </td>
             <td class="num">${r.rawBytes ? fmtBytes(r.rawBytes) : '—'}</td>
@@ -920,39 +1128,23 @@ export class CustomCodecWorkshop {
             <td class="num ${gainCls}"${r.encodeError ? ` title="${escHtml(r.encodeError)}"` : ''}>${gainStr}</td>
             <td>${matchPill}</td>
             <td>
-              <button type="button" class="btn small scan-basket-btn" data-idx="${idx}">${inBasket ? '✓ In Basket' : '+ Basket'}</button>
+              <button type="button" class="btn small scan-basket-btn" data-path="${pathAttr}">${inBasket ? '✓ In Basket' : '+ Basket'}</button>
             </td>
           </tr>`;
-      })
-      .join('');
+    }
 
-    tbody.querySelectorAll('.scan-chk').forEach((chk) => {
-      chk.addEventListener('change', () => {
-        const r = this.scanResults[Number(chk.dataset.idx)];
-        if (r) {
-          r.selected = chk.checked;
-          r.userToggled = true;
-          this._renderScanTable();
-        }
-      });
-    });
+    if (filtered.length > visibleCount) {
+      const remaining = filtered.length - visibleCount;
+      rowsHtml.push(`
+        <tr class="scan-more-row">
+          <td colspan="10" style="text-align:center;padding:12px">
+            <span class="muted" style="margin-right:10px">Showing top ${visibleCount} of ${filtered.length} results (sorted by gain)</span>
+            <button type="button" class="btn small" id="cc-show-more-btn">Show ${Math.min(DISPLAY_ROWS_STEP, remaining)} more</button>
+            <button type="button" class="btn small" id="cc-show-all-btn" style="margin-left:6px">Show all (${filtered.length})</button>
+          </td>
+        </tr>`);
+    }
 
-    tbody.querySelectorAll('.scan-art-link').forEach((a) => {
-      a.addEventListener('click', (e) => {
-        e.preventDefault();
-        const r = this.scanResults[Number(a.dataset.idx)];
-        if (r) this.onOpenArticle?.(r.article);
-      });
-    });
-
-    tbody.querySelectorAll('.scan-basket-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const r = this.scanResults[Number(btn.dataset.idx)];
-        if (r) {
-          this.toggleArticle(r.article);
-          this._renderScanTable();
-        }
-      });
-    });
+    tbody.innerHTML = rowsHtml.join('');
   }
 }

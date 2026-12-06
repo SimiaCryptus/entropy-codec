@@ -309,6 +309,18 @@ deploy_wiki_data() {
       || die "Failed to upload wiki/data/index.json"
   fi
 
+  if [[ -f "${WIKI_TMP_DIR}/redirects.json" ]]; then
+    log "Uploading gzipped redirects.json -> s3://${BUCKET}/wiki/data/redirects.json"
+    gzip -6 -c "${WIKI_TMP_DIR}/redirects.json" > "${WIKI_TMP_DIR}/redirects.json.gz" \
+      || die "Failed to gzip redirects.json"
+    aws s3 cp "${WIKI_TMP_DIR}/redirects.json.gz" "s3://${BUCKET}/wiki/data/redirects.json" \
+      --only-show-errors \
+      --content-type "application/json; charset=utf-8" \
+      --content-encoding "gzip" \
+      --cache-control "no-cache" \
+      || die "Failed to upload wiki/data/redirects.json"
+  fi
+
   if [[ -f "${WIKI_TMP_DIR}/manifest.json" ]]; then
     log "Uploading manifest.json -> s3://${BUCKET}/wiki/data/manifest.json"
     aws s3 cp "${WIKI_TMP_DIR}/manifest.json" "s3://${BUCKET}/wiki/data/manifest.json" \

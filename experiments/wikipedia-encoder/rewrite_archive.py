@@ -73,6 +73,11 @@ TITLE_RE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 NS_RE = re.compile(r"<ns>(\d+)</ns>")
 ID_RE = re.compile(r"<id>(\d+)</id>")
 TEXT_RE = re.compile(r"<text[^>]*>(.*?)</text>", re.DOTALL)
+REDIRECT_TAG_RE = re.compile(r'<redirect\s+[^>]*title="([^"]+)"', re.IGNORECASE)
+REDIRECT_TEXT_RE = re.compile(
+    r"^\s*#redirect\s*:?\s*\[\[\s*:?([^\]|#]+?)(?:#[^\]|]*)?(?:\|[^\]]*)?\s*\]\]",
+    re.IGNORECASE,
+)
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 NON_MAIN_NS_PREFIXES = (
     "Talk:", "User:", "User talk:", "Wikipedia:", "Wikipedia talk:",
@@ -81,6 +86,22 @@ NON_MAIN_NS_PREFIXES = (
     "Help:", "Help talk:", "Category:", "Category talk:",
     "Portal:", "Portal talk:", "Special:", "Media:",
 )
+
+
+def extract_redirect_target(text: str, page_xml: str = "") -> str | None:
+    """Return the redirect target title if a MediaWiki page is a redirect, else None."""
+    m = REDIRECT_TEXT_RE.match(text)
+    if m:
+        target = m.group(1).replace("_", " ").strip()
+        if target:
+            return target
+    if page_xml:
+        tm = REDIRECT_TAG_RE.search(page_xml)
+        if tm:
+            target = html.unescape(tm.group(1)).replace("_", " ").strip()
+            if target:
+                return target
+    return None
 
 
 class EcdcFFI:
@@ -262,10 +283,12 @@ def iter_tar_bz2(path: str):
                 yield ("other", member, None)
 
 
-def iter_wiki_xml_chunks(chunk_iter, all_namespaces: bool = False):
+def iter_wiki_xml_chunks(chunk_iter, all_namespaces: bool = False, strip_redirects: bool = True):
     """Parse MediaWiki XML (both v0.3 like enwik9 without <ns> and v0.10+ with <ns>)
     from any byte-chunk iterator.
-    Yields ('wiki', (page_id, title), raw_utf8_bytes).
+    Yields:
+      - ('redirect', (title, target), None) for redirect pages when strip_redirects=True
+      - ('wiki', (page_id, title), raw_utf8_bytes) for normal articles
     """
     buf = ""
     for out in chunk_iter:
@@ -292,6 +315,11 @@ def iter_wiki_xml_chunks(chunk_iter, all_namespaces: bool = False):
             text = html.unescape(tx_m.group(1))
             if not text:
                 continue
+            if strip_redirects:
+                redir_target = extract_redirect_target(text, page_xml)
+                if redir_target is not None:
+                    yield ("redirect", (title, redir_target), None)
+                    continue
             yield ("wiki", (int(id_m.group(1)), title), text.encode("utf-8"))
         if last_end > 0:
             buf = buf[last_end:]
@@ -332,11 +360,13 @@ def _bz2_chunks(path: str, chunk_size: int = 256 * 1024):
                 break
 
 
-def iter_wiki_xml_bz2(path: str, all_namespaces: bool = False):
-    yield from iter_wiki_xml_chunks(_bz2_chunks(path), all_namespaces=all_namespaces)
+def iter_wiki_xml_bz2(path: str, all_namespaces: bool = False, strip_redirects: bool = True):
+    yield from iter_wiki_xml_chunks(
+        _bz2_chunks(path), all_namespaces=all_namespaces, strip_redirects=strip_redirects
+    )
 
 
-def iter_wiki_xml_zip(path: str, all_namespaces: bool = False):
+def iter_wiki_xml_zip(path: str, all_namespaces: bool = False, strip_redirects: bool = True):
     with zipfile.ZipFile(path, "r") as zf:
         # Stream the largest XML entry (e.g., 'enwik9' inside enwik9.zip)
         members = [i for i in zf.infolist() if not i.is_dir()]
@@ -350,10 +380,12 @@ def iter_wiki_xml_zip(path: str, all_namespaces: bool = False):
                     if not c:
                         break
                     yield c
-            yield from iter_wiki_xml_chunks(_chunks(), all_namespaces=all_namespaces)
+            yield from iter_wiki_xml_chunks(
+                _chunks(), all_namespaces=all_namespaces, strip_redirects=strip_redirects
+            )
 
 
-def iter_wiki_xml_plain(path: str, all_namespaces: bool = False):
+def iter_wiki_xml_plain(path: str, all_namespaces: bool = False, strip_redirects: bool = True):
     with open(path, "rb") as f:
         def _chunks():
             while True:
@@ -361,7 +393,9 @@ def iter_wiki_xml_plain(path: str, all_namespaces: bool = False):
                 if not c:
                     break
                 yield c
-        yield from iter_wiki_xml_chunks(_chunks(), all_namespaces=all_namespaces)
+        yield from iter_wiki_xml_chunks(
+            _chunks(), all_namespaces=all_namespaces, strip_redirects=strip_redirects
+        )
 
 
 def iter_generic_zip(path: str):
@@ -843,6 +877,11 @@ def main():
         action="store_true",
         help="Include all Wikipedia namespaces (default: main article namespace only)",
     )
+    ap.add_argument(
+        "--keep-redirects",
+        action="store_true",
+        help="Keep Wikipedia redirect pages as .sfx articles instead of stripping them into redirects.json",
+    )
     ap.add_argument("--codecs-dir", default=DEFAULT_CODECS_DIR, help="Directory containing seed .ecdc codecs")
     ap.add_argument("--codecs", default=None, help="Comma-separated list of seed codec IDs from --codecs-dir")
     ap.add_argument("--all-codecs", action="store_true", help="Use all byte-alphabet .ecdc codecs in --codecs-dir")
@@ -895,18 +934,26 @@ def main():
         flush=True,
     )
 
+    strip_redirects = not args.keep_redirects
     if mode == "tar-bz2":
         source_iter = iter_tar_bz2(args.input)
     elif mode == "zip":
         source_iter = iter_generic_zip(args.input)
     elif mode == "wiki-xml-zip":
-        source_iter = iter_wiki_xml_zip(args.input, all_namespaces=args.all_namespaces)
+        source_iter = iter_wiki_xml_zip(
+            args.input, all_namespaces=args.all_namespaces, strip_redirects=strip_redirects
+        )
     elif mode == "wiki-xml":
-        source_iter = iter_wiki_xml_plain(args.input, all_namespaces=args.all_namespaces)
+        source_iter = iter_wiki_xml_plain(
+            args.input, all_namespaces=args.all_namespaces, strip_redirects=strip_redirects
+        )
     else:
-        source_iter = iter_wiki_xml_bz2(args.input, all_namespaces=args.all_namespaces)
+        source_iter = iter_wiki_xml_bz2(
+            args.input, all_namespaces=args.all_namespaces, strip_redirects=strip_redirects
+        )
     bootstrap_all = []
     bootstrap_files = []
+    redirects: dict[str, str] = {}
     retrain_stats = None
     stream_file_count = 0
 
@@ -925,6 +972,10 @@ def main():
 
             for item in source_iter:
                 kind = item[0]
+                if kind == "redirect":
+                    src_title, dst_title = item[1]
+                    redirects[src_title] = dst_title
+                    continue
                 if kind in ("file", "wiki"):
                     if args.limit is not None and stream_file_count >= args.limit:
                         break
@@ -1018,6 +1069,10 @@ def main():
                     if stop_event.is_set():
                         break
                     kind = item[0]
+                    if kind == "redirect":
+                        src_title, dst_title = item[1]
+                        redirects[src_title] = dst_title
+                        continue
                     if kind in ("file", "wiki"):
                         if args.limit is not None and stream_file_count >= args.limit:
                             break
@@ -1044,7 +1099,7 @@ def main():
             sample_names = [f"codecs/{c['id']}.ecdc" for c in bank]
             if not args.full_shebang:
                 sample_names.extend(codec_aliases.keys())
-            sample_names.extend(["index.json", "manifest.json"])
+            sample_names.extend(["index.json", "redirects.json", "manifest.json"])
             for kind, meta, _ in bootstrap_files:
                 sample_names.append(entry_name_for(kind, meta))
             name_codec_bytes = train_ecar_name_codec(
@@ -1137,6 +1192,11 @@ def main():
             idx_bytes = json.dumps(index_entries, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
             write_archive_entry(out_arch, "index.json", idx_bytes, 0o644, now_ts)
 
+            # 3b. Write separate redirects.json manifest (stripped from dataset & index)
+            if redirects:
+                redir_bytes = json.dumps(redirects, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                write_archive_entry(out_arch, "redirects.json", redir_bytes, 0o644, now_ts)
+
             # 4. Append manifest.json at the end of the archive
             elapsed = max(1e-6, time.perf_counter() - t_start)
             manifest = {
@@ -1146,6 +1206,8 @@ def main():
                 "retrained": not args.no_retrain,
                 "retrain_stats": retrain_stats,
                 "files_written": files_written,
+                "redirects_stripped": len(redirects),
+                "redirects_file": "redirects.json" if redirects else None,
                 "total_raw_bytes": total_raw,
                 "total_sfx_bytes": total_sfx,
                 "payload_ratio": round(total_raw / max(1, total_sfx), 4),

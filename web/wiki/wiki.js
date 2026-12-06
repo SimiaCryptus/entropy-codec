@@ -23,6 +23,9 @@ let navHistory = [];
 let navIndex = -1;
 let viewMode = 'rendered'; // 'rendered' | 'raw' | 'pareto' | 'histogram'
 let workshopOpen = false;
+let sidebarFilterQuery = '';
+let sidebarDisplayLimit = 200;
+const SIDEBAR_PAGE_SIZE = 200;
 
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -74,6 +77,7 @@ function updateNavButtons() {
   $('btn-fwd').disabled = navIndex < 0 || navIndex >= navHistory.length - 1;
   $('btn-random').disabled = !hasArticles;
   $('search-input').disabled = !hasArticles;
+  $('sidebar-article-filter').disabled = !hasArticles;
   $('btn-custom-codec').disabled = !hasArticles;
   $('btn-sidebar-workshop').disabled = !hasArticles;
 }
@@ -121,39 +125,132 @@ function showWorkshop(open = true) {
   syncBasketUi();
 }
 
-function renderSidebarList(limit = 200) {
+function renderSidebarList(limit = sidebarDisplayLimit) {
   const ul = $('article-list');
   if (!source) {
     ul.innerHTML = '';
     $('article-count-badge').textContent = '0';
     return;
   }
-  $('article-count-badge').textContent = source.articles.length.toLocaleString();
-  const slice = source.articles.slice(0, limit);
-  ul.innerHTML = slice
-    .map((a, idx) => {
-      const inB = workshopCtrl?.hasArticle(a);
-      return `<li data-idx="${idx}" title="${escapeHtml(a.title)}">` +
-        `<span class="li-title">${escapeHtml(a.title)}</span>` +
-        `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in codec shopping list">${inB ? '✓' : '+'}</button>` +
-        `</li>`;
-    })
-    .join('');
-  ul.querySelectorAll('li').forEach((li) => {
-    li.addEventListener('click', (e) => {
-      if (e.target.closest('.li-basket-btn')) return;
-      const art = source.articles[Number(li.dataset.idx)];
-      if (art) openArticle(art, true);
-    });
-  });
-  ul.querySelectorAll('.li-basket-btn').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+
+  const articles = source.articles;
+  const total = articles.length;
+  const trimmed = sidebarFilterQuery.trim().toLowerCase();
+  const terms = trimmed ? trimmed.split(/\s+/).filter(Boolean) : [];
+
+  const matchedIndices = [];
+  let totalMatches = 0;
+
+  if (terms.length === 0) {
+    totalMatches = total;
+    const cap = Math.min(limit, total);
+    for (let i = 0; i < cap; i++) matchedIndices.push(i);
+  } else {
+    // Search all in-memory article names; prioritize prefix matches of the first term
+    const prefixHits = [];
+    const substringHits = [];
+    const firstTerm = terms[0];
+    for (let i = 0; i < total; i++) {
+      const a = articles[i];
+      const lower = a._titleLower ?? (a._titleLower = String(a.title || '').toLowerCase());
+      let ok = true;
+      for (let t = 0; t < terms.length; t++) {
+        if (!lower.includes(terms[t])) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      totalMatches++;
+      if (lower.startsWith(firstTerm)) {
+        if (prefixHits.length < limit) prefixHits.push(i);
+      } else if (prefixHits.length + substringHits.length < limit) {
+        substringHits.push(i);
+      }
+    }
+    for (let i = 0; i < prefixHits.length && matchedIndices.length < limit; i++) {
+      matchedIndices.push(prefixHits[i]);
+    }
+    for (let i = 0; i < substringHits.length && matchedIndices.length < limit; i++) {
+      matchedIndices.push(substringHits[i]);
+    }
+  }
+
+  $('article-count-badge').textContent = terms.length
+    ? `${totalMatches.toLocaleString()} / ${total.toLocaleString()}`
+    : total.toLocaleString();
+
+  if (matchedIndices.length === 0) {
+    ul.innerHTML = `<li class="li-more-row muted">No articles match "${escapeHtml(sidebarFilterQuery.trim())}"</li>`;
+    return;
+  }
+
+  const html = new Array(matchedIndices.length);
+  for (let k = 0; k < matchedIndices.length; k++) {
+    const idx = matchedIndices[k];
+    const a = articles[idx];
+    const inB = workshopCtrl?.hasArticle(a);
+    html[k] = `<li data-idx="${idx}" title="${escapeHtml(a.title)}">` +
+      `<span class="li-title">${escapeHtml(a.title)}</span>` +
+      `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in codec shopping list">${inB ? '✓' : '+'}</button>` +
+      `</li>`;
+  }
+
+  if (totalMatches > matchedIndices.length) {
+    const remaining = totalMatches - matchedIndices.length;
+    html.push(
+      `<li class="li-more-row"><button type="button" class="btn small" id="btn-sidebar-more">Show ${Math.min(SIDEBAR_PAGE_SIZE, remaining)} more (${remaining.toLocaleString()} left)</button></li>`
+    );
+  }
+
+  ul.innerHTML = html.join('');
+}
+
+function setupSidebarArticleList() {
+  const ul = $('article-list');
+  const filterInput = $('sidebar-article-filter');
+
+  ul.addEventListener('click', (e) => {
+    const moreBtn = e.target.closest('#btn-sidebar-more');
+    if (moreBtn) {
+      sidebarDisplayLimit += SIDEBAR_PAGE_SIZE;
+      renderSidebarList(sidebarDisplayLimit);
+      return;
+    }
+    const basketBtn = e.target.closest('.li-basket-btn');
+    if (basketBtn) {
       e.stopPropagation();
-      const art = source.articles[Number(btn.dataset.idx)];
+      const art = source?.articles?.[Number(basketBtn.dataset.idx)];
       if (!art || !workshopCtrl) return;
       const added = workshopCtrl.toggleArticle(art);
       toast(added ? `Added "${art.title}" to codec shopping list` : `Removed "${art.title}" from shopping list`, 2000);
-    });
+      return;
+    }
+    const li = e.target.closest('li[data-idx]');
+    if (!li) return;
+    const art = source?.articles?.[Number(li.dataset.idx)];
+    if (art) openArticle(art, true);
+  });
+
+  let debounceTimer = null;
+  filterInput.addEventListener('input', () => {
+    sidebarFilterQuery = filterInput.value;
+    sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      renderSidebarList(sidebarDisplayLimit);
+      ul.scrollTop = 0;
+    }, 60);
+  });
+
+  filterInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && filterInput.value) {
+      filterInput.value = '';
+      sidebarFilterQuery = '';
+      sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
+      renderSidebarList(sidebarDisplayLimit);
+      ul.scrollTop = 0;
+    }
   });
 }
 
@@ -175,25 +272,33 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
     navHistory = [];
     navIndex = -1;
     currentArticle = null;
+    sidebarFilterQuery = '';
+    sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
+    $('sidebar-article-filter').value = '';
 
     const ratioStr = info.manifest?.payload_ratio
       ? ` &middot; ${info.manifest.payload_ratio.toFixed(2)}× ratio`
       : '';
+    const redirStr = info.redirectCount
+      ? ` &middot; ${info.redirectCount.toLocaleString()} redirects`
+      : '';
     $('source-info').innerHTML =
       `<strong>${escapeHtml(newSource.label)}</strong><br/>` +
-      `${info.articleCount.toLocaleString()} articles &middot; ${info.codecCount} codecs${ratioStr}`;
+      `${info.articleCount.toLocaleString()} articles &middot; ${info.codecCount} codecs${redirStr}${ratioStr}`;
 
     renderSidebarList();
     updateNavButtons();
     hideProgress();
     toast(`Loaded ${info.articleCount.toLocaleString()} articles from ${newSource.label}`);
 
-    // If URL hash already targets an article, open it; otherwise open first non-redirect article
+    // If URL hash already targets an article (or redirect), open it; otherwise open first non-redirect article
     const hashTarget = parseArticleHash();
     if (hashTarget) {
-      const found = source.findByTitle(hashTarget);
-      if (found) {
-        await openArticle(found, true);
+      const resolved = source.resolveTitle
+        ? source.resolveTitle(hashTarget)
+        : { article: source.findByTitle(hashTarget), redirectedFrom: null };
+      if (resolved?.article) {
+        await openArticle(resolved.article, true, { redirectedFrom: resolved.redirectedFrom });
         return;
       }
     }
@@ -220,7 +325,7 @@ function parseArticleHash() {
   return null;
 }
 
-async function openArticle(article, pushHistory = true) {
+async function openArticle(article, pushHistory = true, { redirectedFrom = null } = {}) {
   if (!source || !decoder) return;
   currentArticle = article;
   if (pushHistory) {
@@ -265,7 +370,10 @@ async function openArticle(article, pushHistory = true) {
     }
 
     const redirEl = $('redirect-banner');
-    if (parsed.isRedirect && parsed.redirectTarget) {
+    if (redirectedFrom) {
+      redirEl.hidden = false;
+      redirEl.innerHTML = `Redirected from <strong>${escapeHtml(redirectedFrom)}</strong>.`;
+    } else if (parsed.isRedirect && parsed.redirectTarget) {
       const targetArt = source.findByTitle(parsed.redirectTarget);
       redirEl.hidden = false;
       redirEl.innerHTML = targetArt
@@ -439,7 +547,16 @@ function setupSearch() {
   input.addEventListener('blur', () => setTimeout(closeDrop, 120));
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement !== input && !e.metaKey && !e.ctrlKey) {
+    const tag = document.activeElement?.tagName;
+    if (
+      e.key === '/' &&
+      document.activeElement !== input &&
+      tag !== 'INPUT' &&
+      tag !== 'TEXTAREA' &&
+      tag !== 'SELECT' &&
+      !e.metaKey &&
+      !e.ctrlKey
+    ) {
       if (!input.disabled) {
         e.preventDefault();
         input.focus();
@@ -530,6 +647,7 @@ async function init() {
   }
 
   setupSearch();
+  setupSidebarArticleList();
 
   // Wire buttons
   $('btn-open-tar').addEventListener('click', pickLocalTar);
@@ -611,14 +729,16 @@ async function init() {
     showWorkshop(true);
   });
 
-  // In-app wikilink hash navigation
+  // In-app wikilink hash navigation (resolves redirects.json transparently)
   window.addEventListener('hashchange', () => {
     if (!source) return;
     const target = parseArticleHash();
     if (!target) return;
-    const found = source.findByTitle(target);
-    if (found) {
-      openArticle(found, true);
+    const resolved = source.resolveTitle
+      ? source.resolveTitle(target)
+      : { article: source.findByTitle(target), redirectedFrom: null };
+    if (resolved?.article) {
+      openArticle(resolved.article, true, { redirectedFrom: resolved.redirectedFrom });
     } else {
       toast(`Article "${target}" is not in this archive`);
     }

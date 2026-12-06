@@ -56,6 +56,38 @@ function normalizeTitleKey(title) {
     .toLowerCase();
 }
 
+function populateRedirectsMap(redirectsMap, rawObj) {
+  if (!rawObj || typeof rawObj !== 'object') return;
+  for (const [src, dst] of Object.entries(rawObj)) {
+    if (typeof dst !== 'string' || !dst.trim()) continue;
+    const key = normalizeTitleKey(src);
+    if (key) redirectsMap.set(key, dst.trim());
+  }
+}
+
+function resolveTitleWithRedirects(titleMap, redirectsMap, title) {
+  const startKey = normalizeTitleKey(title);
+  if (!startKey) return null;
+  const direct = titleMap.get(startKey);
+  if (direct) return { article: direct, redirectedFrom: null };
+
+  let curKey = startKey;
+  const visited = new Set([curKey]);
+  for (let hop = 0; hop < 6; hop++) {
+    const nextTitle = redirectsMap.get(curKey);
+    if (!nextTitle) return null;
+    const nextKey = normalizeTitleKey(nextTitle);
+    const targetArt = titleMap.get(nextKey);
+    if (targetArt) {
+      return { article: targetArt, redirectedFrom: String(title || '').trim() };
+    }
+    if (visited.has(nextKey)) return null;
+    visited.add(nextKey);
+    curKey = nextKey;
+  }
+  return null;
+}
+
 /**
  * Random-access tar reader backed by a local `File` / `Blob` via `Blob.slice()`.
  * Handles multi-gigabyte `.ecdc.tar` archives without loading payloads into RAM.
@@ -68,6 +100,7 @@ export class TarBlobSource {
     this.entries = new Map(); // normalized path -> { name, offset, size }
     this.articles = [];       // [{ title, path, rawBytes, sfxBytes, codecId }]
     this.titleMap = new Map(); // normalized lowercase title -> article
+    this.redirects = new Map(); // normalized lowercase source title -> target title
     this.manifest = null;
   }
 
@@ -171,9 +204,20 @@ export class TarBlobSource {
       }
     }
 
+    // Load redirects.json if present (separate redirect manifest, not in article list)
+    if (this.entries.has('redirects.json')) {
+      try {
+        const rBytes = await this.readBytes('redirects.json');
+        populateRedirectsMap(this.redirects, JSON.parse(textDecoder.decode(rBytes)));
+      } catch {
+        this.redirects.clear();
+      }
+    }
+
     return {
       articleCount: this.articles.length,
       codecCount: [...this.entries.keys()].filter((k) => k.startsWith('codecs/') && k.endsWith('.ecdc')).length,
+      redirectCount: this.redirects.size,
       manifest: this.manifest,
     };
   }
@@ -188,8 +232,12 @@ export class TarBlobSource {
     return new Uint8Array(buf);
   }
 
+  resolveTitle(title) {
+    return resolveTitleWithRedirects(this.titleMap, this.redirects, title);
+  }
+
   findByTitle(title) {
-    return this.titleMap.get(normalizeTitleKey(title)) || null;
+    return this.resolveTitle(title)?.article || null;
   }
 
   listArchiveCodecs() {
@@ -208,6 +256,7 @@ export class ExplodedUrlSource {
     this.label = this.baseUrl;
     this.articles = [];
     this.titleMap = new Map();
+    this.redirects = new Map();
     this.manifest = null;
   }
 
@@ -239,11 +288,22 @@ export class ExplodedUrlSource {
       this.titleMap.set(normalizeTitleKey(title), art);
     }
 
+    // Optional redirects.json (separate redirect manifest)
+    try {
+      const rRes = await fetch(`${this.baseUrl}/redirects.json`, { cache: 'no-cache' });
+      if (rRes.ok) {
+        populateRedirectsMap(this.redirects, await rRes.json());
+      }
+    } catch {
+      this.redirects.clear();
+    }
+
     if (onProgress) onProgress({ scanned: this.articles.length, offset: 1, totalSize: 1 });
 
     return {
       articleCount: this.articles.length,
       codecCount: this.manifest?.codecs?.length ?? 0,
+      redirectCount: this.redirects.size,
       manifest: this.manifest,
     };
   }
@@ -257,8 +317,12 @@ export class ExplodedUrlSource {
     return new Uint8Array(await res.arrayBuffer());
   }
 
+  resolveTitle(title) {
+    return resolveTitleWithRedirects(this.titleMap, this.redirects, title);
+  }
+
   findByTitle(title) {
-    return this.titleMap.get(normalizeTitleKey(title)) || null;
+    return this.resolveTitle(title)?.article || null;
   }
 
   listArchiveCodecs() {
@@ -323,6 +387,7 @@ export class EcarBlobSource {
     this.entries = new Map(); // normalized path -> { name, offset, size, exec }
     this.articles = [];
     this.titleMap = new Map();
+    this.redirects = new Map();
     this.manifest = null;
   }
 
@@ -422,9 +487,19 @@ export class EcarBlobSource {
       }
     }
 
+    if (this.entries.has('redirects.json')) {
+      try {
+        const rBytes = await this.readBytes('redirects.json');
+        populateRedirectsMap(this.redirects, JSON.parse(textDecoder.decode(rBytes)));
+      } catch {
+        this.redirects.clear();
+      }
+    }
+
     return {
       articleCount: this.articles.length,
       codecCount: [...this.entries.keys()].filter((k) => k.startsWith('codecs/') && k.endsWith('.ecdc')).length,
+      redirectCount: this.redirects.size,
       manifest: this.manifest,
     };
   }
@@ -439,8 +514,12 @@ export class EcarBlobSource {
     return new Uint8Array(buf);
   }
 
+  resolveTitle(title) {
+    return resolveTitleWithRedirects(this.titleMap, this.redirects, title);
+  }
+
   findByTitle(title) {
-    return this.titleMap.get(normalizeTitleKey(title)) || null;
+    return this.resolveTitle(title)?.article || null;
   }
 
   listArchiveCodecs() {
