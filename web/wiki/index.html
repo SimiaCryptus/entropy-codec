@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ecdc Wiki Reader — WebAssembly Wikipedia Browser</title>
+  <meta name="theme-color" content="#0b0f17" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./wiki.css" />
+  <!-- marked.js for Markdown rendering (with built-in offline fallback in wiki.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <a class="home-link" href="../" title="Back to Entropy Codec Studio">&larr; Studio</a>
+      <h1>ecdc &middot; Wiki Reader</h1>
+      <span id="wasm-badge" class="badge">Loading WASM&hellip;</span>
+    </div>
+
+    <div class="search-wrap">
+      <input
+        id="search-input"
+        type="search"
+        placeholder="Search articles (press /)&hellip;"
+        autocomplete="off"
+        disabled
+      />
+      <div id="search-results" class="search-dropdown" hidden></div>
+    </div>
+
+    <div class="nav-actions">
+      <button class="btn" id="btn-back" disabled title="Back">&larr;</button>
+      <button class="btn" id="btn-fwd" disabled title="Forward">&rarr;</button>
+      <button class="btn" id="btn-random" disabled>Random</button>
+      <button class="btn" id="btn-source-modal">Open Source&hellip;</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">Active Archive</div>
+        <div id="source-info" class="source-meta">No archive loaded.</div>
+        <div class="btn-row">
+          <input type="file" id="tar-file-input" accept=".tar,.ecdc.tar" hidden />
+          <button class="btn primary small" id="btn-open-tar">Open Local .ecdc.tar</button>
+          <button class="btn small" id="btn-open-url">Load URL</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">
+          <span>Articles</span>
+          <span id="article-count-badge" class="muted">0</span>
+        </div>
+        <ul id="article-list" class="article-list"></ul>
+      </div>
+    </aside>
+
+    <main class="content" id="drop-zone">
+      <div id="welcome-view" class="welcome-card">
+        <h2>WebAssembly Wikipedia &amp; Archive Browser</h2>
+        <p>
+          Browse compressed <strong><code>.ecdc.tar</code></strong> archives directly in your browser using
+          <strong><code>ecdc.wasm</code></strong> (Markov + integrated LZ77 decoding).
+          Supports both <strong>exploded static websites</strong> (via URL) and <strong>multi-gigabyte local
+          <code>.ecdc.tar</code> files</strong> (via zero-copy <code>File.slice()</code> random-access tar indexing).
+        </p>
+
+        <div class="source-cards">
+          <div class="source-card">
+            <h3>1. Local <code>.ecdc.tar</code> File (PWA Blob API)</h3>
+            <p>Drop a local <code>enwiki.ecdc.tar</code> anywhere on this page or pick one from disk. Only 512-byte tar headers are scanned; articles and codecs are read on demand via <code>File.slice()</code>.</p>
+            <button class="btn primary" id="welcome-pick-tar">Choose Local .ecdc.tar&hellip;</button>
+          </div>
+          <div class="source-card">
+            <h3>2. Exploded Tar via URL (Static Hosting)</h3>
+            <p>Connect to a static directory containing <code>index.json</code>, <code>codecs/*.ecdc</code>, and <code>articles/**/*.sfx</code>.</p>
+            <div class="url-form">
+              <input id="url-input" type="url" value="./data" placeholder="https://example.com/enwiki or ./data" />
+              <button class="btn primary" id="welcome-load-url">Load URL</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="progress-box" class="progress-box" hidden>
+          <div id="progress-label">Indexing archive&hellip;</div>
+          <div class="progress-bar"><div id="progress-fill"></div></div>
+        </div>
+      </div>
+
+      <article id="article-view" class="article-shell" hidden>
+        <div class="article-header">
+          <div>
+            <h1 id="article-title"></h1>
+            <div id="article-telemetry" class="telemetry"></div>
+          </div>
+          <div class="view-toggle">
+            <button class="btn small active" id="btn-view-rendered">Rendered</button>
+            <button class="btn small" id="btn-view-raw">Raw Source</button>
+          </div>
+        </div>
+
+        <div id="redirect-banner" class="redirect-banner" hidden></div>
+
+        <div class="article-grid">
+          <div class="article-main">
+            <div id="article-body" class="wiki-body"></div>
+            <pre id="article-raw" class="raw-box" hidden></pre>
+            <div id="article-categories" class="categories" hidden></div>
+          </div>
+          <aside id="article-infobox" class="infobox" hidden></aside>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- Source switcher modal -->
+  <dialog id="source-dialog" class="modal">
+    <form method="dialog" class="modal-body">
+      <h2>Open Archive Source</h2>
+      <p class="muted">Switch between an exploded static URL or a local <code>.ecdc.tar</code> file.</p>
+      <label class="field">
+        Exploded Tar Base URL
+        <input id="modal-url-input" type="text" value="./data" placeholder="https://example.com/enwiki or ./data" />
+      </label>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="modal-load-url">Load from URL</button>
+        <button type="button" class="btn" id="modal-pick-tar">Choose Local .ecdc.tar&hellip;</button>
+        <button type="submit" class="btn">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="./wiki.js"></script>
+</body>
+</html>

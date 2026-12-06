@@ -1,0 +1,458 @@
+// ecdc Wiki Reader — WebAssembly Wikipedia & .ecdc.tar Browser
+
+import { ExplodedUrlSource, TarBlobSource } from './tar-reader.js';
+import { WasmSfxDecoder } from './sfx-decoder.js';
+import { wikitextToMarkdown } from './wikitext.js';
+
+const $ = (id) => document.getElementById(id);
+
+let decoder = null;
+let source = null;
+let currentArticle = null;
+let navHistory = [];
+let navIndex = -1;
+let viewMode = 'rendered'; // 'rendered' | 'raw'
+
+function toast(msg, ms = 3200) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderMarkdownToHtml(md) {
+  if (window.marked && typeof window.marked.parse === 'function') {
+    return window.marked.parse(md, { gfm: true, breaks: false });
+  }
+  // Minimal zero-dependency fallback if marked.js CDN is unreachable offline
+  return md
+    .split(/\n\n+/)
+    .map((block) => {
+      const h = block.match(/^(#{2,6})\s+(.+)$/);
+      if (h) return `<h${h[1].length}>${escapeHtml(h[2])}</h${h[1].length}>`;
+      return `<p>${escapeHtml(block)
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')}</p>`;
+    })
+    .join('\n');
+}
+
+function showProgress(label, frac) {
+  $('progress-box').hidden = false;
+  $('progress-label').textContent = label;
+  $('progress-fill').style.width = `${Math.max(2, Math.min(100, frac * 100)).toFixed(1)}%`;
+}
+
+function hideProgress() {
+  $('progress-box').hidden = true;
+}
+
+function updateNavButtons() {
+  $('btn-back').disabled = navIndex <= 0;
+  $('btn-fwd').disabled = navIndex < 0 || navIndex >= navHistory.length - 1;
+  $('btn-random').disabled = !source || source.articles.length === 0;
+  $('search-input').disabled = !source || source.articles.length === 0;
+}
+
+function renderSidebarList(limit = 200) {
+  const ul = $('article-list');
+  if (!source) {
+    ul.innerHTML = '';
+    $('article-count-badge').textContent = '0';
+    return;
+  }
+  $('article-count-badge').textContent = source.articles.length.toLocaleString();
+  const slice = source.articles.slice(0, limit);
+  ul.innerHTML = slice
+    .map(
+      (a, idx) =>
+        `<li data-idx="${idx}" title="${escapeHtml(a.title)}">${escapeHtml(a.title)}</li>`
+    )
+    .join('');
+  ul.querySelectorAll('li').forEach((li) => {
+    li.addEventListener('click', () => {
+      const art = source.articles[Number(li.dataset.idx)];
+      if (art) openArticle(art, true);
+    });
+  });
+}
+
+async function activateSource(newSource) {
+  try {
+    showProgress(`Opening ${newSource.label}…`, 0.05);
+    const info = await newSource.open(({ scanned, offset, totalSize }) => {
+      const pct = totalSize > 0 ? offset / totalSize : 1;
+      showProgress(
+        `Indexing ${newSource.label}: ${scanned.toLocaleString()} entries (${(pct * 100).toFixed(0)}%)…`,
+        pct
+      );
+    });
+    source = newSource;
+    decoder.clearCache();
+    navHistory = [];
+    navIndex = -1;
+    currentArticle = null;
+
+    const ratioStr = info.manifest?.payload_ratio
+      ? ` &middot; ${info.manifest.payload_ratio.toFixed(2)}× ratio`
+      : '';
+    $('source-info').innerHTML =
+      `<strong>${escapeHtml(newSource.label)}</strong><br/>` +
+      `${info.articleCount.toLocaleString()} articles &middot; ${info.codecCount} codecs${ratioStr}`;
+
+    renderSidebarList();
+    updateNavButtons();
+    hideProgress();
+    toast(`Loaded ${info.articleCount.toLocaleString()} articles from ${newSource.label}`);
+
+    // If URL hash already targets an article, open it; otherwise open first non-redirect article
+    const hashTarget = parseArticleHash();
+    if (hashTarget) {
+      const found = source.findByTitle(hashTarget);
+      if (found) {
+        await openArticle(found, true);
+        return;
+      }
+    }
+    if (source.articles.length > 0) {
+      const firstSubstantial =
+        source.articles.find((a) => (a.rawBytes ?? 999) > 400) || source.articles[0];
+      await openArticle(firstSubstantial, true);
+    }
+  } catch (err) {
+    hideProgress();
+    toast(`Error: ${err.message}`, 5000);
+    console.error(err);
+  }
+}
+
+function parseArticleHash() {
+  const h = window.location.hash || '';
+  if (h.startsWith('#article/')) {
+    return decodeURIComponent(h.slice('#article/'.length)).replace(/_/g, ' ');
+  }
+  return null;
+}
+
+async function openArticle(article, pushHistory = true) {
+  if (!source || !decoder) return;
+  currentArticle = article;
+  if (pushHistory) {
+    navHistory = navHistory.slice(0, navIndex + 1);
+    navHistory.push(article);
+    navIndex = navHistory.length - 1;
+  }
+  updateNavButtons();
+
+  $('welcome-view').hidden = true;
+  $('article-view').hidden = false;
+  $('article-title').textContent = article.title;
+  $('article-telemetry').innerHTML = `<span>Decoding via ecdc.wasm&hellip;</span>`;
+
+  // Update hash without triggering redundant hashchange reload
+  const desiredHash = '#article/' + encodeURIComponent(article.title.replace(/\s+/g, '_'));
+  if (window.location.hash !== desiredHash) {
+    history.replaceState(null, '', desiredHash);
+  }
+
+  try {
+    const res = await decoder.decodeArticle(source, article);
+    const ratio = res.rawBytes / Math.max(1, res.sfxBytes);
+
+    $('article-telemetry').innerHTML =
+      `<span>Raw: <strong>${res.rawBytes.toLocaleString()} B</strong></span>` +
+      `<span>.sfx: <strong>${res.sfxBytes.toLocaleString()} B</strong> (${ratio.toFixed(2)}×)</span>` +
+      `<span>Codec: <strong>${escapeHtml(res.codecId)}</strong></span>` +
+      `<span>WASM Decode: <strong>${res.decodeMs.toFixed(2)} ms</strong></span>`;
+
+    $('article-raw').textContent = res.text;
+
+    const isMarkdownFile = article.path.toLowerCase().endsWith('.md.sfx') || article.title.toLowerCase().endsWith('.md');
+    let parsed;
+    if (isMarkdownFile) {
+      parsed = { isRedirect: false, redirectTarget: null, markdown: res.text, categories: [], infobox: [] };
+    } else {
+      parsed = wikitextToMarkdown(res.text);
+    }
+
+    const redirEl = $('redirect-banner');
+    if (parsed.isRedirect && parsed.redirectTarget) {
+      const targetArt = source.findByTitle(parsed.redirectTarget);
+      redirEl.hidden = false;
+      redirEl.innerHTML = targetArt
+        ? `This page redirects to <a href="#article/${encodeURIComponent(parsed.redirectTarget.replace(/\s+/g, '_'))}">${escapeHtml(parsed.redirectTarget)}</a>.`
+        : `Redirects to <strong>${escapeHtml(parsed.redirectTarget)}</strong> (not present in this archive subset).`;
+    } else {
+      redirEl.hidden = true;
+    }
+
+    $('article-body').innerHTML = renderMarkdownToHtml(parsed.markdown);
+
+    const ibEl = $('article-infobox');
+    if (parsed.infobox && parsed.infobox.length > 0) {
+      ibEl.hidden = false;
+      ibEl.innerHTML =
+        `<h4>Infobox</h4><table>` +
+        parsed.infobox
+          .map(
+            ([k, v]) =>
+              `<tr><th>${escapeHtml(k)}</th><td>${renderMarkdownToHtml(v).replace(/^<p>|<\/p>\n?$/g, '')}</td></tr>`
+          )
+          .join('') +
+        `</table>`;
+    } else {
+      ibEl.hidden = true;
+    }
+
+    const catEl = $('article-categories');
+    if (parsed.categories && parsed.categories.length > 0) {
+      catEl.hidden = false;
+      catEl.innerHTML =
+        `<span class="muted" style="font-size:0.76rem">Categories:</span>` +
+        parsed.categories.map((c) => `<span class="cat-chip">${escapeHtml(c)}</span>`).join('');
+    } else {
+      catEl.hidden = true;
+    }
+
+    syncViewMode();
+    $('drop-zone').scrollTop = 0;
+  } catch (err) {
+    $('article-telemetry').innerHTML = `<span style="color:#f87171">Decode error: ${escapeHtml(err.message)}</span>`;
+    console.error(err);
+  }
+}
+
+function syncViewMode() {
+  const isRaw = viewMode === 'raw';
+  $('article-body').hidden = isRaw;
+  $('article-raw').hidden = !isRaw;
+  $('btn-view-rendered').classList.toggle('active', !isRaw);
+  $('btn-view-raw').classList.toggle('active', isRaw);
+}
+
+function setupSearch() {
+  const input = $('search-input');
+  const drop = $('search-results');
+  let matches = [];
+  let activeIdx = -1;
+
+  function closeDrop() {
+    drop.hidden = true;
+    activeIdx = -1;
+  }
+
+  function renderDrop() {
+    if (!matches.length) {
+      drop.innerHTML = `<div class="search-item"><span class="muted">No matching articles</span></div>`;
+      drop.hidden = false;
+      return;
+    }
+    drop.innerHTML = matches
+      .map(
+        (a, i) =>
+          `<div class="search-item${i === activeIdx ? ' active' : ''}" data-i="${i}">` +
+          `<span>${escapeHtml(a.title)}</span>` +
+          `<span class="meta">${a.sfxBytes ? `${(a.sfxBytes / 1024).toFixed(1)} KB` : ''}</span>` +
+          `</div>`
+      )
+      .join('');
+    drop.hidden = false;
+    drop.querySelectorAll('.search-item[data-i]').forEach((el) => {
+      el.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const art = matches[Number(el.dataset.i)];
+        if (art) {
+          openArticle(art, true);
+          input.value = '';
+          closeDrop();
+        }
+      });
+    });
+  }
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q || !source) {
+      closeDrop();
+      return;
+    }
+    const prefix = [];
+    const substr = [];
+    for (const a of source.articles) {
+      const t = a.title.toLowerCase();
+      if (t.startsWith(q)) prefix.push(a);
+      else if (t.includes(q)) substr.push(a);
+      if (prefix.length >= 25 && substr.length >= 25) break;
+    }
+    matches = [...prefix, ...substr].slice(0, 25);
+    activeIdx = matches.length ? 0 : -1;
+    renderDrop();
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && matches.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx + 1) % matches.length;
+      renderDrop();
+    } else if (e.key === 'ArrowUp' && matches.length) {
+      e.preventDefault();
+      activeIdx = (activeIdx - 1 + matches.length) % matches.length;
+      renderDrop();
+    } else if (e.key === 'Enter' && activeIdx >= 0 && matches[activeIdx]) {
+      e.preventDefault();
+      openArticle(matches[activeIdx], true);
+      input.value = '';
+      closeDrop();
+    } else if (e.key === 'Escape') {
+      closeDrop();
+    }
+  });
+
+  input.addEventListener('blur', () => setTimeout(closeDrop, 120));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement !== input && !e.metaKey && !e.ctrlKey) {
+      if (!input.disabled) {
+        e.preventDefault();
+        input.focus();
+      }
+    }
+  });
+}
+
+async function pickLocalTar() {
+  if (window.showOpenFilePicker) {
+    try {
+      const [fh] = await window.showOpenFilePicker({
+        types: [{ description: 'ecdc tar archive', accept: { 'application/x-tar': ['.tar'] } }],
+        multiple: false,
+      });
+      const file = await fh.getFile();
+      await activateSource(new TarBlobSource(file));
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  $('tar-file-input').click();
+}
+
+async function init() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  try {
+    decoder = await WasmSfxDecoder.init('../ecdc.wasm');
+    const b = $('wasm-badge');
+    b.textContent = 'ecdc.wasm Ready';
+    b.classList.add('ready');
+  } catch (err) {
+    $('wasm-badge').textContent = 'WASM Error';
+    toast(`Failed to initialize ecdc.wasm: ${err.message}`, 6000);
+    return;
+  }
+
+  setupSearch();
+
+  // Wire buttons
+  $('btn-open-tar').addEventListener('click', pickLocalTar);
+  $('welcome-pick-tar').addEventListener('click', pickLocalTar);
+  $('modal-pick-tar').addEventListener('click', () => {
+    $('source-dialog').close();
+    pickLocalTar();
+  });
+
+  $('tar-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (file) await activateSource(new TarBlobSource(file));
+    e.target.value = '';
+  });
+
+  $('btn-open-url').addEventListener('click', () => $('source-dialog').showModal());
+  $('btn-source-modal').addEventListener('click', () => $('source-dialog').showModal());
+
+  $('welcome-load-url').addEventListener('click', () => {
+    const u = $('url-input').value.trim();
+    if (u) activateSource(new ExplodedUrlSource(u));
+  });
+  $('modal-load-url').addEventListener('click', () => {
+    const u = $('modal-url-input').value.trim();
+    $('source-dialog').close();
+    if (u) activateSource(new ExplodedUrlSource(u));
+  });
+
+  $('btn-back').addEventListener('click', () => {
+    if (navIndex > 0) {
+      navIndex--;
+      openArticle(navHistory[navIndex], false);
+    }
+  });
+  $('btn-fwd').addEventListener('click', () => {
+    if (navIndex < navHistory.length - 1) {
+      navIndex++;
+      openArticle(navHistory[navIndex], false);
+    }
+  });
+  $('btn-random').addEventListener('click', () => {
+    if (!source || !source.articles.length) return;
+    const art = source.articles[Math.floor(Math.random() * source.articles.length)];
+    openArticle(art, true);
+  });
+
+  $('btn-view-rendered').addEventListener('click', () => {
+    viewMode = 'rendered';
+    syncViewMode();
+  });
+  $('btn-view-raw').addEventListener('click', () => {
+    viewMode = 'raw';
+    syncViewMode();
+  });
+
+  // In-app wikilink hash navigation
+  window.addEventListener('hashchange', () => {
+    if (!source) return;
+    const target = parseArticleHash();
+    if (!target) return;
+    const found = source.findByTitle(target);
+    if (found) {
+      openArticle(found, true);
+    } else {
+      toast(`Article "${target}" is not in this archive`);
+    }
+  });
+
+  // Drag & drop local .ecdc.tar anywhere on main pane
+  const dz = $('drop-zone');
+  dz.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dz.classList.add('drag-over');
+  });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    dz.classList.remove('drag-over');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) await activateSource(new TarBlobSource(file));
+  });
+
+  // Auto-load ?src=<url> if provided in query string
+  const srcParam = new URLSearchParams(window.location.search).get('src');
+  if (srcParam) {
+    $('url-input').value = srcParam;
+    $('modal-url-input').value = srcParam;
+    await activateSource(new ExplodedUrlSource(srcParam));
+  }
+}
+
+init();

@@ -333,9 +333,35 @@ def quote_shebang(s: str) -> str:
     return s
 
 
-def make_shebang(interpreter: str, codec_ref_prefix: str, codec_id: str) -> bytes:
+def make_full_shebang(interpreter: str, codec_ref_prefix: str, codec_id: str) -> bytes:
     codec_ref = os.path.join(codec_ref_prefix, f"{codec_id}.ecdc")
     return f"#!{interpreter} decode --skip-shebang --codec {quote_shebang(codec_ref)}\n".encode("utf-8")
+
+
+def make_alias_wrapper(interpreter: str, codec_ref_prefix: str, codec_id: str) -> bytes:
+    """Create a tiny runnable POSIX sh alias script (e.g. `0`, `1`, ...) at the tar root."""
+    codec_rel = os.path.join(codec_ref_prefix, f"{codec_id}.ecdc")
+    if os.path.isabs(codec_ref_prefix):
+        codec_expr = quote_shebang(codec_rel)
+    else:
+        codec_expr = f'"$(dirname "$0")/{codec_rel}"'
+    # If interpreter is `/usr/bin/env -S ecdc`, invoke `ecdc` via PATH directly in sh
+    if interpreter.strip() in ("/usr/bin/env -S ecdc", "/usr/bin/env ecdc"):
+        cmd = "ecdc"
+    else:
+        cmd = quote_shebang(interpreter)
+    return f'#!/bin/sh\nexec {cmd} decode --skip-shebang --codec {codec_expr} "$@"\n'.encode("utf-8")
+
+
+def make_compact_shebang(entry_name: str, alias_id: str) -> bytes:
+    """Compute minimal relative shebang like `#!./0\\n`, `#!../0\\n`, or `#!../../0\\n`."""
+    clean = entry_name.lstrip("./")
+    depth = clean.count("/")
+    if depth == 0:
+        rel = f"./{alias_id}"
+    else:
+        rel = "../" * depth + alias_id
+    return f"#!{rel}\n".encode("utf-8")
 
 
 def encode_best_in_bank(ffi: EcdcFFI, bank: list[dict], data: bytes):
@@ -558,8 +584,9 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="Optional maximum number of files/articles to rewrite (default: unlimited)")
     ap.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 4), help="Worker threads for parallel encoding")
     ap.add_argument("--verify", action="store_true", help="Verify lossless round-trip decode on every winning encoding")
-    ap.add_argument("--interpreter", default="/usr/bin/env -S ecdc", help="Shebang interpreter for .sfx entries")
-    ap.add_argument("--codec-ref-prefix", default="codecs", help="Codec path prefix written into .sfx #! headers (default: codecs)")
+    ap.add_argument("--interpreter", default="/usr/bin/env -S ecdc", help="Interpreter for alias wrappers or full shebangs")
+    ap.add_argument("--codec-ref-prefix", default="codecs", help="Codec path prefix (default: codecs)")
+    ap.add_argument("--full-shebang", action="store_true", help="Emit full `#!...ecdc decode --codec ...` headers instead of compact `#!../0` alias headers")
     ap.add_argument("--ffi-lib", default=None, help="Override path to libentropy_codec.{so,dylib,dll}")
     ap.add_argument("--ecdc-bin", default=ECDC_BIN, help="Path to ecdc CLI binary for archive-specific retraining")
     ap.add_argument("--progress-every", type=int, default=250, help="Print progress stats every N files")
@@ -636,13 +663,22 @@ def main():
                 )
                 free_bank(ffi, seed_bank)
 
-        shebangs = {c["id"]: make_shebang(args.interpreter, args.codec_ref_prefix, c["id"]) for c in bank}
+        codec_aliases = {str(idx): c["id"] for idx, c in enumerate(bank)}
+        id_to_alias = {c["id"]: str(idx) for idx, c in enumerate(bank)}
+        full_shebangs = {c["id"]: make_full_shebang(args.interpreter, args.codec_ref_prefix, c["id"]) for c in bank}
 
         in_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
         out_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
         SENTINEL = object()
         worker_error: list[BaseException] = []
         stop_event = threading.Event()
+
+        def entry_name_for(kind, meta):
+            if kind == "wiki":
+                page_id, title = meta
+                return sanitize_article_path(page_id, title)
+            src_ti: tarfile.TarInfo = meta
+            return src_ti.name if src_ti.name.endswith(".sfx") else src_ti.name + ".sfx"
 
         def worker_fn():
             try:
@@ -662,7 +698,12 @@ def main():
                                 raise RuntimeError(
                                     f"Lossless verification failed for codec {cid} (len={len(data)})"
                                 )
-                        out_q.put((kind, meta, cid, shebangs[cid] + enc, len(data)))
+                        if args.full_shebang:
+                            hdr = full_shebangs[cid]
+                        else:
+                            ename = entry_name_for(kind, meta)
+                            hdr = make_compact_shebang(ename, id_to_alias[cid])
+                        out_q.put((kind, meta, cid, hdr + enc, len(data)))
                     in_q.task_done()
             except BaseException as exc:
                 worker_error.append(exc)
@@ -703,18 +744,27 @@ def main():
         total_raw = 0
         total_sfx = 0
         win_counts = Counter()
+        index_entries = []
 
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         now_ts = int(time.time())
 
         with tarfile.open(out_path, mode="w|") as out_tar:
-            # 1. Embed the archive-specific codec bank at the start of the tar archive
+            # 1. Embed the archive-specific codec bank and compact runnable aliases (`0`, `1`, ...)
             for c in bank:
                 ti = tarfile.TarInfo(name=f"codecs/{c['id']}.ecdc")
                 ti.size = len(c["raw_ecdc"])
                 ti.mode = 0o644
                 ti.mtime = now_ts
                 out_tar.addfile(ti, io.BytesIO(c["raw_ecdc"]))
+            if not args.full_shebang:
+                for alias_id, cid in codec_aliases.items():
+                    wrapper = make_alias_wrapper(args.interpreter, args.codec_ref_prefix, cid)
+                    ti = tarfile.TarInfo(name=alias_id)
+                    ti.size = len(wrapper)
+                    ti.mode = 0o755
+                    ti.mtime = now_ts
+                    out_tar.addfile(ti, io.BytesIO(wrapper))
 
             # 2. Stream buffered sample + remaining archive through worker pool
             reader_t = threading.Thread(target=reader_fn, daemon=True)
@@ -736,17 +786,20 @@ def main():
 
                 if kind == "wiki":
                     page_id, title = meta
-                    ti = tarfile.TarInfo(name=sanitize_article_path(page_id, title))
+                    entry_name = sanitize_article_path(page_id, title)
+                    ti = tarfile.TarInfo(name=entry_name)
                     ti.size = len(sfx_bytes)
                     ti.mode = 0o755
                     ti.mtime = now_ts
+                    index_entries.append([title, entry_name, raw_len, len(sfx_bytes), cid])
                 else:
                     src_ti: tarfile.TarInfo = meta
-                    name = src_ti.name if src_ti.name.endswith(".sfx") else src_ti.name + ".sfx"
-                    ti = tarfile.TarInfo(name=name)
+                    entry_name = src_ti.name if src_ti.name.endswith(".sfx") else src_ti.name + ".sfx"
+                    ti = tarfile.TarInfo(name=entry_name)
                     ti.size = len(sfx_bytes)
                     ti.mode = (src_ti.mode | 0o111) & 0o777
                     ti.mtime = src_ti.mtime
+                    index_entries.append([src_ti.name, entry_name, raw_len, len(sfx_bytes), cid])
 
                 out_tar.addfile(ti, io.BytesIO(sfx_bytes))
                 files_written += 1
@@ -772,7 +825,15 @@ def main():
             if worker_error:
                 raise worker_error[0]
 
-            # 3. Append manifest.json at the end of the tar
+            # 3. Write compact index.json (for exploded URL hosting & instant browser search)
+            idx_bytes = json.dumps(index_entries, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            ti_idx = tarfile.TarInfo(name="index.json")
+            ti_idx.size = len(idx_bytes)
+            ti_idx.mode = 0o644
+            ti_idx.mtime = now_ts
+            out_tar.addfile(ti_idx, io.BytesIO(idx_bytes))
+
+            # 4. Append manifest.json at the end of the tar
             elapsed = max(1e-6, time.perf_counter() - t_start)
             manifest = {
                 "source": args.input,
@@ -785,6 +846,8 @@ def main():
                 "payload_ratio": round(total_raw / max(1, total_sfx), 4),
                 "codec_bank_bytes": sum(len(c["raw_ecdc"]) for c in bank),
                 "codecs": [c["id"] for c in bank],
+                "codec_aliases": codec_aliases,
+                "compact_shebang": not args.full_shebang,
                 "elapsed_seconds": round(elapsed, 2),
                 "throughput_mb_s": round((total_raw / (1024 * 1024)) / elapsed, 2),
                 "verified": args.verify,

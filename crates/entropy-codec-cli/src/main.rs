@@ -194,27 +194,77 @@ fn strip_shebang_line(data: &[u8], force: bool) -> &[u8] {
     data
 }
 
+/// Resolves `decode` arguments from either a direct `#!...ecdc decode ...` header
+/// or a compact runnable alias header like `#!../../0` whose target wrapper script
+/// invokes `ecdc decode --skip-shebang --codec "$(dirname "$0")/codecs/<id>.ecdc"`.
+fn resolve_shebang_decode_args(path: &str, raw: &[u8]) -> Option<(Vec<String>, usize)> {
+    if !raw.starts_with(b"#!") {
+        return None;
+    }
+    let nl = raw.iter().position(|&b| b == b'\n')?;
+    let header_str = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
+    let tokens = split_shebang_args(header_str).ok()?;
+
+    // Case 1: Direct `#!...ecdc decode ...`
+    if header_str.contains("ecdc") {
+        if let Some(decode_idx) = tokens.iter().position(|t| t == "decode") {
+            return Some((tokens[decode_idx + 1..].to_vec(), nl + 1));
+        }
+    }
+
+    // Case 2: Compact runnable alias `#!../../0` or `#!./0`
+    if tokens.len() == 1 {
+        let alias_ref = &tokens[0];
+        let parent = std::path::Path::new(path)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let alias_path = if std::path::Path::new(alias_ref).is_absolute() {
+            std::path::PathBuf::from(alias_ref)
+        } else {
+            parent.join(alias_ref)
+        };
+        if let Ok(wrapper_bytes) = fs::read(&alias_path) {
+            if wrapper_bytes.len() <= 2048 {
+                if let Ok(wrapper_text) = std::str::from_utf8(&wrapper_bytes) {
+                    let alias_dir = alias_path
+                        .parent()
+                        .filter(|p| !p.as_os_str().is_empty())
+                        .unwrap_or_else(|| std::path::Path::new("."));
+                    let alias_dir_str = alias_dir.to_string_lossy();
+                    for line in wrapper_text.lines() {
+                        let trimmed = line.trim();
+                        if trimmed.starts_with('#') || trimmed.is_empty() {
+                            continue;
+                        }
+                        if trimmed.contains("ecdc") && trimmed.contains("decode") {
+                            let expanded = trimmed
+                                .replace("$(dirname \"$0\")", &alias_dir_str)
+                                .replace("$(dirname '$0')", &alias_dir_str)
+                                .replace("\"$@\"", "")
+                                .replace("$@", "");
+                            if let Ok(wtoks) = split_shebang_args(&expanded) {
+                                if let Some(d_idx) = wtoks.iter().position(|t| t == "decode") {
+                                    return Some((wtoks[d_idx + 1..].to_vec(), nl + 1));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn cmd_run_shebang_file(path: &str, extra_args: &[String]) -> Result<(), String> {
     let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
-    if !raw.starts_with(b"#!") {
-        return Err(format!(
-            "unknown subcommand '{}' (not a self-extracting #! file). Run `ecdc --help`.",
+    let (mut decode_args, _) = resolve_shebang_decode_args(path, &raw).ok_or_else(|| {
+        format!(
+            "unknown subcommand '{}' (not an ecdc self-extracting #! file). Run `ecdc --help`.",
             path
-        ));
-    }
-    let nl = raw
-        .iter()
-        .position(|&b| b == b'\n')
-        .ok_or_else(|| format!("malformed #! header in '{}'", path))?;
-    let header_str = std::str::from_utf8(&raw[2..nl])
-        .map_err(|_| format!("non-UTF-8 #! header in '{}'", path))?
-        .trim_end_matches('\r');
-    let tokens = split_shebang_args(header_str)?;
-    let decode_idx = tokens
-        .iter()
-        .position(|t| t == "decode")
-        .ok_or_else(|| format!("shebang header in '{}' does not invoke `ecdc decode`", path))?;
-    let mut decode_args: Vec<String> = tokens[decode_idx + 1..].to_vec();
+        )
+    })?;
     if !decode_args.iter().any(|a| a == "--skip-shebang") {
         decode_args.push("--skip-shebang".to_string());
     }
@@ -808,20 +858,6 @@ enum InputExecMode {
     Raw,
 }
 
-fn is_ecdc_shebang_bytes(raw: &[u8]) -> bool {
-    if !raw.starts_with(b"#!") {
-        return false;
-    }
-    if let Some(nl) = raw.iter().position(|&b| b == b'\n') {
-        if let Ok(header) = std::str::from_utf8(&raw[2..nl]) {
-            if let Ok(tokens) = split_shebang_args(header.trim_end_matches('\r')) {
-                return header.contains("ecdc") && tokens.iter().any(|t| t == "decode");
-            }
-        }
-    }
-    false
-}
-
 fn is_file_executable(path: &str) -> bool {
     #[cfg(unix)]
     {
@@ -838,25 +874,16 @@ fn is_file_executable(path: &str) -> bool {
 }
 
 fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String> {
-    let nl = raw
-        .iter()
-        .position(|&b| b == b'\n')
-        .ok_or_else(|| format!("malformed #! header in '{}'", path))?;
-    let header_str = std::str::from_utf8(&raw[2..nl])
-        .map_err(|_| format!("non-UTF-8 #! header in '{}'", path))?
-        .trim_end_matches('\r');
-    let tokens = split_shebang_args(header_str)?;
-    let decode_idx = tokens
-        .iter()
-        .position(|t| t == "decode")
-        .ok_or_else(|| format!("shebang header in '{}' does not invoke `ecdc decode`", path))?;
+    let (tokens, payload_start) = resolve_shebang_decode_args(path, raw).ok_or_else(|| {
+        format!("shebang header in '{}' does not invoke `ecdc decode`", path)
+    })?;
 
     let mut codec_path: Option<String> = None;
     let mut bpe_path: Option<String> = None;
     let mut input_format = OutputFormat::Binary;
     let mut length: Option<usize> = None;
 
-    let mut i = decode_idx + 1;
+    let mut i = 0;
     while i < tokens.len() {
         match tokens[i].as_str() {
             "--codec" | "-c" => {
@@ -896,7 +923,7 @@ fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String>
     let codec_p = codec_path
         .as_deref()
         .ok_or_else(|| format!("missing --codec in #! header of '{}'", path))?;
-    decode_payload_bytes(codec_p, bpe_path.as_deref(), input_format, length, &raw[nl + 1..])
+    decode_payload_bytes(codec_p, bpe_path.as_deref(), input_format, length, &raw[payload_start..])
 }
 
 fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, String> {
@@ -905,7 +932,7 @@ fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, 
     }
 
     let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
-    if is_ecdc_shebang_bytes(&raw) {
+    if resolve_shebang_decode_args(path, &raw).is_some() {
         return decode_ecdc_sfx_in_process(path, &raw);
     }
 
