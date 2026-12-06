@@ -10,8 +10,8 @@ use std::time::Instant;
 use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
     trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
-    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
-    Tokenizer, WordDictionary,
+    Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer, NeuralActivation,
+    NeuralConfig, Tokenizer, WordDictionary,
 };
 
 const INDEX_HTML: &str = include_str!("../../../web/index.html");
@@ -546,10 +546,36 @@ fn api_train(
                 );
                 h.finish()
             });
+        let lz77 = if params
+            .get("lz77")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+        {
+            let mut cfg = Lz77Config::default();
+            if let Some(v) = params.get("lz77_window").and_then(|s| s.parse().ok()) {
+                cfg.window_size = v;
+            }
+            if let Some(v) = params.get("lz77_min_match").and_then(|s| s.parse().ok()) {
+                cfg.min_match = v;
+            }
+            if let Some(v) = params.get("lz77_max_match").and_then(|s| s.parse().ok()) {
+                cfg.max_match = v;
+            }
+            if let Some(v) = params.get("lz77_max_chain").and_then(|s| s.parse().ok()) {
+                cfg.max_chain = v;
+            }
+            if let Some(v) = params.get("lz77_lazy") {
+                cfg.lazy_match = !(v == "0" || v.eq_ignore_ascii_case("false"));
+            }
+            Some(cfg)
+        } else {
+            None
+        };
         let ccfg = CodecConfig {
             strategy,
             framing,
             fuzzy_seed,
+            lz77,
             ..CodecConfig::default()
         };
         if let Some(dict) = words_opt {
@@ -1301,8 +1327,16 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
     } else {
         "null".to_string()
     };
+    let lz77_json = if let Some(lz) = codec.lz77() {
+        format!(
+            "{{\"window_size\":{},\"min_match\":{},\"max_match\":{},\"max_chain\":{},\"lazy_match\":{}}}",
+            lz.window_size, lz.min_match, lz.max_match, lz.max_chain, lz.lazy_match
+        )
+    } else {
+        "null".to_string()
+    };
     format!(
-        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{}}}",
+        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{},\"lz77\":{}}}",
         handle,
         alpha,
         codec.order(),
@@ -1316,7 +1350,8 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         bpe_vocab,
         word_vocab,
         entry.bpe.is_some(),
-        neural_json
+        neural_json,
+        lz77_json
     )
 }
 

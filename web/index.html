@@ -91,6 +91,52 @@
               <option value="length_declared">Length-Declared (No EOS)</option>
             </select>
           </label>
+          <label>
+            LZ77 Sliding Window
+            <select id="opt-lz77">
+              <option value="off" selected>Disabled (Pure Entropy)</option>
+              <option value="on">Enabled (LZ77 + Entropy)</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="lz77-config-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border, #2a2f3a)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <span style="font-size:0.84rem;font-weight:600;color:var(--accent, #7aa2f7)">
+              LZ77 Sliding Window Configuration (Sub-Byte Integrated Backreferences)
+            </span>
+            <span class="btn-row" style="margin:0">
+              <button class="btn" type="button" data-lz77-preset="small">Small Window (4 KiB)</button>
+              <button class="btn" type="button" data-lz77-preset="default">Balanced (32 KiB)</button>
+              <button class="btn" type="button" data-lz77-preset="fast">Fast Greedy (16 KiB)</button>
+              <button class="btn" type="button" data-lz77-preset="max">Max Ratio (64 KiB)</button>
+            </span>
+          </div>
+          <div class="form-grid">
+            <label>
+              Window Size (symbols)
+              <input id="opt-lz77-window" type="number" min="64" max="65536" step="64" value="32768" />
+            </label>
+            <label>
+              Min Match (symbols)
+              <input id="opt-lz77-min-match" type="number" min="2" max="16" value="4" />
+            </label>
+            <label>
+              Max Match (symbols)
+              <input id="opt-lz77-max-match" type="number" min="4" max="4096" value="258" />
+            </label>
+            <label>
+              Hash Chain Depth
+              <input id="opt-lz77-max-chain" type="number" min="1" max="512" value="32" />
+            </label>
+            <label>
+              Match Mode
+              <select id="opt-lz77-lazy">
+                <option value="1" selected>Lazy Matching (Higher Ratio)</option>
+                <option value="0">Greedy (Faster)</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         <div id="neural-config-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border, #2a2f3a)">

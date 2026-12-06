@@ -169,6 +169,9 @@ function updateCodecStatus(info) {
     `<span>${info.neural ? 'Context' : 'Order'}: <strong>${info.order}</strong></span>` +
     `<span>Alphabet: <strong>${alphaLabel}</strong></span>` +
     `<span>Strategy: <strong>${info.strategy}</strong></span>` +
+    (info.lz77
+      ? `<span>LZ77: <strong>win=${info.lz77.window_size}, min=${info.lz77.min_match}</strong></span>`
+      : '') +
     `<span>Sort-Preserving: <strong>${info.sort_preserving ? 'Yes' : 'No'}</strong></span>` +
     `<span>Framing: <strong>${info.framing}</strong></span>` +
     `<span>${info.neural ? 'Neural' : 'States'}: <strong>${stateLabel}</strong></span>`;
@@ -202,6 +205,12 @@ function updateCodecStatus(info) {
   }
   if (info.alphabet === 'words' && info.word_vocab) {
     metrics.splice(2, 0, ['Word Dictionary', `${info.word_vocab.toLocaleString()} words`]);
+  }
+  if (info.lz77) {
+    metrics.push([
+      'LZ77 Window',
+      `${info.lz77.window_size.toLocaleString()} (min ${info.lz77.min_match}, max ${info.lz77.max_match}, ${info.lz77.lazy_match ? 'lazy' : 'greedy'})`,
+    ]);
   }
   renderMetrics($('inspect-metrics'), metrics);
 }
@@ -246,6 +255,14 @@ async function handleTrain() {
       batch_size: Number($('opt-nn-batch').value),
       weight_decay: Number($('opt-nn-wd').value),
       seed: Number($('opt-nn-seed').value),
+    };
+  } else if ($('opt-lz77')?.value === 'on') {
+    trainOpts.lz77 = {
+      window_size: Number($('opt-lz77-window').value),
+      min_match: Number($('opt-lz77-min-match').value),
+      max_match: Number($('opt-lz77-max-match').value),
+      max_chain: Number($('opt-lz77-max-chain').value),
+      lazy_match: $('opt-lz77-lazy').value !== '0',
     };
   }
   const btn = $('btn-train');
@@ -767,11 +784,40 @@ async function boot() {
     if (attnSel && headsSel) {
       headsSel.disabled = attnSel.value === '0';
     }
+    const lzSel = $('opt-lz77');
+    const lzPanel = $('lz77-config-panel');
+    if (lzSel) {
+      lzSel.disabled = isNeural;
+      if (lzPanel) lzPanel.hidden = isNeural || lzSel.value !== 'on';
+    }
   };
   $('opt-strategy').addEventListener('change', syncNeuralPanel);
   const nnAttnSel = $('opt-nn-attention');
   if (nnAttnSel) nnAttnSel.addEventListener('change', syncNeuralPanel);
+  const lz77Sel = $('opt-lz77');
+  if (lz77Sel) lz77Sel.addEventListener('change', syncNeuralPanel);
   syncNeuralPanel();
+
+  const LZ77_PRESETS = {
+    small: { window: 4096, min: 4, max: 128, chain: 16, lazy: '1' },
+    default: { window: 32768, min: 4, max: 258, chain: 32, lazy: '1' },
+    fast: { window: 16384, min: 4, max: 258, chain: 8, lazy: '0' },
+    max: { window: 65536, min: 3, max: 512, chain: 64, lazy: '1' },
+  };
+  document.querySelectorAll('[data-lz77-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = LZ77_PRESETS[btn.dataset.lz77Preset];
+      if (!p) return;
+      $('opt-lz77').value = 'on';
+      $('opt-lz77-window').value = String(p.window);
+      $('opt-lz77-min-match').value = String(p.min);
+      $('opt-lz77-max-match').value = String(p.max);
+      $('opt-lz77-max-chain').value = String(p.chain);
+      $('opt-lz77-lazy').value = p.lazy;
+      syncNeuralPanel();
+      toast(`Applied LZ77 preset: ${btn.textContent}`);
+    });
+  });
 
   const NN_PRESETS = {
     'tiny-mlp': { layers: 1, attn: 0, heads: 1, ctx: 4, emb: 8, hid: 24, act: 'relu', lr: 0.015, epochs: 6, batch: 32 },

@@ -8,6 +8,7 @@ use crate::analysis::log2_f64;
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::code::CodeLeaf;
 use crate::error::CodecError;
+use crate::lz77::{decode_match_params, encode_match_params, Lz77Config, LzBitSink, LzBitSource};
 
 /// Default CDF quantization precision in bits (`total = 1 << 14 = 16384`).
 pub const DEFAULT_CDF_BITS: u8 = 14;
@@ -60,6 +61,7 @@ pub(crate) struct ArithmeticState {
     pub sparse_encode: Vec<(u32, ArithEncodeEntry)>,
     pub eos: Option<(u16, u16)>,
     pub escape: Option<(u16, u16)>,
+    pub lz_match: Option<(u16, u16)>,
     pub intervals: Vec<ArithIntervalEntry>,
     /// Sorted `(sym, next_state)` for non-zero state transitions.
     pub transitions: Vec<(u32, u32)>,
@@ -336,6 +338,7 @@ pub(crate) fn build_arithmetic_state(
     let mut sparse_encode = Vec::new();
     let mut eos = None;
     let mut escape = None;
+    let mut lz_match = None;
     let mut intervals = Vec::new();
     let mut leaf_next_state = vec![0u32; leaves.len()];
 
@@ -348,6 +351,9 @@ pub(crate) fn build_arithmetic_state(
             }
             CodeLeaf::Escape => {
                 escape = Some((cum_low, freq));
+            }
+            CodeLeaf::Match => {
+                lz_match = Some((cum_low, freq));
             }
             CodeLeaf::Symbol(sym) => {
                 let next_state = next_for(sym);
@@ -405,6 +411,7 @@ pub(crate) fn build_arithmetic_state(
         sparse_encode,
         eos,
         escape,
+        lz_match,
         intervals,
         transitions,
         decode_lut,
@@ -988,6 +995,7 @@ pub(crate) fn decode_symbol_bit_arith(
             *state = st.next_state_for(sym, single_sym_states);
             Ok(Some(sym))
         }
+        CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
 
@@ -1085,6 +1093,7 @@ pub(crate) fn decode_symbol_range(
             *state = st.next_state_for(sym, single_sym_states);
             Ok(Some(sym))
         }
+        CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
 
@@ -1178,7 +1187,7 @@ pub(crate) fn decode_word_bit_arith(
                 .unwrap_or(0);
             Ok(Some(word))
         }
-        CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
+        CodeLeaf::Interval { .. } | CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
 
@@ -1271,6 +1280,325 @@ pub(crate) fn decode_word_range(
                 .map(|id| st.next_state_for(id, single_sym_states))
                 .unwrap_or(0);
             Ok(Some(word))
+        }
+        CodeLeaf::Interval { .. } | CodeLeaf::Match => Err(CodecError::InvalidCodeword),
+    }
+}
+
+
+#[derive(Debug)]
+pub(crate) enum DecodedArithSym {
+    Symbol(u32),
+    Eos,
+    Match { length: usize, distance: usize },
+}
+
+#[derive(Debug)]
+pub(crate) enum DecodedArithWord {
+    Word(Vec<u8>),
+    Eos,
+    Match { length: usize, distance: usize },
+}
+
+pub(crate) struct BitArithLzSink<'a, S: ArithBitSink> {
+    pub enc: &'a mut BitArithEncoder,
+    pub sink: &'a mut S,
+}
+
+impl<'a, S: ArithBitSink> LzBitSink for BitArithLzSink<'a, S> {
+    #[inline]
+    fn write_lz_bits(&mut self, bits: u32, len: u8) -> Result<(), CodecError> {
+        self.enc.encode_uniform_bits(bits, len, self.sink)
+    }
+}
+
+impl<'a> LzBitSource for BitArithDecoder<'a> {
+    #[inline]
+    fn read_lz_bits(&mut self, len: u8) -> Result<u32, CodecError> {
+        Ok(self.decode_uniform_bits(len))
+    }
+}
+
+pub(crate) struct RangeLzSink<'a, S: RangeByteSink> {
+    pub enc: &'a mut RangeEncoder,
+    pub sink: &'a mut S,
+}
+
+impl<'a, S: RangeByteSink> LzBitSink for RangeLzSink<'a, S> {
+    #[inline]
+    fn write_lz_bits(&mut self, bits: u32, len: u8) -> Result<(), CodecError> {
+        self.enc.encode_uniform_bits(bits, len, self.sink)
+    }
+}
+
+impl<'a> LzBitSource for RangeDecoder<'a> {
+    #[inline]
+    fn read_lz_bits(&mut self, len: u8) -> Result<u32, CodecError> {
+        Ok(self.decode_uniform_bits(len))
+    }
+}
+
+#[inline]
+pub(crate) fn encode_match_bit_arith<S: ArithBitSink>(
+    states: &[ArithmeticState],
+    state: u32,
+    length: usize,
+    distance: usize,
+    cfg: &Lz77Config,
+    enc: &mut BitArithEncoder,
+    sink: &mut S,
+) -> Result<f64, CodecError> {
+    let st = &states[state as usize];
+    let (m_low, m_freq) = st.lz_match.ok_or(CodecError::InvalidCodeword)?;
+    let total = st.total() as f64;
+    enc.encode_pow2(m_low as u32, m_freq as u32, st.cdf_bits, sink)?;
+    let mut lz_sink = BitArithLzSink { enc, sink };
+    let param_bits = encode_match_params(length, distance, cfg, &mut lz_sink)?;
+    Ok(-log2_f64((m_freq as f64) / total) + (param_bits as f64))
+}
+
+#[inline]
+pub(crate) fn decode_token_bit_arith(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    alphabet: AlphabetKind,
+    cfg: &Lz77Config,
+    state: &mut u32,
+    dec: &mut BitArithDecoder<'_>,
+) -> Result<DecodedArithSym, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(DecodedArithSym::Eos),
+        CodeLeaf::Symbol(sym) => {
+            *state = st.leaf_next_state[idx];
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Interval { start, end } => {
+            let span = (end as u64) - (start as u64) + 1;
+            let offset_bits = bits_needed(span);
+            let offset = dec.decode_uniform_bits(offset_bits);
+            let sym = start.saturating_add(offset);
+            if sym > end || sym > alphabet.max_symbol() {
+                return Err(CodecError::InvalidCodeword);
+            }
+            *state = st.next_state_for(sym, single_sym_states);
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Escape => {
+            let raw_bits = match alphabet {
+                AlphabetKind::Bytes => 8,
+                AlphabetKind::Utf8 => 21,
+                AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
+                    bits_needed(vocab_size as u64)
+                }
+            };
+            let sym = dec.decode_uniform_bits(raw_bits);
+            if sym > alphabet.max_symbol() {
+                return Err(CodecError::InvalidCodeword);
+            }
+            *state = st.next_state_for(sym, single_sym_states);
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Match => {
+            let (length, distance) = decode_match_params(cfg, dec)?;
+            Ok(DecodedArithSym::Match { length, distance })
+        }
+    }
+}
+
+#[inline]
+pub(crate) fn encode_match_range<S: RangeByteSink>(
+    states: &[ArithmeticState],
+    state: u32,
+    length: usize,
+    distance: usize,
+    cfg: &Lz77Config,
+    enc: &mut RangeEncoder,
+    sink: &mut S,
+) -> Result<f64, CodecError> {
+    let st = &states[state as usize];
+    let (m_low, m_freq) = st.lz_match.ok_or(CodecError::InvalidCodeword)?;
+    let total = st.total() as f64;
+    enc.encode_pow2(m_low as u32, m_freq as u32, st.cdf_bits, sink)?;
+    let mut lz_sink = RangeLzSink { enc, sink };
+    let param_bits = encode_match_params(length, distance, cfg, &mut lz_sink)?;
+    Ok(-log2_f64((m_freq as f64) / total) + (param_bits as f64))
+}
+
+#[inline]
+pub(crate) fn decode_token_range(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    alphabet: AlphabetKind,
+    cfg: &Lz77Config,
+    state: &mut u32,
+    dec: &mut RangeDecoder<'_>,
+) -> Result<DecodedArithSym, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(DecodedArithSym::Eos),
+        CodeLeaf::Symbol(sym) => {
+            *state = st.leaf_next_state[idx];
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Interval { start, end } => {
+            let span = (end as u64) - (start as u64) + 1;
+            let offset_bits = bits_needed(span);
+            let offset = dec.decode_uniform_bits(offset_bits);
+            let sym = start.saturating_add(offset);
+            if sym > end || sym > alphabet.max_symbol() {
+                return Err(CodecError::InvalidCodeword);
+            }
+            *state = st.next_state_for(sym, single_sym_states);
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Escape => {
+            let raw_bits = match alphabet {
+                AlphabetKind::Bytes => 8,
+                AlphabetKind::Utf8 => 21,
+                AlphabetKind::Tokens { vocab_size } | AlphabetKind::Words { vocab_size } => {
+                    bits_needed(vocab_size as u64)
+                }
+            };
+            let sym = dec.decode_uniform_bits(raw_bits);
+            if sym > alphabet.max_symbol() {
+                return Err(CodecError::InvalidCodeword);
+            }
+            *state = st.next_state_for(sym, single_sym_states);
+            Ok(DecodedArithSym::Symbol(sym))
+        }
+        CodeLeaf::Match => {
+            let (length, distance) = decode_match_params(cfg, dec)?;
+            Ok(DecodedArithSym::Match { length, distance })
+        }
+    }
+}
+
+pub(crate) fn decode_word_token_bit_arith(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    cfg: &Lz77Config,
+    state: &mut u32,
+    dec: &mut BitArithDecoder<'_>,
+) -> Result<DecodedArithWord, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(DecodedArithWord::Eos),
+        CodeLeaf::Symbol(sym) => {
+            let word = dict
+                .word_bytes(sym)
+                .ok_or(CodecError::InvalidSymbol(sym))?
+                .to_vec();
+            *state = st.leaf_next_state[idx];
+            Ok(DecodedArithWord::Word(word))
+        }
+        CodeLeaf::Escape => {
+            let is_unterminated = dec.decode_uniform_bits(1) != 0;
+            let mut word = Vec::with_capacity(8);
+            if is_unterminated {
+                let len = (dec.decode_uniform_bits(5) as usize) + 1;
+                if len > MAX_WORD_LEN {
+                    return Err(CodecError::InvalidCodeword);
+                }
+                for _ in 0..len {
+                    word.push(dec.decode_uniform_bits(8) as u8);
+                }
+            } else {
+                for _ in 0..MAX_WORD_LEN {
+                    let b = dec.decode_uniform_bits(8) as u8;
+                    word.push(b);
+                    if is_delim_byte(b) {
+                        break;
+                    }
+                }
+            }
+            *state = dict
+                .lookup(&word)
+                .map(|id| st.next_state_for(id, single_sym_states))
+                .unwrap_or(0);
+            Ok(DecodedArithWord::Word(word))
+        }
+        CodeLeaf::Match => {
+            let (length, distance) = decode_match_params(cfg, dec)?;
+            Ok(DecodedArithWord::Match { length, distance })
+        }
+        CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
+    }
+}
+
+pub(crate) fn decode_word_token_range(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    dict: &WordDictionary,
+    cfg: &Lz77Config,
+    state: &mut u32,
+    dec: &mut RangeDecoder<'_>,
+) -> Result<DecodedArithWord, CodecError> {
+    let st = &states[*state as usize];
+    let target = dec.target_pow2(st.cdf_bits);
+    let idx = st.lookup_target(target);
+    let cum_low = st.cdf[idx];
+    let freq = st.freqs[idx] as u32;
+    dec.consume_pow2(cum_low, freq, st.cdf_bits);
+
+    match st.leaves[idx] {
+        CodeLeaf::Eos => Ok(DecodedArithWord::Eos),
+        CodeLeaf::Symbol(sym) => {
+            let word = dict
+                .word_bytes(sym)
+                .ok_or(CodecError::InvalidSymbol(sym))?
+                .to_vec();
+            *state = st.leaf_next_state[idx];
+            Ok(DecodedArithWord::Word(word))
+        }
+        CodeLeaf::Escape => {
+            let is_unterminated = dec.decode_uniform_bits(1) != 0;
+            let mut word = Vec::with_capacity(8);
+            if is_unterminated {
+                let len = (dec.decode_uniform_bits(5) as usize) + 1;
+                if len > MAX_WORD_LEN {
+                    return Err(CodecError::InvalidCodeword);
+                }
+                for _ in 0..len {
+                    word.push(dec.decode_uniform_bits(8) as u8);
+                }
+            } else {
+                for _ in 0..MAX_WORD_LEN {
+                    let b = dec.decode_uniform_bits(8) as u8;
+                    word.push(b);
+                    if is_delim_byte(b) {
+                        break;
+                    }
+                }
+            }
+            *state = dict
+                .lookup(&word)
+                .map(|id| st.next_state_for(id, single_sym_states))
+                .unwrap_or(0);
+            Ok(DecodedArithWord::Word(word))
+        }
+        CodeLeaf::Match => {
+            let (length, distance) = decode_match_params(cfg, dec)?;
+            Ok(DecodedArithWord::Match { length, distance })
         }
         CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
     }

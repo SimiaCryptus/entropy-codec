@@ -1,7 +1,7 @@
 use core::slice;
 use entropy_codec::{
     evaluate_codec_bytes, AlphabetKind, CodeStrategy, CodecConfig, CodecError, CompiledCodec,
-    Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
+    Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer,
 };
 
 /// Opaque handle to a compiled entropy codec.
@@ -52,6 +52,22 @@ pub enum EcdcHistogramFormat {
     Json = 0,
     Txt = 1,
     Svg = 2,
+}
+
+/// C-ABI configuration for integrated LZ77 / sliding-window compression.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct EcdcLz77Config {
+    /// Sliding window size in symbols (`64..=65536`, `0` = default `32768`).
+    pub window_size: u32,
+    /// Minimum match length in symbols (`2..=16`, `0` = default `4`).
+    pub min_match: u16,
+    /// Maximum match length in symbols (`min_match..=4096`, `0` = default `258`).
+    pub max_match: u16,
+    /// Maximum hash-chain probe steps (`1..=512`, `0` = default `32`).
+    pub max_chain: u16,
+    /// Non-zero enables lazy matching (`1` = true, `0` = false).
+    pub lazy_match: u8,
 }
 
 /// C-ABI summary of codec evaluation metrics.
@@ -129,6 +145,83 @@ pub unsafe extern "C" fn ecdc_train_bytes(
             EcdcFraming::LengthDeclared => Framing::LengthDeclared,
             EcdcFraming::EosDelimited => Framing::EosDelimited,
         },
+        ..CodecConfig::default()
+    };
+
+    match CompiledCodec::compile(&model, ccfg) {
+        Ok(inner) => {
+            *out_codec = Box::into_raw(Box::new(EcdcCodec { inner }));
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Trains a byte-alphabet Markov codec with optional integrated LZ77 sliding-window compression.
+/// Passing `lz77_cfg == NULL` disables LZ77 (equivalent to `ecdc_train_bytes`).
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_train_bytes_lz77(
+    corpus_ptr: *const u8,
+    corpus_len: usize,
+    order: u32,
+    max_states: u32,
+    strategy: EcdcStrategy,
+    framing: EcdcFraming,
+    lz77_cfg: *const EcdcLz77Config,
+    out_codec: *mut *mut EcdcCodec,
+) -> EcdcStatus {
+    if out_codec.is_null() || (corpus_ptr.is_null() && corpus_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let corpus = if corpus_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(corpus_ptr, corpus_len)
+    };
+
+    let mcfg = MarkovConfig {
+        order: order as usize,
+        max_states: (max_states as usize).max(1),
+        ..MarkovConfig::bytes(order as usize)
+    };
+    let mut trainer = match MarkovTrainer::new(mcfg) {
+        Ok(t) => t,
+        Err(e) => return map_err(e),
+    };
+    trainer.feed_bytes(corpus);
+    let model = match trainer.build() {
+        Ok(m) => m,
+        Err(e) => return map_err(e),
+    };
+
+    let lz77 = if lz77_cfg.is_null() {
+        None
+    } else {
+        let raw = *lz77_cfg;
+        let def = Lz77Config::default();
+        Some(Lz77Config {
+            window_size: if raw.window_size == 0 { def.window_size } else { raw.window_size },
+            min_match: if raw.min_match == 0 { def.min_match } else { raw.min_match },
+            max_match: if raw.max_match == 0 { def.max_match } else { raw.max_match },
+            max_chain: if raw.max_chain == 0 { def.max_chain } else { raw.max_chain },
+            lazy_match: raw.lazy_match != 0,
+        })
+    };
+
+    let ccfg = CodecConfig {
+        strategy: match strategy {
+            EcdcStrategy::CanonicalHuffman => CodeStrategy::CanonicalHuffman,
+            EcdcStrategy::GilbertMoore => CodeStrategy::GilbertMoore,
+            EcdcStrategy::GarsiaWachs => CodeStrategy::GarsiaWachs,
+            EcdcStrategy::Arithmetic => CodeStrategy::Arithmetic,
+            EcdcStrategy::Range => CodeStrategy::Range,
+            EcdcStrategy::FuzzyHuffman => CodeStrategy::FuzzyHuffman,
+        },
+        framing: match framing {
+            EcdcFraming::LengthDeclared => Framing::LengthDeclared,
+            EcdcFraming::EosDelimited => Framing::EosDelimited,
+        },
+        lz77,
         ..CodecConfig::default()
     };
 

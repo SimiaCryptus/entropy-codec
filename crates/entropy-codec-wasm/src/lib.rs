@@ -11,8 +11,8 @@ use std::sync::Mutex;
 use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
     trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
-    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
-    Tokenizer, WordDictionary,
+    Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer, NeuralActivation,
+    NeuralConfig, Tokenizer, WordDictionary,
 };
 
 #[derive(Clone)]
@@ -156,6 +156,65 @@ pub unsafe extern "C" fn ecdc_wasm_train(
     strategy_id: u32,
     framing_id: u32,
 ) -> i32 {
+    train_with_lz77_impl(
+        corpus_ptr,
+        corpus_len,
+        order,
+        max_states,
+        alphabet_id,
+        strategy_id,
+        framing_id,
+        None,
+    )
+}
+
+/// Trains a codec with integrated LZ77 sliding-window compression enabled.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_train_lz77(
+    corpus_ptr: *const u8,
+    corpus_len: usize,
+    order: u32,
+    max_states: u32,
+    alphabet_id: u32,
+    strategy_id: u32,
+    framing_id: u32,
+    window_size: u32,
+    min_match: u32,
+    max_match: u32,
+    max_chain: u32,
+    lazy_match: u32,
+) -> i32 {
+    let def = Lz77Config::default();
+    let cfg = Lz77Config {
+        window_size: if window_size == 0 { def.window_size } else { window_size },
+        min_match: if min_match == 0 { def.min_match } else { min_match as u16 },
+        max_match: if max_match == 0 { def.max_match } else { max_match as u16 },
+        max_chain: if max_chain == 0 { def.max_chain } else { max_chain as u16 },
+        lazy_match: lazy_match != 0,
+    };
+    train_with_lz77_impl(
+        corpus_ptr,
+        corpus_len,
+        order,
+        max_states,
+        alphabet_id,
+        strategy_id,
+        framing_id,
+        Some(cfg),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn train_with_lz77_impl(
+    corpus_ptr: *const u8,
+    corpus_len: usize,
+    order: u32,
+    max_states: u32,
+    alphabet_id: u32,
+    strategy_id: u32,
+    framing_id: u32,
+    lz77: Option<Lz77Config>,
+) -> i32 {
     let corpus = if corpus_len == 0 {
         &[]
     } else {
@@ -260,6 +319,7 @@ pub unsafe extern "C" fn ecdc_wasm_train(
     let ccfg = CodecConfig {
         strategy,
         framing,
+        lz77,
         ..CodecConfig::default()
     };
     let codec = match words_opt {
@@ -773,8 +833,16 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
     } else {
         "null".to_string()
     };
+    let lz77_json = if let Some(lz) = codec.lz77() {
+        format!(
+            "{{\"window_size\":{},\"min_match\":{},\"max_match\":{},\"max_chain\":{},\"lazy_match\":{}}}",
+            lz.window_size, lz.min_match, lz.max_match, lz.max_chain, lz.lazy_match
+        )
+    } else {
+        "null".to_string()
+    };
     format!(
-        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{}}}",
+        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{},\"lz77\":{}}}",
         handle,
         alpha,
         codec.order(),
@@ -788,7 +856,8 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         bpe_vocab,
         word_vocab,
         entry.bpe.is_some(),
-        neural_json
+        neural_json,
+        lz77_json
     )
 }
 

@@ -7,7 +7,8 @@
 - **Zero External Dependencies**: Core library, CLI, C-ABI FFI, WASM crate, embedded HTTP server, and ES6 frontend all build with zero third-party crates or JS bundlers.
 - **`#![no_std]` Core (`core` + `alloc`)**: Maximum portability across servers, embedded targets, and WebAssembly (`default-features = false`).
 - **Context-Conditioned Prefix-Free Codes**: Trains pruned $n$-gram Markov state machines (order $k = 0, 1, 2, \dots$) with Laplace, Witten-Bell, or Escape-Backoff smoothing.
-- **Sort-Preserving Compression**: Supports **Garsia-Wachs** (optimal alphabetic binary trees) and **Gilbert-Moore** codes alongside length-limited **Canonical Huffman** (Package-Merge). Preserves exact lexicographical order:
+- **Integrated LZ77 Sliding-Window Compression**: Because sub-byte entropy bitstreams cannot be effectively post-compressed with byte-aligned tools like `deflate`, `entropy-codec` optionally integrates a cost-aware hash-chain LZ77 matcher (`Lz77Config`, CLI `--lz77`) directly into the symbol stream ahead of the entropy coder — emitting `(Match, length, distance)` backreferences inline alongside Markov-coded literals across Bytes, UTF-8, BPE tokens, and Words.
+- **Sort-Preserving Compression**: Supports **Garsia-Wachs** (optimal alphabetic binary trees) and **Gilbert-Moore** codes alongside length-limited **Canonical Huffman** (Package-Merge). Preserves exact lexicographical order (when LZ77 is disabled):
   $$x <_{\text{lex}} y \iff \text{encode}(x) <_{\text{lex}} \text{encode}(y)$$
 - **Generalized Alphabets & Transcoding**: Works over raw bytes (`0..=255`), Unicode/UTF-8 scalar values, LLM token IDs (with a built-in `no_std` byte-level BPE tokenizer), **prefix-free word dictionaries** (`--alphabet words`, acting as a self-contained frequent-word aliasing compressor over a sparse code domain with lossless OOV escape fallback), and arbitrary user-defined prefix-free codes.
 - **High-Performance Table-Driven Codec**: 64-bit MSB-first buffered bit I/O, flat encode lookup tables, and multi-bit root+subtable decode lookup tables.
@@ -79,6 +80,9 @@ The CLI uses **EOS-delimited framing** by default so streams and files are self-
 # Train an order-2 sort-preserving Markov codec
 ./target/release/ecdc train corpus.txt -o model.ecdc --order 2 --sort-preserving
 
+# Train an order-2 Markov + LZ77 sliding-window codec (32 KiB window, lazy matching)
+./target/release/ecdc train corpus.txt -o model-lz77.ecdc --order 2 --lz77 --lz77-window 32768 --lz77-min-match 4
+
 # Train a self-contained prefix-free words codec (n=1 frequent-word aliasing, 2048-word dictionary)
 ./target/release/ecdc train corpus.txt -o words-n1.ecdc --alphabet words --order 0 --word-vocab 2048
 
@@ -89,6 +93,10 @@ The CLI uses **EOS-delimited framing** by default so streams and files are self-
 ./target/release/ecdc encode --codec model.ecdc corpus.txt -o corpus.enc
 ./target/release/ecdc decode --codec model.ecdc corpus.enc -o corpus.dec
 printf 'hello world' | ./target/release/ecdc encode --codec model.ecdc -f sorted-base64 | ./target/release/ecdc decode --codec model.ecdc -f sorted-base64
+
+# Create an executable self-extracting file (decompresses directly to stdout when run)
+./target/release/ecdc sfx --codec model-lz77.ecdc corpus.txt -o corpus.sfx
+./corpus.sfx > corpus.restored
 
 # Analyze entropy, compression ratio, and high-surprisal positions
 ./target/release/ecdc analyze --codec model.ecdc corpus.txt --surprisal
@@ -168,7 +176,28 @@ let b = codec.encode_bytes_eos(b"the quick").unwrap();
 assert!(a < b); // Exact lexicographical order preserved!
 ```
 
-### 3. Direct Prefix-Code Transcoding & BPE Token Streams
+### 3. Integrated LZ77 Sliding-Window + Markov Compression
+
+```rust
+use entropy_codec::{CodecConfig, CompiledCodec, Lz77Config, MarkovConfig, MarkovTrainer};
+
+let corpus = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200}\n".repeat(64);
+let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(2)).unwrap();
+trainer.feed_bytes(&corpus);
+let model = trainer.build().unwrap();
+
+let lz = Lz77Config::default()
+    .with_window_size(32_768)
+    .with_min_match(4)
+    .with_lazy_match(true);
+let codec = CompiledCodec::compile(&model, CodecConfig::huffman().with_lz77(lz)).unwrap();
+
+let encoded = codec.encode_bytes(&corpus).unwrap();
+let decoded = codec.decode_bytes_exact(&encoded, corpus.len()).unwrap();
+assert_eq!(decoded, corpus);
+```
+
+### 4. Direct Prefix-Code Transcoding & BPE Token Streams
 
 ```rust
 use entropy_codec::{
@@ -217,6 +246,28 @@ gcc -O2 -I crates/entropy-codec-ffi/include \
 ```
 
 See [docs/ffi.md](docs/ffi.md) for the full C API reference.
+
+---
+
+## Benchmarks (Small & Large Payloads)
+
+Run the reproducible benchmark suite (comparing pure Markov, **LZ77 + Markov**, `deflate` via `zlib`, and `bzip2`) and generate the interactive HTML + JSON report at `target/perf-report/index.html` and `target/perf-report/results.json`:
+
+```bash
+cargo bench --bench perf_suite
+```
+
+Selected results (`--release`, Linux x86\_64):
+
+| Payload | Pure Markov (`k=2` Huff) | **Markov + LZ77 (`k=2` Huff)** | **Markov + LZ77 (`k=2` Range)** | Deflate-L6 (`zlib`) | Bzip2-L9 |
+|---------|--------------------------|--------------------------------|---------------------------------|---------------------|----------|
+| **Short Keys (56B × 512)** | `4.43×` | **`4.41×`** (minimal overhead) | — | `0.87×` | `0.59×` |
+| **Small JSON (256B × 256)** | `5.82×` | **`6.79×`** | **`9.37×`** | `1.83×` | `1.34×` |
+| **Rust Source (64 KiB)** | `3.74×` | **`7.33×`** (107 MB/s dec) | **`7.65×`** | `6.91×` | `7.44×` |
+| **JSON Logs (64 KiB)** | `5.12×` | **`8.29×`** (119 MB/s dec) | **`9.41×`** | `10.00×` | `15.53×` |
+| **English Prose (64 KiB)** | `4.63×` | **`54.16×`** (121 MB/s dec) | **`53.15×`** | `81.61×` | `59.63×` |
+| **UTF-8 Multi (32 KiB, `k=1`)** | `6.16×` | **`87.12×`** | **`83.79×`** | `89.25×` | `64.91×` |
+| **Large JSON (512 KiB)** | `5.17×` | **`9.66×`** (108 MB/s dec) | **`10.41×`** | `12.77×` | `22.07×` |
 
 ---
 

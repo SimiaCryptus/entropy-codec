@@ -11,7 +11,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
     trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
-    CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
+    CodecConfig, CompiledCodec, Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer,
     NeuralActivation, NeuralConfig, OutputFormat, Tokenizer, Transcoder, Utf8Code, VarIntCode,
     WordDictionary,
 };
@@ -30,8 +30,10 @@ ecdc — entropy-codec CLI (EOS-delimited framing by default)
 
 USAGE:
   ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
-  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>]
-  ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>]
+  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>] [--sfx]
+  ecdc sfx --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--interpreter <path>] [--env]
+  ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>] [--skip-shebang]
+  ecdc <self-extracting-file> [-o <output>]
   ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>] [--format <binary|hex|sorted-base64>]
   ecdc analyze --codec <model.ecdc> [--bpe <merges.txt>] <input> [--json] [--surprisal]
   ecdc inspect <model.ecdc>
@@ -72,22 +74,178 @@ TRAIN OPTIONS:
   --min-count <N>                         Minimum context count (default: 4)
   --max-code-len <N>                      Maximum codeword length in bits (default: 15)
   --length-declared                       Compile without EOS sentinel (default: EOS-delimited)
+  --lz77                                  Enable integrated LZ77 sliding-window compression
+  --lz77-window <N>                       LZ77 sliding window size in symbols (64..=65536, default: 32768; implies --lz77)
+  --lz77-min-match <N>                    LZ77 minimum match length (2..=16, default: 4; implies --lz77)
+  --lz77-max-match <N>                    LZ77 maximum match length (min..=4096, default: 258; implies --lz77)
+  --lz77-max-chain <N>                    LZ77 hash-chain probe depth (1..=512, default: 32; implies --lz77)
+  --lz77-no-lazy                          Disable LZ77 lazy matching for faster greedy encoding (implies --lz77)
 
-WIRE FORMAT OPTIONS (encode / decode / transcode):
-  -f, --format <binary|hex|sorted-base64> Output/input wire encoding (default: binary; aliases: bin, raw, sbase64, s64)"
+WIRE FORMAT OPTIONS (encode / decode / transcode / sfx):
+  -f, --format <binary|hex|sorted-base64> Output/input wire encoding (default: binary; aliases: bin, raw, sbase64, s64)
+
+SELF-EXTRACTING OPTIONS (sfx / encode --sfx):
+  --sfx, --self-extract                   Prepend a #! shebang header and mark output file executable (decompresses to stdout)
+  --interpreter <path>                    Override the #! interpreter path (default: current ecdc binary path)
+  --env                                   Use `#!/usr/bin/env -S ecdc` for PATH-portable self-extracting files"
     );
 }
 
+fn is_known_subcommand(s: &str) -> bool {
+    matches!(
+        s,
+        "train"
+            | "encode"
+            | "sfx"
+            | "decode"
+            | "transcode"
+            | "analyze"
+            | "inspect"
+            | "bench"
+            | "generate"
+            | "ui"
+    )
+}
+
+fn split_shebang_args(line: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_token = false;
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        match quote {
+            Some('\'') => {
+                if ch == '\'' {
+                    quote = None;
+                } else {
+                    cur.push(ch);
+                }
+            }
+            Some('"') => {
+                if ch == '"' {
+                    quote = None;
+                } else if ch == '\\' {
+                    if let Some(esc) = chars.next() {
+                        cur.push(esc);
+                    }
+                } else {
+                    cur.push(ch);
+                }
+            }
+            Some(_) => unreachable!(),
+            None => {
+                if ch.is_ascii_whitespace() {
+                    if in_token {
+                        out.push(std::mem::take(&mut cur));
+                        in_token = false;
+                    }
+                } else if ch == '\'' || ch == '"' {
+                    quote = Some(ch);
+                    in_token = true;
+                } else {
+                    cur.push(ch);
+                    in_token = true;
+                }
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err("unterminated quote in shebang arguments".into());
+    }
+    if in_token {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+fn quote_shebang_arg(arg: &str) -> String {
+    if arg.is_empty()
+        || arg
+            .chars()
+            .any(|c| c.is_ascii_whitespace() || c == '\'' || c == '"')
+    {
+        let escaped = arg.replace('\\', "\\\\").replace('"', "\\\"");
+        format!("\"{}\"", escaped)
+    } else {
+        arg.to_string()
+    }
+}
+
+fn strip_shebang_line(data: &[u8], force: bool) -> &[u8] {
+    if !data.starts_with(b"#!") {
+        return data;
+    }
+    if let Some(nl) = data.iter().position(|&b| b == b'\n') {
+        let header = &data[2..nl];
+        let is_ecdc_header = std::str::from_utf8(header)
+            .map(|s| s.contains("ecdc"))
+            .unwrap_or(false);
+        if force || is_ecdc_header {
+            return &data[nl + 1..];
+        }
+    }
+    data
+}
+
+fn cmd_run_shebang_file(path: &str, extra_args: &[String]) -> Result<(), String> {
+    let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+    if !raw.starts_with(b"#!") {
+        return Err(format!(
+            "unknown subcommand '{}' (not a self-extracting #! file). Run `ecdc --help`.",
+            path
+        ));
+    }
+    let nl = raw
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or_else(|| format!("malformed #! header in '{}'", path))?;
+    let header_str = std::str::from_utf8(&raw[2..nl])
+        .map_err(|_| format!("non-UTF-8 #! header in '{}'", path))?
+        .trim_end_matches('\r');
+    let tokens = split_shebang_args(header_str)?;
+    let decode_idx = tokens
+        .iter()
+        .position(|t| t == "decode")
+        .ok_or_else(|| format!("shebang header in '{}' does not invoke `ecdc decode`", path))?;
+    let mut decode_args: Vec<String> = tokens[decode_idx + 1..].to_vec();
+    if !decode_args.iter().any(|a| a == "--skip-shebang") {
+        decode_args.push("--skip-shebang".to_string());
+    }
+    decode_args.extend_from_slice(extra_args);
+    decode_args.push(path.to_string());
+    cmd_decode(&decode_args)
+}
+
 fn run() -> Result<(), String> {
-    let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
+    let raw_args: Vec<String> = env::args().skip(1).collect();
+    if raw_args.is_empty() || raw_args[0] == "-h" || raw_args[0] == "--help" {
+        usage();
+        return Ok(());
+    }
+
+    // Linux kernels pass all arguments on a `#!` line as a single `argv[1]` string
+    // (e.g. `#!/path/to/ecdc decode --codec /path/to/model.ecdc`). Split it if needed.
+    let args = if !is_known_subcommand(&raw_args[0])
+        && raw_args[0].contains(|c: char| c.is_ascii_whitespace())
+    {
+        let mut expanded = split_shebang_args(&raw_args[0])?;
+        expanded.extend_from_slice(&raw_args[1..]);
+        expanded
+    } else {
+        raw_args
+    };
+
+    if args.is_empty() {
         usage();
         return Ok(());
     }
 
     match args[0].as_str() {
         "train" => cmd_train(&args[1..]),
-        "encode" => cmd_encode(&args[1..]),
+        "encode" => cmd_encode(&args[1..], false),
+        "sfx" => cmd_encode(&args[1..], true),
         "decode" => cmd_decode(&args[1..]),
         "transcode" => cmd_transcode(&args[1..]),
         "analyze" => cmd_analyze(&args[1..]),
@@ -95,7 +253,13 @@ fn run() -> Result<(), String> {
         "bench" => cmd_bench(&args[1..]),
         "generate" => cmd_generate(&args[1..]),
         "ui" => cmd_ui(&args[1..]),
-        other => Err(format!("unknown subcommand '{}'. Run `ecdc --help`.", other)),
+        other => {
+            if std::path::Path::new(other).is_file() {
+                cmd_run_shebang_file(other, &args[1..])
+            } else {
+                Err(format!("unknown subcommand '{}'. Run `ecdc --help`.", other))
+            }
+        }
     }
 }
 
@@ -171,6 +335,8 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     let mut cdf_bits = entropy_codec::DEFAULT_CDF_BITS;
     let mut framing = Framing::EosDelimited; // CLI default
     let mut nn_cfg = NeuralConfig::default();
+    let mut lz77_enabled = false;
+    let mut lz77_cfg = Lz77Config::default();
 
     let mut i = 0;
     while i < args.len() {
@@ -360,6 +526,47 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "invalid --max-code-len")?;
             }
             "--length-declared" => framing = Framing::LengthDeclared,
+            "--lz77" => lz77_enabled = true,
+            "--lz77-window" => {
+                i += 1;
+                lz77_cfg.window_size = args
+                    .get(i)
+                    .ok_or("missing value for --lz77-window")?
+                    .parse()
+                    .map_err(|_| "invalid --lz77-window")?;
+                lz77_enabled = true;
+            }
+            "--lz77-min-match" => {
+                i += 1;
+                lz77_cfg.min_match = args
+                    .get(i)
+                    .ok_or("missing value for --lz77-min-match")?
+                    .parse()
+                    .map_err(|_| "invalid --lz77-min-match")?;
+                lz77_enabled = true;
+            }
+            "--lz77-max-match" => {
+                i += 1;
+                lz77_cfg.max_match = args
+                    .get(i)
+                    .ok_or("missing value for --lz77-max-match")?
+                    .parse()
+                    .map_err(|_| "invalid --lz77-max-match")?;
+                lz77_enabled = true;
+            }
+            "--lz77-max-chain" => {
+                i += 1;
+                lz77_cfg.max_chain = args
+                    .get(i)
+                    .ok_or("missing value for --lz77-max-chain")?
+                    .parse()
+                    .map_err(|_| "invalid --lz77-max-chain")?;
+                lz77_enabled = true;
+            }
+            "--lz77-no-lazy" => {
+                lz77_cfg.lazy_match = false;
+                lz77_enabled = true;
+            }
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             path => inputs.push(path.to_string()),
         }
@@ -439,6 +646,9 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     };
 
     let codec = if strategy == CodeStrategy::Neural {
+        if lz77_enabled {
+            return Err("--lz77 is not supported with --neural".into());
+        }
         nn_cfg.cdf_bits = cdf_bits;
         match alphabet {
             AlphabetKind::Bytes => {
@@ -547,6 +757,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
             max_code_len,
             cdf_bits,
             fuzzy_seed: resolved_fuzzy_seed,
+            lz77: if lz77_enabled { Some(lz77_cfg) } else { None },
             ..CodecConfig::default()
         };
         if let Some(dict) = trained_words {
@@ -559,14 +770,22 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     fs::write(&out_path, &serialized)
         .map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
 
+    let lz_desc = match codec.lz77() {
+        Some(lz) => format!(
+            ", lz77=(win={}, min={}, max={}, chain={}, lazy={})",
+            lz.window_size, lz.min_match, lz.max_match, lz.max_chain, lz.lazy_match
+        ),
+        None => String::new(),
+    };
     eprintln!(
-        "Trained codec -> {} ({} bytes, {} states, order={}, strategy={:?}, framing={:?})",
+        "Trained codec -> {} ({} bytes, {} states, order={}, strategy={:?}, framing={:?}{})",
         out_path,
         serialized.len(),
         codec.num_states(),
         codec.order(),
         codec.strategy(),
-        codec.framing()
+        codec.framing(),
+        lz_desc
     );
     Ok(())
 }
@@ -607,13 +826,84 @@ fn parse_output_format(s: &str) -> Result<OutputFormat, String> {
     })
 }
 
-fn cmd_encode(args: &[String]) -> Result<(), String> {
+fn resolve_abs_path(p: &str) -> String {
+    fs::canonicalize(p)
+        .ok()
+        .and_then(|pb| pb.into_os_string().into_string().ok())
+        .unwrap_or_else(|| p.to_string())
+}
+
+fn build_sfx_shebang(
+    interpreter_override: Option<&str>,
+    use_env: bool,
+    codec_path: &str,
+    bpe_path: Option<&str>,
+    output_format: OutputFormat,
+    length_opt: Option<usize>,
+) -> String {
+    let interp = if let Some(custom) = interpreter_override {
+        custom.to_string()
+    } else if use_env {
+        "/usr/bin/env -S ecdc".to_string()
+    } else {
+        let exe = env::current_exe()
+            .ok()
+            .and_then(|p| fs::canonicalize(&p).ok().or(Some(p)))
+            .and_then(|p| p.into_os_string().into_string().ok());
+        match exe {
+            Some(path) if !path.chars().any(|c| c.is_ascii_whitespace()) => path,
+            _ => "/usr/bin/env -S ecdc".to_string(),
+        }
+    };
+
+    let abs_codec = resolve_abs_path(codec_path);
+    let mut header = format!(
+        "#!{} decode --skip-shebang --codec {}",
+        interp,
+        quote_shebang_arg(&abs_codec)
+    );
+    if let Some(bp) = bpe_path {
+        let abs_bpe = resolve_abs_path(bp);
+        header.push_str(&format!(" --bpe {}", quote_shebang_arg(&abs_bpe)));
+    }
+    if output_format != OutputFormat::Binary {
+        header.push_str(&format!(" --format {}", output_format.as_str()));
+    }
+    if let Some(len) = length_opt {
+        header.push_str(&format!(" --length {}", len));
+    }
+    header.push('\n');
+    header
+}
+
+fn mark_executable(path: &str) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = fs::metadata(path)
+            .map_err(|e| format!("failed to stat '{}' for chmod +x: {}", path, e))?;
+        let mut perms = meta.permissions();
+        perms.set_mode(perms.mode() | 0o111);
+        fs::set_permissions(path, perms)
+            .map_err(|e| format!("failed to mark '{}' executable: {}", path, e))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
+}
+
+fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
     let mut codec_path: Option<String> = None;
     let mut bpe_path: Option<String> = None;
     let mut input_path: Option<String> = None;
     let mut output_path: Option<String> = None;
     let mut output_format = OutputFormat::Binary;
     let mut histogram_fmt: Option<HistogramFormat> = None;
+    let mut self_extract = default_sfx;
+    let mut interpreter: Option<String> = None;
+    let mut use_env = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -661,13 +951,24 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
                     )
                 })?);
             }
+            "--sfx" | "--self-extract" => self_extract = true,
+            "--interpreter" => {
+                i += 1;
+                interpreter = Some(args.get(i).ok_or("missing value for --interpreter")?.clone());
+                self_extract = true;
+            }
+            "--env" => {
+                use_env = true;
+                self_extract = true;
+            }
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             p => input_path = Some(p.to_string()),
         }
         i += 1;
     }
 
-    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let codec_path_str = codec_path.as_deref().ok_or("missing --codec")?;
+    let codec = load_codec_file(codec_path_str)?;
     let input = read_input(input_path.as_deref())?;
 
     if let Some(fmt) = histogram_fmt {
@@ -698,16 +999,22 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
         return write_output(output_path.as_deref(), rendered.as_bytes());
     }
 
-    let encoded = match (codec.alphabet(), codec.framing()) {
-        (AlphabetKind::Bytes, Framing::EosDelimited) => codec.encode_bytes_eos(&input),
-        (AlphabetKind::Bytes, Framing::LengthDeclared) => codec.encode_bytes(&input),
+    let (encoded, sym_count) = match (codec.alphabet(), codec.framing()) {
+        (AlphabetKind::Bytes, Framing::EosDelimited) => {
+            (codec.encode_bytes_eos(&input).map_err(|e| e.to_string())?, input.len())
+        }
+        (AlphabetKind::Bytes, Framing::LengthDeclared) => {
+            (codec.encode_bytes(&input).map_err(|e| e.to_string())?, input.len())
+        }
         (AlphabetKind::Utf8, Framing::EosDelimited) => {
             let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
-            codec.encode_str_eos(&s)
+            let cnt = s.chars().count();
+            (codec.encode_str_eos(&s).map_err(|e| e.to_string())?, cnt)
         }
         (AlphabetKind::Utf8, Framing::LengthDeclared) => {
             let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
-            codec.encode_str(&s)
+            let cnt = s.chars().count();
+            (codec.encode_str(&s).map_err(|e| e.to_string())?, cnt)
         }
         (AlphabetKind::Tokens { vocab_size }, framing) => {
             let syms = if let Some(bp) = bpe_path.as_deref() {
@@ -717,21 +1024,46 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
             } else {
                 return Err("tokens codec requires --bpe <merges.txt>".into());
             };
-            match framing {
+            let cnt = syms.len();
+            let enc = match framing {
                 Framing::EosDelimited => codec.encode_symbols_eos(&syms),
                 Framing::LengthDeclared => codec.encode_symbols(&syms),
             }
+            .map_err(|e| e.to_string())?;
+            (enc, cnt)
         }
         (AlphabetKind::Words { .. }, Framing::EosDelimited) => {
-            codec.encode_words_eos(&input).map(|(b, _)| b)
+            codec.encode_words_eos(&input).map_err(|e| e.to_string())?
         }
         (AlphabetKind::Words { .. }, Framing::LengthDeclared) => {
-            codec.encode_words(&input).map(|(b, _)| b)
+            codec.encode_words(&input).map_err(|e| e.to_string())?
         }
-    }
-    .map_err(|e| e.to_string())?;
+    };
 
     let formatted = output_format.encode(&encoded);
+    if self_extract {
+        let len_opt = if codec.framing() == Framing::LengthDeclared {
+            Some(sym_count)
+        } else {
+            None
+        };
+        let header = build_sfx_shebang(
+            interpreter.as_deref(),
+            use_env,
+            codec_path_str,
+            bpe_path.as_deref(),
+            output_format,
+            len_opt,
+        );
+        let mut out = Vec::with_capacity(header.len() + formatted.len());
+        out.extend_from_slice(header.as_bytes());
+        out.extend_from_slice(&formatted);
+        write_output(output_path.as_deref(), &out)?;
+        if let Some(p) = output_path.as_deref() {
+            mark_executable(p)?;
+        }
+        return Ok(());
+    }
     write_output(output_path.as_deref(), &formatted)
 }
 
@@ -742,6 +1074,7 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
     let mut output_path: Option<String> = None;
     let mut input_format = OutputFormat::Binary;
     let mut length: Option<usize> = None;
+    let mut skip_shebang = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -777,6 +1110,7 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
                         .map_err(|_| "invalid --length")?,
                 );
             }
+            "--skip-shebang" => skip_shebang = true,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             p => input_path = Some(p.to_string()),
         }
@@ -785,7 +1119,8 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
 
     let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
     let raw_input = read_input(input_path.as_deref())?;
-    let input = input_format.decode(&raw_input).map_err(|e| e.to_string())?;
+    let payload = strip_shebang_line(&raw_input, skip_shebang);
+    let input = input_format.decode(payload).map_err(|e| e.to_string())?;
 
     let decoded = match (codec.alphabet(), codec.framing(), length) {
         (AlphabetKind::Bytes, Framing::EosDelimited, None) => codec.decode_bytes_eos(&input),
@@ -1064,6 +1399,12 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     }
     println!("Sort-preserving:  {}", codec.is_sort_preserving());
     println!("Framing:          {:?}", codec.framing());
+    if let Some(lz) = codec.lz77() {
+        println!(
+            "LZ77 window:      {} symbols (min_match={}, max_match={}, max_chain={}, lazy={})",
+            lz.window_size, lz.min_match, lz.max_match, lz.max_chain, lz.lazy_match
+        );
+    }
     if let Some(dict) = codec.word_dict() {
         println!("Word dictionary:  {} frequent words", dict.vocab_size());
     }
@@ -1411,4 +1752,45 @@ fn cmd_ui(args: &[String]) -> Result<(), String> {
     }
 
     server::run_ui_server(&host, port, codec_path.as_deref())
+}
+
+
+#[cfg(test)]
+mod sfx_tests {
+    use super::*;
+
+    #[test]
+    fn shebang_arg_splitting_and_quoting() {
+        let line = "decode --skip-shebang --codec \"/tmp/my dir/model.ecdc\" --format sorted-base64";
+        let args = split_shebang_args(line).unwrap();
+        assert_eq!(
+            args,
+            vec![
+                "decode",
+                "--skip-shebang",
+                "--codec",
+                "/tmp/my dir/model.ecdc",
+                "--format",
+                "sorted-base64"
+            ]
+        );
+
+        let quoted = quote_shebang_arg("/tmp/my dir/model.ecdc");
+        assert_eq!(quoted, "\"/tmp/my dir/model.ecdc\"");
+        assert_eq!(quote_shebang_arg("/tmp/model.ecdc"), "/tmp/model.ecdc");
+    }
+
+    #[test]
+    fn strip_shebang_respects_ecdc_and_force() {
+        let sfx = b"#!/usr/bin/env -S ecdc decode --codec /tmp/m.ecdc\nPAYLOAD";
+        assert_eq!(strip_shebang_line(sfx, false), b"PAYLOAD");
+        assert_eq!(strip_shebang_line(sfx, true), b"PAYLOAD");
+
+        let other = b"#!/bin/sh\nPAYLOAD";
+        assert_eq!(strip_shebang_line(other, false), other.as_slice());
+        assert_eq!(strip_shebang_line(other, true), b"PAYLOAD");
+
+        let raw = b"\x23\x22not a shebang";
+        assert_eq!(strip_shebang_line(raw, true), raw.as_slice());
+    }
 }

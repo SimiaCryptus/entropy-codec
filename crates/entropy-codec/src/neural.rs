@@ -603,6 +603,7 @@ impl NeuralModel {
                         offset_bits,
                     });
                 }
+                CodeLeaf::Match => {}
             }
         }
         sparse.sort_unstable_by_key(|&(s, _)| s);
@@ -1815,6 +1816,7 @@ pub(crate) fn decode_symbol_neural(
             push_ctx(ctx, idx);
             Ok(Some(sym))
         }
+        CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
 
@@ -1906,7 +1908,7 @@ pub(crate) fn decode_word_neural(
             push_ctx(ctx, idx);
             Ok(Some(word))
         }
-        CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
+        CodeLeaf::Interval { .. } | CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
 

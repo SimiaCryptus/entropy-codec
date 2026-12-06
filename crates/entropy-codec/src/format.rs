@@ -4,6 +4,7 @@ use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
 use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
+use crate::lz77::Lz77Config;
 use crate::neural::{
     AttentionWeights, LinearLayer, NeuralActivation, NeuralConfig, NeuralModel,
 };
@@ -12,6 +13,7 @@ const MAGIC: &[u8; 4] = b"ECDC";
 const FORMAT_VERSION_V1: u8 = 1;
 const FORMAT_VERSION_V2: u8 = 2;
 const FORMAT_VERSION_V3: u8 = 3;
+const FLAG_LZ77_ENABLED: u8 = 1 << 5;
 
 impl CompiledCodec {
     /// Serializes this compiled codec into the versioned `.ecdc` binary format with CRC-32 integrity check.
@@ -58,7 +60,12 @@ impl CompiledCodec {
         } else {
             0u8
         };
-        let flags = eos_bit | (strategy_bits << 1) | (alpha_bits << 3);
+        let lz77_bit = if self.lz77.is_some() {
+            FLAG_LZ77_ENABLED
+        } else {
+            0u8
+        };
+        let flags = eos_bit | (strategy_bits << 1) | (alpha_bits << 3) | lz77_bit;
 
         out.push(flags);
         out.push(self.order.min(255) as u8);
@@ -74,6 +81,15 @@ impl CompiledCodec {
         out.extend_from_slice(&vocab_size.to_le_bytes());
         out.extend_from_slice(&(num_states as u32).to_le_bytes());
         out.extend_from_slice(&(self.single_sym_states.len() as u32).to_le_bytes());
+
+        // Optional LZ77 sliding-window configuration block (11 bytes)
+        if let Some(lz) = self.lz77 {
+            out.extend_from_slice(&lz.window_size.to_le_bytes());
+            out.extend_from_slice(&lz.min_match.to_le_bytes());
+            out.extend_from_slice(&lz.max_match.to_le_bytes());
+            out.extend_from_slice(&lz.max_chain.to_le_bytes());
+            out.push(if lz.lazy_match { 1u8 } else { 0u8 });
+        }
 
         // Single-symbol fallback states
         for &(sym, st_id) in &self.single_sym_states {
@@ -211,6 +227,7 @@ impl CompiledCodec {
             Framing::LengthDeclared
         };
         let alpha_kind_id = (flags >> 3) & 0x03;
+        let has_lz77 = (flags & FLAG_LZ77_ENABLED) != 0;
 
         let order = cur.read_u8()? as usize;
         let max_code_len = cur.read_u8()?;
@@ -219,6 +236,26 @@ impl CompiledCodec {
         let vocab_size = cur.read_u32()?;
         let num_states = cur.read_u32()? as usize;
         let single_sym_count = cur.read_u32()? as usize;
+
+        let lz77 = if has_lz77 {
+            let window_size = cur.read_u32()?;
+            let min_match = cur.read_u16()?;
+            let max_match = cur.read_u16()?;
+            let max_chain = cur.read_u16()?;
+            let lz_flags = cur.read_u8()?;
+            let cfg = Lz77Config {
+                window_size,
+                min_match,
+                max_match,
+                max_chain,
+                lazy_match: (lz_flags & 1) != 0,
+            };
+            cfg.validate()
+                .map_err(|_| CodecError::InvalidFormat("invalid lz77 config in .ecdc header"))?;
+            Some(cfg)
+        } else {
+            None
+        };
 
         let strategy = if version == FORMAT_VERSION_V1 {
             match (flags >> 1) & 0x03 {
@@ -458,6 +495,7 @@ impl CompiledCodec {
                 max_code_len,
                 root_bits,
                 cdf_bits,
+                lz77,
                 single_sym_states,
                 word_dict,
                 state_parts,
@@ -555,6 +593,7 @@ impl CompiledCodec {
             max_code_len,
             root_bits,
             fuzzy_seed,
+            lz77,
             single_sym_states,
             word_dict,
             state_parts,
@@ -575,6 +614,7 @@ fn write_leaf(out: &mut Vec<u8>, leaf: CodeLeaf) {
             out.extend_from_slice(&end.to_le_bytes());
         }
         CodeLeaf::Escape => out.push(3),
+        CodeLeaf::Match => out.push(4),
     }
 }
 
@@ -591,6 +631,7 @@ fn read_leaf(cur: &mut Reader<'_>) -> Result<CodeLeaf, CodecError> {
             Ok(CodeLeaf::Interval { start, end })
         }
         3 => Ok(CodeLeaf::Escape),
+        4 => Ok(CodeLeaf::Match),
         _ => Err(CodecError::InvalidFormat("unknown leaf tag")),
     }
 }

@@ -62,7 +62,22 @@ For large alphabets (such as all $1{,}114{,}112$ Unicode scalar values), enumera
 
 ---
 
-## 4. High-Performance Runtime Tables
+## 4. Integrated LZ77 Sliding-Window Compression
+
+Because `entropy-codec` emits sub-byte bitstreams (prefix-free codewords or fractional arithmetic/range intervals), repeated substrings in the plaintext do not align to byte boundaries and have context-dependent bit encodings — making post-compression with byte-aligned tools like `deflate` ineffective.
+
+To capture long-range repetitions without leaving the sub-byte bitstream, `CodecConfig::with_lz77(Lz77Config)` integrates a sliding-window LZ77 matcher **ahead of the entropy coder**:
+
+- **Inline `CodeLeaf::Match` Sentinel**: Every Markov state allocates a `CodeLeaf::Match` leaf (~3% probability mass, costing < 0.05 bits/symbol on non-repetitive literals).
+- **Adaptive Hash-Chain Matcher**: Uses a zero-allocation stack hash table (`256` entries) for small payloads (`<= 256` symbols) and a scaled hash-chain table (up to `32K` buckets, configurable `window_size` `64..=65536`, `max_chain` `1..=512`, and optional lazy matching) for large payloads.
+- **Cost-Aware Match Selection**: Before emitting a match `(length, distance)`, the encoder compares `match_leaf_bits + match_params_bits` against the Markov literal cost of the matched slice. Unprofitable short matches (common in small payloads) are skipped automatically in favor of cheaper Markov literals.
+- **Prefix-Free Match Parameters**: `length - min_match` uses a tiered unary-prefix + extra-bits code (`3..17` bits up to `4096` symbols); `distance - 1` uses log2-bucket + extra bits (`distance_bucket_bits + floor(log2(d))`). Both share the `LzBitSink`/`LzBitSource` abstraction across Huffman, Fuzzy Huffman, Garsia-Wachs, Gilbert-Moore, Arithmetic, and Range backends, and across Bytes, UTF-8, BPE Tokens, and Words.
+- **Markov State Lockstep**: After emitting or decoding a match of length $L$, both encoder and decoder advance the Markov state over the matched symbols so subsequent literals retain full $n$-gram context.
+- **Sort-Preservation Trade-Off**: Because backreferences depend on prior stream history, enabling LZ77 sets `is_sort_preserving() == false`.
+
+---
+
+## 5. High-Performance Runtime Tables
 
 - **Encoding**:
   - Dense byte alphabets use a flat 256-entry `Vec<EncodeEntry>` per state (`bits: u32`, `next_state: u32`, `len: u8`) for $O(1)$ indexing.
@@ -75,23 +90,24 @@ For large alphabets (such as all $1{,}114{,}112$ Unicode scalar values), enumera
 
 ---
 
-## 5. `.ecdc` Binary Format Specification (v1)
+## 6. `.ecdc` Binary Format Specification (v1–v3)
 
 All multi-byte integers are little-endian.
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
 | 0 | 4 | `magic` | ASCII `"ECDC"` |
-| 4 | 1 | `version` | Format version (`1`) |
-| 5 | 1 | `flags` | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words) |
+| 4 | 1 | `version` | Format version (`1` prefix-free, `2` arithmetic/range/fuzzy, `3` neural) |
+| 5 | 1 | `flags` | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words); Bit 5 (`0x20`): `LZ77_ENABLED` |
 | 6 | 1 | `order` | Markov order $k$ |
 | 7 | 1 | `max_code_len` | Max codeword length (`1..=24`) |
 | 8 | 1 | `root_bits` | Root decode table width (`4..=12`) |
-| 9 | 3 | `reserved` | Zero bytes (v1); `[strategy_id, cdf_bits, 0]` (v2 Arithmetic/Range) |
+| 9 | 3 | `reserved` | Zero bytes (v1); `[strategy_id, cdf_bits, 0]` (v2/v3) |
 | 12 | 4 | `vocab_size` | Token or Word dictionary size (`0` for Bytes/Utf8) |
 | 16 | 4 | `num_states` | Total Markov states ($\ge 1$) |
 | 20 | 4 | `single_sym_count` | Number of 1-symbol fallback context mappings |
-| 24 | variable | `single_sym_states` | `single_sym_count` pairs of `(sym: u32, state_id: u32)` |
+| 24 | 0 or 11 | `lz77_config` | Present only when `flags & 0x20 != 0`: `(window_size: u32, min_match: u16, max_match: u16, max_chain: u16, lz_flags: u8)` |
+| … | variable | `single_sym_states` | `single_sym_count` pairs of `(sym: u32, state_id: u32)` |
 | … | variable | `word_dictionary` | Present only when Alphabet=`3` (`Words`): `vocab_size` entries of `(len: u8, bytes[len])` |
-| … | variable | `states[0..num_states]` | Per-state leaf list + transition list (`CanonicalHuffman` and `GarsiaWachs` store only 1-byte bit lengths; `GilbertMoore` also stores `bits: u32`; v2 Arithmetic/Range stores quantized `freq: u16`) |
+| … | variable | `states[0..num_states]` | Per-state leaf list (leaf tags: `0`=Eos, `1`=Symbol, `2`=Interval, `3`=Escape, `4`=Match) + transition list |
 | EOF-4 | 4 | `crc32` | IEEE 802.3 CRC-32 checksum over all preceding bytes |

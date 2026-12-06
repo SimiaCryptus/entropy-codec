@@ -74,6 +74,8 @@ pub enum CodeLeaf {
     Interval { start: u32, end: u32 },
     /// Escape leaf for non-sort-preserving sparse/backoff coding.
     Escape,
+    /// LZ77 sliding-window backreference sentinel (followed by length & distance parameters).
+    Match,
 }
 
 /// Compiled prefix-free codebook mapping leaves to MSB-first codewords.

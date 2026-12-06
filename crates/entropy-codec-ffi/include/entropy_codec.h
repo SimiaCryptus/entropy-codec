@@ -43,6 +43,14 @@ typedef enum EcdcHistogramFormat {
     ECDC_HISTOGRAM_SVG = 2
 } EcdcHistogramFormat;
 
+typedef struct EcdcLz77Config {
+    uint32_t window_size;
+    uint16_t min_match;
+    uint16_t max_match;
+    uint16_t max_chain;
+    uint8_t lazy_match;
+} EcdcLz77Config;
+
 typedef struct EcdcMetrics {
     size_t symbol_count;
     size_t total_bits;
@@ -60,6 +68,17 @@ EcdcStatus ecdc_train_bytes(
     uint32_t max_states,
     EcdcStrategy strategy,
     EcdcFraming framing,
+    EcdcCodec **out_codec
+);
+
+EcdcStatus ecdc_train_bytes_lz77(
+    const uint8_t *corpus_ptr,
+    size_t corpus_len,
+    uint32_t order,
+    uint32_t max_states,
+    EcdcStrategy strategy,
+    EcdcFraming framing,
+    const EcdcLz77Config *lz77_cfg,
     EcdcCodec **out_codec
 );
 

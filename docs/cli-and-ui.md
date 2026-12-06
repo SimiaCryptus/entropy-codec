@@ -26,6 +26,12 @@ Options:
 - `--min-count <N>`: Minimum observations for non-root contexts (default: `4`).
 - `--max-code-len <N>`: Maximum prefix codeword length in bits (default: `15`).
 - `--length-declared`: Compile without an `EOS` sentinel (smaller codebooks, requires `--length` on decode).
+- `--lz77`: Enable integrated LZ77 sliding-window backreference compression (disables sort-preservation).
+- `--lz77-window <N>`: LZ77 sliding window size in symbols (`64..=65536`, default: `32768`; implies `--lz77`).
+- `--lz77-min-match <N>`: Minimum LZ77 match length in symbols (`2..=16`, default: `4`; implies `--lz77`).
+- `--lz77-max-match <N>`: Maximum LZ77 match length in symbols (`min_match..=4096`, default: `258`; implies `--lz77`).
+- `--lz77-max-chain <N>`: Maximum hash-chain probe depth (`1..=512`, default: `32`; implies `--lz77`).
+- `--lz77-no-lazy`: Disable lazy matching for faster greedy encoding (implies `--lz77`).
 
 ### `ecdc encode` / `ecdc decode`
 
@@ -53,6 +59,31 @@ ecdc encode --codec model.ecdc input.txt --histogram svg -o hist.svg
 
 Options:
 - `-f, --format <binary|hex|sorted-base64>`: Wire encoding for `encode` output and `decode` input (default: `binary`; aliases: `bin`, `raw`, `sbase64`, `s64`).
+- `--skip-shebang`: Force `decode` to skip a leading `#!...` line (automatically enabled when a `#!` header mentions `ecdc`).
+
+### `ecdc sfx` (Self-Extracting Files)
+Creates a self-extracting file with a `#!` shebang header and executable permissions (`chmod +x` on Unix). Because `entropy-codec` intentionally has no file/archive metadata format, executing the file directly simply decompresses its payload to `stdout`:
+
+```bash
+# Create an executable self-extracting file (EOS-delimited or length-declared, with or without --lz77)
+ecdc sfx --codec model.ecdc input.txt -o payload.sfx
+
+# Execute directly to decompress to stdout (kernel invokes #! header)
+./payload.sfx > restored.txt
+
+# Or pass the self-extracting file directly to `ecdc` (or `ecdc decode`)
+ecdc ./payload.sfx > restored.txt
+ecdc decode --codec model.ecdc payload.sfx -o restored.txt
+
+# Portable PATH-based shebang + printable Sorted-Base64 body
+ecdc sfx --codec model.ecdc --env -f sorted-base64 input.txt -o payload.s64.sfx
+```
+
+Options:
+- `--sfx` / `--self-extract`: Also available as a flag on `ecdc encode`.
+- `--interpreter <path>`: Override the `#!` interpreter path (default: canonical path to the current `ecdc` binary).
+- `--env`: Use `#!/usr/bin/env -S ecdc` for `PATH`-portable shebangs.
+- Supports all `--format` options (`binary`, `hex`, `sorted-base64`), `--bpe`, and length-declared codecs (automatically records `--length <N>` in the `#!` line).
 
 ### `ecdc transcode`
 Directly transcodes between built-in prefix-free codes (`bytes`, `utf8`, `varint`), with optional `--format <binary|hex|sorted-base64>`:
@@ -115,7 +146,7 @@ The embedded `ecdc ui` server exposes the following endpoints (matched 1:1 by `w
 | Method & Path | Query Params / Body | Response |
 |---------------|---------------------|----------|
 | `GET /api/health` | — | JSON `{ mode: "native", version, threads, preloaded_codec }` |
-| `POST /api/train` | `?order&max_states&alphabet&strategy&framing&word_vocab`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, `word_vocab`, …) |
+| `POST /api/train` | `?order&max_states&alphabet&strategy&framing&word_vocab&lz77&lz77_window&lz77_min_match&lz77_max_match&lz77_max_chain&lz77_lazy`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, `word_vocab`, `lz77`, …) |
 | `POST /api/load` | body = raw `.ecdc` bytes | JSON codec inspect metadata |
 | `GET /api/save` | `?handle=H` | `application/octet-stream` `.ecdc` bytes |
 | `GET /api/inspect` | `?handle=H` | JSON codec metadata |

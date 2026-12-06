@@ -127,6 +127,24 @@ export class WasmBackend {
           nn.cdf_bits ?? 14
         )
       );
+    } else if (opts.lz77 && this.exp.ecdc_wasm_train_lz77) {
+      const lz = opts.lz77;
+      handle = this._withInputBytes(corpusBytes, (ptr, len) =>
+        this.exp.ecdc_wasm_train_lz77(
+          ptr,
+          len,
+          opts.order ?? 1,
+          opts.max_states ?? 256,
+          alphaId,
+          stratId,
+          framingId,
+          lz.window_size ?? 32768,
+          lz.min_match ?? 4,
+          lz.max_match ?? 258,
+          lz.max_chain ?? 32,
+          lz.lazy_match === false ? 0 : 1
+        )
+      );
     } else {
       handle = this._withInputBytes(corpusBytes, (ptr, len) =>
         this.exp.ecdc_wasm_train(

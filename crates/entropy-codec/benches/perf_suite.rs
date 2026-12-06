@@ -16,7 +16,8 @@ use std::time::Instant;
 
 use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, AlphabetKind, ByteBpeTokenizer,
-    CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer, Tokenizer,
+    CodeStrategy, CodecConfig, CompiledCodec, Framing, Lz77Config, MarkovConfig, MarkovTrainer,
+    Tokenizer,
 };
 
 #[link(name = "z")]
@@ -111,11 +112,32 @@ fn main() {
                     };
 
                 for &(frame_name, framing) in framings {
-                    let row = bench_bytes(name, data, order, strat_name, strategy, frame_name, framing);
+                    let row = bench_bytes(name, data, order, strat_name, strategy, frame_name, framing, None);
                     print_row(&row);
                     rows.push(row);
                 }
             }
+        }
+
+        // Integrated LZ77 + Markov variants (sub-byte backreferences + Markov literal entropy)
+        for &(order, strat_name, strategy, lz) in &[
+            (1usize, "Huffman+LZ77", CodeStrategy::CanonicalHuffman, Lz77Config::default()),
+            (1usize, "Huff+LZ77-Fast", CodeStrategy::CanonicalHuffman, Lz77Config::fast()),
+            (2usize, "Huffman+LZ77", CodeStrategy::CanonicalHuffman, Lz77Config::default()),
+            (2usize, "Range+LZ77", CodeStrategy::Range, Lz77Config::default()),
+        ] {
+            let row = bench_bytes(
+                name,
+                data,
+                order,
+                strat_name,
+                strategy,
+                "LenDecl",
+                Framing::LengthDeclared,
+                Some(lz),
+            );
+            print_row(&row);
+            rows.push(row);
         }
 
         // Deflate (L1 fast, L6 default) and bzip2 (L9) baselines
@@ -129,16 +151,31 @@ fn main() {
         rows.push(bz_row);
     }
 
-    // 2. Multilingual UTF-8 benchmark + deflate/bz2 baselines
+    // 2. Multilingual UTF-8 benchmark + LZ77 + deflate/bz2 baselines
     for &order in &[0usize, 1] {
         for &(strat_name, strategy) in &[
             ("Huffman", CodeStrategy::CanonicalHuffman),
             ("GarsiaWachs", CodeStrategy::GarsiaWachs),
         ] {
-            let row = bench_utf8("UTF-8 Multi", &corpora.utf8_corpus, order, strat_name, strategy);
+            let row = bench_utf8("UTF-8 Multi", &corpora.utf8_corpus, order, strat_name, strategy, None);
             print_row(&row);
             rows.push(row);
         }
+    }
+    for &(strat_name, strategy) in &[
+        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman),
+        ("Range+LZ77", CodeStrategy::Range),
+    ] {
+        let row = bench_utf8(
+            "UTF-8 Multi",
+            &corpora.utf8_corpus,
+            1,
+            strat_name,
+            strategy,
+            Some(Lz77Config::default().with_min_match(3)),
+        );
+        print_row(&row);
+        rows.push(row);
     }
     for &(label, level) in &[("Deflate-L1", 1), ("Deflate-L6", 6)] {
         let row = bench_deflate("UTF-8 Multi", corpora.utf8_corpus.as_bytes(), label, level);
@@ -150,10 +187,12 @@ fn main() {
     rows.push(utf8_bz);
 
     // 3. Short-Record / Key Compression (512 independent ~56B records)
-    //    Demonstrates per-record compression where pre-trained Markov codecs beat deflate/bz2!
-    for &(strat_name, strategy, framing, frame_name) in &[
-        ("Huffman", CodeStrategy::CanonicalHuffman, Framing::LengthDeclared, "LenDecl"),
-        ("GarsiaWachs", CodeStrategy::GarsiaWachs, Framing::EosDelimited, "EOS"),
+    //    Demonstrates per-record compression where pre-trained Markov codecs beat deflate/bz2,
+    //    and verifies LZ77 cost-aware matching incurs minimal overhead on tiny payloads.
+    for &(strat_name, strategy, framing, frame_name, lz) in &[
+        ("Huffman", CodeStrategy::CanonicalHuffman, Framing::LengthDeclared, "LenDecl", None),
+        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Framing::LengthDeclared, "LenDecl", Some(Lz77Config::small_window(4096))),
+        ("GarsiaWachs", CodeStrategy::GarsiaWachs, Framing::EosDelimited, "EOS", None),
     ] {
         let row = bench_short_records_ecdc(
             "Short Keys (56B)",
@@ -163,6 +202,7 @@ fn main() {
             strategy,
             frame_name,
             framing,
+            lz,
         );
         print_row(&row);
         rows.push(row);
@@ -173,6 +213,63 @@ fn main() {
     let short_bz = bench_short_records_bzip2("Short Keys (56B)", &corpora.short_records, "Bzip2-L9", 9);
     print_row(&short_bz);
     rows.push(short_bz);
+
+    // 3b. Small Structured JSON Payloads (256 independent ~256B records with internal repeats)
+    for &(strat_name, strategy, lz) in &[
+        ("Huffman", CodeStrategy::CanonicalHuffman, None),
+        ("Range", CodeStrategy::Range, None),
+        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Some(Lz77Config::small_window(4096))),
+        ("Range+LZ77", CodeStrategy::Range, Some(Lz77Config::small_window(4096))),
+    ] {
+        let row = bench_short_records_ecdc(
+            "Small JSON 256B",
+            &corpora.small_json_records,
+            2,
+            strat_name,
+            strategy,
+            "LenDecl",
+            Framing::LengthDeclared,
+            lz,
+        );
+        print_row(&row);
+        rows.push(row);
+    }
+    let sjson_def = bench_short_records_deflate("Small JSON 256B", &corpora.small_json_records, "Deflate-L6", 6);
+    print_row(&sjson_def);
+    rows.push(sjson_def);
+    let sjson_bz = bench_short_records_bzip2("Small JSON 256B", &corpora.small_json_records, "Bzip2-L9", 9);
+    print_row(&sjson_bz);
+    rows.push(sjson_bz);
+
+    // 3c. Large Payload (512 KiB structured JSON log stream)
+    for &(strat_name, strategy, lz) in &[
+        ("Huffman", CodeStrategy::CanonicalHuffman, None),
+        ("Range", CodeStrategy::Range, None),
+        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Some(Lz77Config::default())),
+        ("Huff+LZ77-Fast", CodeStrategy::CanonicalHuffman, Some(Lz77Config::fast())),
+        ("Range+LZ77", CodeStrategy::Range, Some(Lz77Config::default())),
+    ] {
+        let row = bench_bytes(
+            "Large JSON 512K",
+            &corpora.large_json_512k,
+            2,
+            strat_name,
+            strategy,
+            "LenDecl",
+            Framing::LengthDeclared,
+            lz,
+        );
+        print_row(&row);
+        rows.push(row);
+    }
+    for &(label, level) in &[("Deflate-L1", 1), ("Deflate-L6", 6)] {
+        let row = bench_deflate("Large JSON 512K", &corpora.large_json_512k, label, level);
+        print_row(&row);
+        rows.push(row);
+    }
+    let large_bz = bench_bzip2("Large JSON 512K", &corpora.large_json_512k, "Bzip2-L9", 9);
+    print_row(&large_bz);
+    rows.push(large_bz);
 
     // 4. BPE LLM Token Stream benchmark
     for &order in &[0usize, 1] {
@@ -203,6 +300,8 @@ struct Corpora {
     byte_corpora: Vec<(&'static str, Vec<u8>)>,
     utf8_corpus: String,
     short_records: Vec<Vec<u8>>,
+    small_json_records: Vec<Vec<u8>>,
+    large_json_512k: Vec<u8>,
     bpe_source: Vec<u8>,
 }
 
@@ -275,6 +374,37 @@ with zero heap allocations on the hot path.\n";
         short_records.push(key.into_bytes());
     }
 
+    // 256 realistic ~256-byte structured JSON payloads with internal repeated keys/paths
+    let mut small_json_records = Vec::with_capacity(256);
+    for i in 0..256usize {
+        let rec = format!(
+            "{{\"event\":\"http.request\",\"service\":\"edge-gateway\",\"region\":\"us-east-1\",\"req_id\":\"req_{:06x}\",\"upstream\":{{\"service\":\"edge-gateway\",\"region\":\"us-east-1\",\"path\":\"{}\",\"status\":{}}},\"audit\":{{\"service\":\"edge-gateway\",\"path\":\"{}\"}}}}",
+            (i.wrapping_mul(2654435761)) & 0xFFFFFF,
+            paths[i % paths.len()],
+            statuses[i % statuses.len()],
+            paths[i % paths.len()],
+        );
+        small_json_records.push(rec.into_bytes());
+    }
+
+    // Large 512 KiB JSON log stream
+    let mut large_json_512k = Vec::with_capacity(524_288);
+    let mut lseq = 0usize;
+    while large_json_512k.len() < 524_288 {
+        let line = format!(
+            "{{\"ts\":1733320{:04},\"req_id\":\"req_{:06x}\",\"method\":\"{}\",\"path\":\"{}\",\"status\":{},\"latency_ms\":{},\"region\":\"us-east-1\",\"agent\":\"entropy-codec-bench/0.1\"}}\n",
+            lseq % 10000,
+            (lseq.wrapping_mul(2654435761)) & 0xFFFFFF,
+            methods[lseq % methods.len()],
+            paths[lseq % paths.len()],
+            statuses[lseq % statuses.len()],
+            (lseq * 11) % 180 + 2
+        );
+        large_json_512k.extend_from_slice(line.as_bytes());
+        lseq += 1;
+    }
+    large_json_512k.truncate(524_288);
+
     let bpe_source = english[..16384].to_vec();
 
     Corpora {
@@ -285,6 +415,8 @@ with zero heap allocations on the hot path.\n";
         ],
         utf8_corpus,
         short_records,
+        small_json_records,
+        large_json_512k,
         bpe_source,
     }
 }
@@ -466,6 +598,7 @@ fn bench_short_records_ecdc(
     strategy: CodeStrategy,
     frame_name: &str,
     framing: Framing,
+    lz77: Option<Lz77Config>,
 ) -> BenchRow {
     let t_train = Instant::now();
     let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
@@ -473,19 +606,20 @@ fn bench_short_records_ecdc(
         trainer.feed_bytes(r);
     }
     let model = trainer.build().unwrap();
-    let codec = CompiledCodec::compile(
-        &model,
-        CodecConfig::default()
-            .with_strategy(strategy)
-            .with_framing(framing),
-    )
-    .unwrap();
+    let mut ccfg = CodecConfig::default()
+        .with_strategy(strategy)
+        .with_framing(framing);
+    if let Some(lz) = lz77 {
+        ccfg = ccfg.with_lz77(lz);
+    }
+    let codec = CompiledCodec::compile(&model, ccfg).unwrap();
     let train_compile_ms = t_train.elapsed().as_secs_f64() * 1000.0;
 
     let total_raw: usize = records.iter().map(|r| r.len()).sum();
+    let max_rec = records.iter().map(|r| r.len()).max().unwrap_or(64);
     let mut enc_list: Vec<Vec<u8>> = Vec::with_capacity(records.len());
-    let mut enc_buf = [0u8; 256];
-    let mut dec_buf = [0u8; 256];
+    let mut enc_buf = vec![0u8; max_rec * 3 + 64];
+    let mut dec_buf = vec![0u8; max_rec + 16];
 
     for r in records {
         let n = if framing == Framing::EosDelimited {
@@ -542,8 +676,15 @@ fn bench_short_records_ecdc(
         order: format!("k={}", order),
         strategy: strat_name.to_string(),
         framing: frame_name.to_string(),
-        kind: if strategy.is_sort_preserving() { "sort" } else { "ecdc" }.to_string(),
-        sort_preserving: strategy.is_sort_preserving(),
+        kind: if codec.lz77().is_some() {
+            "lz77"
+        } else if codec.is_sort_preserving() {
+            "sort"
+        } else {
+            "ecdc"
+        }
+        .to_string(),
+        sort_preserving: codec.is_sort_preserving(),
         raw_bytes: total_raw,
         encoded_bytes: total_enc,
         compression_ratio: total_raw as f64 / total_enc.max(1) as f64,
@@ -569,8 +710,9 @@ fn bench_short_records_deflate(
     level: c_int,
 ) -> BenchRow {
     let total_raw: usize = records.iter().map(|r| r.len()).sum();
-    let mut enc_buf = [0u8; 512];
-    let mut dec_buf = [0u8; 256];
+    let max_rec = records.iter().map(|r| r.len()).max().unwrap_or(64);
+    let mut enc_buf = vec![0u8; max_rec * 2 + 128];
+    let mut dec_buf = vec![0u8; max_rec + 16];
     let mut enc_list = Vec::with_capacity(records.len());
     for r in records {
         let n = deflate_compress(r, &mut enc_buf, level);
@@ -635,8 +777,9 @@ fn bench_short_records_bzip2(
     level: c_int,
 ) -> BenchRow {
     let total_raw: usize = records.iter().map(|r| r.len()).sum();
-    let mut enc_buf = [0u8; 1024];
-    let mut dec_buf = [0u8; 256];
+    let max_rec = records.iter().map(|r| r.len()).max().unwrap_or(64);
+    let mut enc_buf = vec![0u8; max_rec * 2 + 1024];
+    let mut dec_buf = vec![0u8; max_rec + 16];
     let mut enc_list = Vec::with_capacity(records.len());
     for r in records {
         let n = bzip2_compress(r, &mut enc_buf, level);
@@ -702,6 +845,7 @@ fn bench_bytes(
     strategy: CodeStrategy,
     frame_name: &str,
     framing: Framing,
+    lz77: Option<Lz77Config>,
 ) -> BenchRow {
     let t_train = Instant::now();
     let mut trainer = MarkovTrainer::new(MarkovConfig {
@@ -714,13 +858,13 @@ fn bench_bytes(
     .unwrap();
     trainer.feed_bytes(data);
     let model = trainer.build().unwrap();
-    let codec = CompiledCodec::compile(
-        &model,
-        CodecConfig::default()
-            .with_strategy(strategy)
-            .with_framing(framing),
-    )
-    .unwrap();
+    let mut ccfg = CodecConfig::default()
+        .with_strategy(strategy)
+        .with_framing(framing);
+    if let Some(lz) = lz77 {
+        ccfg = ccfg.with_lz77(lz);
+    }
+    let codec = CompiledCodec::compile(&model, ccfg).unwrap();
     let train_compile_ms = t_train.elapsed().as_secs_f64() * 1000.0;
 
     let mut enc_buf = vec![0u8; data.len() * 3 + 64];
@@ -781,8 +925,15 @@ fn bench_bytes(
         order: format!("k={}", order),
         strategy: strat_name.to_string(),
         framing: frame_name.to_string(),
-        kind: if strategy.is_sort_preserving() { "sort" } else { "ecdc" }.to_string(),
-        sort_preserving: strategy.is_sort_preserving(),
+        kind: if codec.lz77().is_some() {
+            "lz77"
+        } else if codec.is_sort_preserving() {
+            "sort"
+        } else {
+            "ecdc"
+        }
+        .to_string(),
+        sort_preserving: codec.is_sort_preserving(),
         raw_bytes: data.len(),
         encoded_bytes: enc_len,
         compression_ratio: data.len() as f64 / enc_len.max(1) as f64,
@@ -807,18 +958,19 @@ fn bench_utf8(
     order: usize,
     strat_name: &str,
     strategy: CodeStrategy,
+    lz77: Option<Lz77Config>,
 ) -> BenchRow {
     let t_train = Instant::now();
     let mut trainer = MarkovTrainer::new(MarkovConfig::utf8(order)).unwrap();
     trainer.feed_str(text);
     let model = trainer.build().unwrap();
-    let codec = CompiledCodec::compile(
-        &model,
-        CodecConfig::default()
-            .with_strategy(strategy)
-            .with_framing(Framing::EosDelimited),
-    )
-    .unwrap();
+    let mut ccfg = CodecConfig::default()
+        .with_strategy(strategy)
+        .with_framing(Framing::EosDelimited);
+    if let Some(lz) = lz77 {
+        ccfg = ccfg.with_lz77(lz);
+    }
+    let codec = CompiledCodec::compile(&model, ccfg).unwrap();
     let train_compile_ms = t_train.elapsed().as_secs_f64() * 1000.0;
 
     let enc = codec.encode_str_eos(text).unwrap();
@@ -851,8 +1003,15 @@ fn bench_utf8(
         order: format!("k={}", order),
         strategy: strat_name.to_string(),
         framing: "EOS".to_string(),
-        kind: if strategy.is_sort_preserving() { "sort" } else { "ecdc" }.to_string(),
-        sort_preserving: strategy.is_sort_preserving(),
+        kind: if codec.lz77().is_some() {
+            "lz77"
+        } else if codec.is_sort_preserving() {
+            "sort"
+        } else {
+            "ecdc"
+        }
+        .to_string(),
+        sort_preserving: codec.is_sort_preserving(),
         raw_bytes: text.len(),
         encoded_bytes: enc.len(),
         compression_ratio: text.len() as f64 / enc.len().max(1) as f64,
@@ -923,8 +1082,15 @@ fn bench_bpe_tokens(
         order: format!("k={}", order),
         strategy: strat_name.to_string(),
         framing: "LenDecl".to_string(),
-        kind: if strategy.is_sort_preserving() { "sort" } else { "ecdc" }.to_string(),
-        sort_preserving: strategy.is_sort_preserving(),
+        kind: if codec.lz77().is_some() {
+            "lz77"
+        } else if codec.is_sort_preserving() {
+            "sort"
+        } else {
+            "ecdc"
+        }
+        .to_string(),
+        sort_preserving: codec.is_sort_preserving(),
         raw_bytes: raw_bytes.len(),
         encoded_bytes: enc.len(),
         compression_ratio: raw_bytes.len() as f64 / enc.len().max(1) as f64,
@@ -1054,6 +1220,7 @@ fn render_html(rows: &[BenchRow]) -> String {
   .pill {{ display:inline-block; padding:2px 7px; border-radius:999px; font-size:0.72rem; font-weight:600; }}
   .pill.sort {{ background:rgba(52,211,153,0.15); color:var(--green); border:1px solid rgba(52,211,153,0.4); }}
   .pill.ecdc {{ background:rgba(56,189,248,0.15); color:var(--accent); border:1px solid rgba(56,189,248,0.4); }}
+  .pill.lz77 {{ background:rgba(192,132,252,0.18); color:#c084fc; border:1px solid rgba(192,132,252,0.45); }}
   .pill.baseline {{ background:rgba(251,191,36,0.15); color:var(--amber); border:1px solid rgba(251,191,36,0.45); }}
   svg {{ width:100%; height:auto; display:block; }}
 </style>
@@ -1082,6 +1249,7 @@ fn render_html(rows: &[BenchRow]) -> String {
         <select id="f-kind">
           <option value="all">All (ecdc + Baselines)</option>
           <option value="ecdc">ecdc (Huffman)</option>
+          <option value="lz77">ecdc (LZ77 + Markov)</option>
           <option value="sort">ecdc (Sort-Preserving)</option>
           <option value="baseline">Baselines (deflate / bzip2)</option>
         </select>
@@ -1095,7 +1263,7 @@ fn render_html(rows: &[BenchRow]) -> String {
       <div id="chart-throughput"></div>
     </div>
     <div class="card">
-      <h2>Compression Ratio <span style="font-size:0.76rem;color:var(--muted)">Green = Sort-Preserving &middot; Cyan = Huffman &middot; Amber = Baseline</span></h2>
+      <h2>Compression Ratio <span style="font-size:0.76rem;color:var(--muted)">Purple = LZ77+Markov &middot; Green = Sort-Preserving &middot; Cyan = Huffman &middot; Amber = Baseline</span></h2>
       <div id="chart-ratio"></div>
     </div>
   </div>
@@ -1171,7 +1339,7 @@ function renderRatioChart(containerId, items) {{
   items.forEach((it, idx) => {{
     const y = padT + idx * rowH;
     const label = `${{it.corpus}} ${{it.order === '—' ? '' : it.order + ' '}}${{it.strategy}}`;
-    const color = it.kind === 'baseline' ? '#fbbf24' : (it.kind === 'sort' ? '#34d399' : '#38bdf8');
+    const color = it.kind === 'baseline' ? '#fbbf24' : (it.kind === 'lz77' ? '#c084fc' : (it.kind === 'sort' ? '#34d399' : '#38bdf8'));
     const w = Math.max(2, (it.compression_ratio / maxVal) * barArea);
     svg += `<text x="${{padL - 8}}" y="${{y + 16}}" fill="#8b9bb4" font-size="10.2" font-family="ui-monospace,monospace" text-anchor="end">${{label}}</text>`;
     svg += `<rect x="${{padL}}" y="${{y + 5}}" width="${{w.toFixed(1)}}" height="15" rx="3" fill="${{color}}"><title>${{label}}: ${{it.compression_ratio.toFixed(2)}}x</title></rect>`;

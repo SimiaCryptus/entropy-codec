@@ -57,6 +57,7 @@ gcc -O2 -I crates/entropy-codec-ffi/include your_app.c \
 
 ### Training, Loading & Saving
 - `ecdc_train_bytes(corpus_ptr, corpus_len, order, max_states, strategy, framing, &out_codec)`
+- `ecdc_train_bytes_lz77(corpus_ptr, corpus_len, order, max_states, strategy, framing, lz77_cfg_or_null, &out_codec)` — trains a byte-alphabet Markov codec with optional integrated LZ77 sliding-window compression (`EcdcLz77Config`; zero fields use defaults).
 - `ecdc_codec_load(data_ptr, data_len, &out_codec)`
 - `ecdc_codec_save(codec, out_ptr, out_cap, &out_len)`
 - `ecdc_codec_free(codec)`

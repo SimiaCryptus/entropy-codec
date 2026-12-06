@@ -49,6 +49,14 @@ export class NativeBackend {
       if (nn.weight_decay != null) params.set('nn_weight_decay', String(nn.weight_decay));
       if (nn.seed != null) params.set('nn_seed', String(nn.seed));
     }
+    if (opts.lz77 && opts.strategy !== 'neural') {
+      params.set('lz77', '1');
+      if (opts.lz77.window_size != null) params.set('lz77_window', String(opts.lz77.window_size));
+      if (opts.lz77.min_match != null) params.set('lz77_min_match', String(opts.lz77.min_match));
+      if (opts.lz77.max_match != null) params.set('lz77_max_match', String(opts.lz77.max_match));
+      if (opts.lz77.max_chain != null) params.set('lz77_max_chain', String(opts.lz77.max_chain));
+      if (opts.lz77.lazy_match != null) params.set('lz77_lazy', opts.lz77.lazy_match ? '1' : '0');
+    }
     return this._fetchJson(`/api/train?${params}`, {
       method: 'POST',
       body: corpusBytes,

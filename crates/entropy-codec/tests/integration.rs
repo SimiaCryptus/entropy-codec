@@ -1254,3 +1254,193 @@ fn fuzzy_huffman_roundtrip_serialization_and_parity() {
         assert_eq!(m_canon.total_bits, m_fuzzy.total_bits);
     }
 }
+
+
+#[test]
+fn lz77_roundtrip_all_strategies_framings_and_ecdc_serialization() {
+    use entropy_codec::Lz77Config;
+
+    let corpus = b"The quick brown fox jumps over the lazy dog. \
+The quick brown fox jumps over the lazy dog! \
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+{\"id\":12345,\"status\":\"ok\",\"path\":\"/api/v1/items\"}\n\
+{\"id\":12346,\"status\":\"ok\",\"path\":\"/api/v1/items\"}\n"
+        .repeat(4);
+
+    let lz = Lz77Config::default()
+        .with_window_size(4096)
+        .with_min_match(4)
+        .with_max_match(258)
+        .with_max_chain(32)
+        .with_lazy_match(true);
+
+    let strategies = [
+        CodeStrategy::CanonicalHuffman,
+        CodeStrategy::FuzzyHuffman,
+        CodeStrategy::GarsiaWachs,
+        CodeStrategy::GilbertMoore,
+        CodeStrategy::Arithmetic,
+        CodeStrategy::Range,
+    ];
+
+    for &order in &[0usize, 1, 2] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(&corpus);
+        let model = trainer.build().unwrap();
+
+        for &strategy in &strategies {
+            for &framing in &[Framing::LengthDeclared, Framing::EosDelimited] {
+                let codec = CompiledCodec::compile(
+                    &model,
+                    CodecConfig::default()
+                        .with_strategy(strategy)
+                        .with_framing(framing)
+                        .with_lz77(lz),
+                )
+                .unwrap();
+
+                assert_eq!(codec.lz77(), Some(lz));
+                assert!(!codec.is_sort_preserving());
+
+                // Round-trip via .ecdc serialization
+                let ecdc_bytes = codec.to_bytes();
+                let reloaded = CompiledCodec::from_bytes(&ecdc_bytes).unwrap();
+                assert_eq!(reloaded.lz77(), Some(lz));
+                assert!(!reloaded.is_sort_preserving());
+
+                // Round-trip on large repetitive payload, overlapping RLE, and tiny payload
+                for payload in [
+                    corpus.as_slice(),
+                    b"a".repeat(300).as_slice(),
+                    b"xyz".repeat(120).as_slice(),
+                    b"short".as_slice(),
+                    b"".as_slice(),
+                ] {
+                    if framing == Framing::EosDelimited {
+                        let enc = reloaded.encode_bytes_eos(payload).unwrap();
+                        let dec = reloaded.decode_bytes_eos(&enc).unwrap();
+                        assert_eq!(dec, payload);
+
+                        let mut slice_buf = vec![0u8; payload.len() * 3 + 64];
+                        let n = reloaded.encode_bytes_into_eos(payload, &mut slice_buf).unwrap();
+                        assert_eq!(&slice_buf[..n], enc.as_slice());
+                    } else {
+                        let enc = reloaded.encode_bytes(payload).unwrap();
+                        let dec = reloaded.decode_bytes_exact(&enc, payload.len()).unwrap();
+                        assert_eq!(dec, payload);
+
+                        let mut slice_buf = vec![0u8; payload.len() * 3 + 64];
+                        let n = reloaded.encode_bytes_into(payload, &mut slice_buf).unwrap();
+                        assert_eq!(&slice_buf[..n], enc.as_slice());
+
+                        let mut dec_buf = vec![0u8; payload.len()];
+                        reloaded
+                            .decode_bytes_into_exact(&enc, &mut dec_buf)
+                            .unwrap();
+                        assert_eq!(dec_buf, payload);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn lz77_improves_large_repetitive_payloads_and_stays_compact_on_small_payloads() {
+    use entropy_codec::Lz77Config;
+
+    let mut large = Vec::new();
+    for i in 0..200usize {
+        large.extend_from_slice(
+            format!(
+                "{{\"ts\":1733318{:03},\"method\":\"GET\",\"path\":\"/api/v1/items\",\"status\":200,\"region\":\"us-east-1\"}}\n",
+                i
+            )
+            .as_bytes(),
+        );
+    }
+
+    let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(2)).unwrap();
+    trainer.feed_bytes(&large);
+    let model = trainer.build().unwrap();
+
+    let plain = CompiledCodec::compile(&model, CodecConfig::huffman()).unwrap();
+    let lz_codec = CompiledCodec::compile(
+        &model,
+        CodecConfig::huffman().with_lz77(Lz77Config::default()),
+    )
+    .unwrap();
+
+    let plain_enc = plain.encode_bytes(&large).unwrap();
+    let lz_enc = lz_codec.encode_bytes(&large).unwrap();
+    assert_eq!(
+        lz_codec.decode_bytes_exact(&lz_enc, large.len()).unwrap(),
+        large
+    );
+    // On repetitive JSON logs, LZ77+Markov should compress dramatically smaller than pure Markov
+    assert!(
+        lz_enc.len() * 2 < plain_enc.len(),
+        "expected LZ77 ({} B) to be < half of plain Markov ({} B)",
+        lz_enc.len(),
+        plain_enc.len()
+    );
+
+    // On a tiny 40-byte payload with no repeats, LZ77 overhead should be minimal (<= 2 bytes)
+    let tiny = b"{\"ts\":1733318001,\"method\":\"GET\"}";
+    let plain_tiny = plain.encode_bytes(tiny).unwrap();
+    let lz_tiny = lz_codec.encode_bytes(tiny).unwrap();
+    assert_eq!(
+        lz_codec.decode_bytes_exact(&lz_tiny, tiny.len()).unwrap(),
+        tiny
+    );
+    assert!(
+        lz_tiny.len() <= plain_tiny.len() + 2,
+        "expected minimal LZ77 overhead on tiny payload: lz={} vs plain={}",
+        lz_tiny.len(),
+        plain_tiny.len()
+    );
+
+    // Analysis metrics reflect LZ77 compression
+    let m_plain = evaluate_codec_bytes(&plain, &large).unwrap();
+    let m_lz = evaluate_codec_bytes(&lz_codec, &large).unwrap();
+    assert!(m_lz.compression_ratio > m_plain.compression_ratio * 2.0);
+}
+
+#[test]
+fn lz77_utf8_tokens_and_words_roundtrip() {
+    use entropy_codec::{Lz77Config, WordDictionary};
+
+    let lz = Lz77Config::default().with_min_match(3).with_window_size(2048);
+
+    // UTF-8
+    let text = "Hello world! こんにちは世界! Hello world! こんにちは世界! ".repeat(8);
+    let mut t_utf8 = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+    t_utf8.feed_str(&text);
+    let c_utf8 = CompiledCodec::compile(
+        &t_utf8.build().unwrap(),
+        CodecConfig::range()
+            .with_framing(Framing::EosDelimited)
+            .with_lz77(lz),
+    )
+    .unwrap();
+    let enc = c_utf8.encode_str_eos(&text).unwrap();
+    assert_eq!(c_utf8.decode_str_eos(&enc).unwrap(), text);
+
+    // Words
+    let prose = b"the quick brown fox jumps over the lazy dog and the quick brown fox jumps over the lazy dog ".repeat(6);
+    let dict = WordDictionary::train(&prose, 128, 1);
+    let mut t_words = MarkovTrainer::new(MarkovConfig::words(dict.vocab_size(), 1)).unwrap();
+    t_words.feed_words(&prose, &dict);
+    let c_words = CompiledCodec::compile_words(
+        &t_words.build().unwrap(),
+        dict,
+        CodecConfig::huffman()
+            .with_framing(Framing::EosDelimited)
+            .with_lz77(lz),
+    )
+    .unwrap();
+    let (w_enc, w_cnt) = c_words.encode_words_eos(&prose).unwrap();
+    assert_eq!(c_words.decode_words_eos(&w_enc).unwrap(), prose);
+    let (w_enc_len, _) = c_words.encode_words(&prose).unwrap();
+    assert_eq!(c_words.decode_words_exact(&w_enc_len, w_cnt).unwrap(), prose);
+}

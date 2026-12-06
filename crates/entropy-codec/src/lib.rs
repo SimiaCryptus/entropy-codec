@@ -24,6 +24,7 @@ pub mod codec;
 pub mod error;
 pub mod format;
 pub mod histogram;
+pub mod lz77;
 pub mod model;
 pub mod neural;
 pub mod wire;
@@ -46,6 +47,10 @@ pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
 pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder};
 pub use error::CodecError;
 pub use histogram::{BitLengthHistogram, HistogramFormat};
+pub use lz77::{
+    Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH, DEFAULT_LZ77_MIN_MATCH,
+    DEFAULT_LZ77_WINDOW_SIZE, MAX_LZ77_MATCH_LIMIT, MAX_LZ77_WINDOW_SIZE, MIN_LZ77_WINDOW_SIZE,
+};
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
 pub use wire::{

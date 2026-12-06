@@ -187,7 +187,25 @@ pub fn trace_surprisal(
     let mut max_bits = 0u8;
     let mut max_surprisal_bits = 0.0f64;
 
-    if let Some(model) = codec.neural_model() {
+    if let Some(lz) = codec.lz77() {
+        for (index, symbol, st, surprisal_bits) in codec.trace_lz77_symbols(symbols, lz)? {
+            let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+            total_bits += surprisal_bits;
+            if code_bits > max_bits {
+                max_bits = code_bits;
+            }
+            if surprisal_bits > max_surprisal_bits {
+                max_surprisal_bits = surprisal_bits;
+            }
+            entries.push(SurprisalEntry {
+                index,
+                symbol,
+                state: st,
+                code_bits,
+                surprisal_bits,
+            });
+        }
+    } else if let Some(model) = codec.neural_model() {
         let mut ctx = alloc::vec![model.bos_id(); model.config.context_len];
         let mut ws = model.new_workspace();
         for (index, &symbol) in symbols.iter().enumerate() {
