@@ -16,6 +16,8 @@ pub enum CodeStrategy {
     Arithmetic,
     /// Byte-renormalizing carry-propagating range coder (high-throughput fractional bits, strictly sort-preserving).
     Range,
+    /// Small 1-3 layer neural network (with 0-1 self-attention layers) + arithmetic coder (strictly sort-preserving).
+    Neural,
 }
 
 impl CodeStrategy {
@@ -27,12 +29,18 @@ impl CodeStrategy {
                 | CodeStrategy::GarsiaWachs
                 | CodeStrategy::Arithmetic
                 | CodeStrategy::Range
+                | CodeStrategy::Neural
         )
     }
 
     #[inline]
     pub fn is_arithmetic(&self) -> bool {
         matches!(self, CodeStrategy::Arithmetic | CodeStrategy::Range)
+    }
+
+    #[inline]
+    pub fn is_neural(&self) -> bool {
+        matches!(self, CodeStrategy::Neural)
     }
 }
 
@@ -99,9 +107,9 @@ impl Codebook {
             CodeStrategy::CanonicalHuffman => build_canonical_huffman(weighted_leaves, max_len),
             CodeStrategy::GilbertMoore => build_gilbert_moore(weighted_leaves, max_len),
             CodeStrategy::GarsiaWachs => build_garsia_wachs(weighted_leaves, max_len),
-            CodeStrategy::Arithmetic | CodeStrategy::Range => {
+            CodeStrategy::Arithmetic | CodeStrategy::Range | CodeStrategy::Neural => {
                 return Err(CodecError::InvalidConfig(
-                    "Codebook::build only supports prefix-free strategies; use CompiledCodec::compile for Arithmetic/Range",
+                    "Codebook::build only supports prefix-free strategies; use CompiledCodec::compile / train_neural",
                 ));
             }
         };

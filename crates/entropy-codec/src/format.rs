@@ -4,10 +4,14 @@ use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
 use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
+use crate::neural::{
+    AttentionWeights, LinearLayer, NeuralActivation, NeuralConfig, NeuralModel,
+};
 
 const MAGIC: &[u8; 4] = b"ECDC";
 const FORMAT_VERSION_V1: u8 = 1;
 const FORMAT_VERSION_V2: u8 = 2;
+const FORMAT_VERSION_V3: u8 = 3;
 
 impl CompiledCodec {
     /// Serializes this compiled codec into the versioned `.ecdc` binary format with CRC-32 integrity check.
@@ -19,7 +23,10 @@ impl CompiledCodec {
         let mut out = Vec::with_capacity(256 + num_states * 64);
 
         let is_v2 = self.strategy.is_arithmetic();
-        let version = if is_v2 {
+        let is_v3 = self.strategy.is_neural();
+        let version = if is_v3 {
+            FORMAT_VERSION_V3
+        } else if is_v2 {
             FORMAT_VERSION_V2
         } else {
             FORMAT_VERSION_V1
@@ -35,8 +42,9 @@ impl CompiledCodec {
             CodeStrategy::GarsiaWachs => 2u8,
             CodeStrategy::Arithmetic => 3u8,
             CodeStrategy::Range => 4u8,
+            CodeStrategy::Neural => 5u8,
         };
-        let strategy_bits = if is_v2 { 0u8 } else { strategy_id };
+        let strategy_bits = if is_v2 || is_v3 { 0u8 } else { strategy_id };
         let (alpha_bits, vocab_size) = match self.alphabet {
             AlphabetKind::Bytes => (0u8, 0u32),
             AlphabetKind::Utf8 => (1u8, 0u32),
@@ -54,7 +62,7 @@ impl CompiledCodec {
         out.push(self.order.min(255) as u8);
         out.push(self.max_code_len);
         out.push(self.root_bits);
-        if is_v2 {
+        if is_v2 || is_v3 {
             out.push(strategy_id);
             out.push(self.cdf_bits);
             out.push(0u8);
@@ -118,6 +126,43 @@ impl CompiledCodec {
                     }
                 }
             }
+            CodecBackend::Neural(model) => {
+                let cfg = &model.config;
+                out.push(cfg.num_layers as u8);
+                out.push(cfg.attention_layers as u8);
+                out.push(cfg.num_heads as u8);
+                out.push(cfg.context_len as u8);
+                out.extend_from_slice(&(cfg.embed_dim as u16).to_le_bytes());
+                out.extend_from_slice(&(cfg.hidden_dim as u16).to_le_bytes());
+                out.push(cfg.activation.to_id());
+                out.extend_from_slice(&cfg.learning_rate.to_le_bytes());
+                out.extend_from_slice(&(cfg.epochs as u16).to_le_bytes());
+                out.extend_from_slice(&(cfg.batch_size as u16).to_le_bytes());
+                out.extend_from_slice(&cfg.weight_decay.to_le_bytes());
+                out.extend_from_slice(&cfg.seed.to_le_bytes());
+                out.extend_from_slice(&model.final_train_loss.to_le_bytes());
+
+                out.extend_from_slice(&(model.leaves.len() as u32).to_le_bytes());
+                for &leaf in &model.leaves {
+                    write_leaf(&mut out, leaf);
+                }
+
+                write_f32_slice(&mut out, &model.token_emb);
+                write_f32_slice(&mut out, &model.pos_emb);
+                if let Some(ref attn) = model.attention {
+                    write_f32_slice(&mut out, &attn.norm_gamma);
+                    write_f32_slice(&mut out, &attn.wq);
+                    write_f32_slice(&mut out, &attn.wk);
+                    write_f32_slice(&mut out, &attn.wv);
+                    write_f32_slice(&mut out, &attn.wo);
+                }
+                for layer in &model.mlp_layers {
+                    write_f32_slice(&mut out, &layer.weight);
+                    write_f32_slice(&mut out, &layer.bias);
+                }
+                write_f32_slice(&mut out, &model.lm_head.weight);
+                write_f32_slice(&mut out, &model.lm_head.bias);
+            }
         }
 
         let crc = crc32(&out);
@@ -147,7 +192,10 @@ impl CompiledCodec {
             return Err(CodecError::InvalidFormat("bad magic bytes"));
         }
         let version = cur.read_u8()?;
-        if version != FORMAT_VERSION_V1 && version != FORMAT_VERSION_V2 {
+        if version != FORMAT_VERSION_V1
+            && version != FORMAT_VERSION_V2
+            && version != FORMAT_VERSION_V3
+        {
             return Err(CodecError::InvalidFormat("unsupported format version"));
         }
 
@@ -181,7 +229,8 @@ impl CompiledCodec {
                 2 => CodeStrategy::GarsiaWachs,
                 3 => CodeStrategy::Arithmetic,
                 4 => CodeStrategy::Range,
-                _ => return Err(CodecError::InvalidFormat("unknown v2 code strategy")),
+                5 => CodeStrategy::Neural,
+                _ => return Err(CodecError::InvalidFormat("unknown v2/v3 code strategy")),
             }
         };
 
@@ -235,6 +284,125 @@ impl CompiledCodec {
         } else {
             None
         };
+
+        if strategy.is_neural() {
+            let cdf_bits = reserved[1];
+            if !(MIN_CDF_BITS..=MAX_CDF_BITS).contains(&cdf_bits) {
+                return Err(CodecError::InvalidFormat("invalid cdf_bits in v3 header"));
+            }
+            let num_layers = cur.read_u8()? as usize;
+            let attention_layers = cur.read_u8()? as usize;
+            let num_heads = cur.read_u8()? as usize;
+            let context_len = cur.read_u8()? as usize;
+            let embed_dim = cur.read_u16()? as usize;
+            let hidden_dim = cur.read_u16()? as usize;
+            let activation = NeuralActivation::from_id(cur.read_u8()?)?;
+            let learning_rate = cur.read_f32()?;
+            let epochs = cur.read_u16()? as usize;
+            let batch_size = cur.read_u16()? as usize;
+            let weight_decay = cur.read_f32()?;
+            let seed = cur.read_u64()?;
+            let final_train_loss = cur.read_f32()?;
+
+            let config = NeuralConfig {
+                num_layers,
+                attention_layers,
+                num_heads,
+                context_len,
+                embed_dim,
+                hidden_dim,
+                activation,
+                learning_rate,
+                epochs,
+                batch_size,
+                weight_decay,
+                seed,
+                cdf_bits,
+            };
+            config
+                .validate()
+                .map_err(|_| CodecError::InvalidFormat("invalid neural config in v3 payload"))?;
+
+            let num_leaves = cur.read_u32()? as usize;
+            if num_leaves == 0 || num_leaves > (1usize << cdf_bits) {
+                return Err(CodecError::InvalidFormat("invalid neural leaf count"));
+            }
+            let mut leaves = Vec::with_capacity(num_leaves.min(4096));
+            for _ in 0..num_leaves {
+                leaves.push(read_leaf(&mut cur)?);
+            }
+
+            let token_emb = read_f32_vec(&mut cur, (num_leaves + 1) * embed_dim)?;
+            let pos_emb = read_f32_vec(&mut cur, context_len * embed_dim)?;
+            let attention = if attention_layers == 1 {
+                let norm_gamma = read_f32_vec(&mut cur, embed_dim)?;
+                let wq = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
+                let wk = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
+                let wv = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
+                let wo = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
+                Some(AttentionWeights {
+                    num_heads,
+                    norm_gamma,
+                    wq,
+                    wk,
+                    wv,
+                    wo,
+                })
+            } else {
+                None
+            };
+
+            let mut mlp_layers = Vec::with_capacity(num_layers);
+            for l in 0..num_layers {
+                let in_dim = if l == 0 {
+                    context_len * embed_dim
+                } else {
+                    hidden_dim
+                };
+                let weight = read_f32_vec(&mut cur, hidden_dim * in_dim)?;
+                let bias = read_f32_vec(&mut cur, hidden_dim)?;
+                mlp_layers.push(LinearLayer {
+                    in_dim,
+                    out_dim: hidden_dim,
+                    weight,
+                    bias,
+                });
+            }
+
+            let lm_weight = read_f32_vec(&mut cur, num_leaves * hidden_dim)?;
+            let lm_bias = read_f32_vec(&mut cur, num_leaves)?;
+            let lm_head = LinearLayer {
+                in_dim: hidden_dim,
+                out_dim: num_leaves,
+                weight: lm_weight,
+                bias: lm_bias,
+            };
+
+            if cur.remaining() != 0 {
+                return Err(CodecError::InvalidFormat("trailing bytes in .ecdc payload"));
+            }
+
+            let mut model = NeuralModel {
+                config,
+                leaves,
+                cdf_bits,
+                token_emb,
+                pos_emb,
+                attention,
+                mlp_layers,
+                lm_head,
+                final_train_loss,
+                dense_leaf_map: None,
+                sparse_leaf_map: Vec::new(),
+                intervals: Vec::new(),
+                eos_leaf: None,
+                escape_leaf: None,
+            };
+            model.rebuild_lookup_tables(alphabet);
+            return Ok(CompiledCodec::from_neural_model(
+                alphabet, framing, word_dict, model,
+            ));
+        }
 
         if strategy.is_arithmetic() {
             let cdf_bits = reserved[1];
@@ -447,6 +615,44 @@ impl<'a> Reader<'a> {
         let b = self.read_bytes(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
+
+    fn read_u64(&mut self) -> Result<u64, CodecError> {
+        let b = self.read_bytes(8)?;
+        Ok(u64::from_le_bytes([
+            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        ]))
+    }
+
+    fn read_f32(&mut self) -> Result<f32, CodecError> {
+        let v = f32::from_bits(self.read_u32()?);
+        if !v.is_finite() {
+            return Err(CodecError::InvalidFormat("non-finite float in .ecdc"));
+        }
+        Ok(v)
+    }
+}
+
+fn write_f32_slice(out: &mut Vec<u8>, data: &[f32]) {
+    out.reserve(data.len() * 4);
+    for &v in data {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+}
+
+fn read_f32_vec(cur: &mut Reader<'_>, len: usize) -> Result<Vec<f32>, CodecError> {
+    let byte_len = len
+        .checked_mul(4)
+        .ok_or(CodecError::InvalidFormat("float array size overflow"))?;
+    let bytes = cur.read_bytes(byte_len)?;
+    let mut out = Vec::with_capacity(len);
+    for chunk in bytes.chunks_exact(4) {
+        let v = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        if !v.is_finite() {
+            return Err(CodecError::InvalidFormat("non-finite neural weight in .ecdc"));
+        }
+        out.push(v);
+    }
+    Ok(out)
 }
 
 /// Standard IEEE 802.3 CRC-32 checksum (`no_std`, zero tables).

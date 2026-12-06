@@ -11,7 +11,8 @@ use std::sync::Mutex;
 use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
     trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
-    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer, WordDictionary,
+    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
+    Tokenizer, WordDictionary,
 };
 
 #[derive(Clone)]
@@ -193,6 +194,7 @@ pub unsafe extern "C" fn ecdc_wasm_train(
         2 => CodeStrategy::GarsiaWachs,
         3 => CodeStrategy::Arithmetic,
         4 => CodeStrategy::Range,
+        5 => CodeStrategy::Neural,
         _ => return set_error("invalid strategy_id"),
     };
     let framing = match framing_id {
@@ -200,6 +202,14 @@ pub unsafe extern "C" fn ecdc_wasm_train(
         1 => Framing::EosDelimited,
         _ => return set_error("invalid framing_id"),
     };
+
+    if strategy == CodeStrategy::Neural {
+        let mut nn_cfg = NeuralConfig::default();
+        if order >= 1 && order <= 16 {
+            nn_cfg.context_len = order as usize;
+        }
+        return train_neural_impl(corpus, alphabet, bpe_opt, words_opt, nn_cfg, framing);
+    }
 
     let mcfg = match alphabet {
         AlphabetKind::Words { vocab_size } => {
@@ -274,6 +284,128 @@ pub unsafe extern "C" fn ecdc_wasm_train(
     st.result_buf = json.into_bytes();
     st.error_buf.clear();
     handle
+}
+
+fn train_neural_impl(
+    corpus: &[u8],
+    alphabet: AlphabetKind,
+    bpe_opt: Option<ByteBpeTokenizer>,
+    words_opt: Option<WordDictionary>,
+    nn_cfg: NeuralConfig,
+    framing: Framing,
+) -> i32 {
+    let codec = match alphabet {
+        AlphabetKind::Bytes => CompiledCodec::train_neural_bytes(corpus, nn_cfg, framing),
+        AlphabetKind::Utf8 => match std::str::from_utf8(corpus) {
+            Ok(s) => CompiledCodec::train_neural_str(s, nn_cfg, framing),
+            Err(_) => return set_error("corpus is not valid UTF-8"),
+        },
+        AlphabetKind::Tokens { .. } => {
+            let bpe = bpe_opt.as_ref().unwrap();
+            let syms = bpe.encode_bytes(corpus);
+            CompiledCodec::train_neural_symbols(alphabet, &syms, nn_cfg, framing)
+        }
+        AlphabetKind::Words { .. } => {
+            let dict = words_opt.unwrap();
+            CompiledCodec::train_neural_words(corpus, dict, nn_cfg, framing)
+        }
+    };
+    let codec = match codec {
+        Ok(c) => c,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let entry = CodecEntry {
+        codec,
+        bpe: bpe_opt,
+    };
+    let mut st = STATE.lock().unwrap();
+    let handle = st.next_handle;
+    st.next_handle += 1;
+    let json = inspect_json(handle, &entry);
+    st.codecs.insert(handle, entry);
+    st.result_buf = json.into_bytes();
+    st.error_buf.clear();
+    handle
+}
+
+/// Trains a small 1-3 layer neural network (with 0-1 attention layers) entropy codec from `corpus`
+/// and returns a positive handle ID (with JSON inspect info in `result_buf`).
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_train_neural(
+    corpus_ptr: *const u8,
+    corpus_len: usize,
+    alphabet_id: u32,
+    framing_id: u32,
+    num_layers: u32,
+    attention_layers: u32,
+    num_heads: u32,
+    context_len: u32,
+    embed_dim: u32,
+    hidden_dim: u32,
+    activation_id: u32,
+    learning_rate: f32,
+    epochs: u32,
+    batch_size: u32,
+    weight_decay: f32,
+    seed: u32,
+    cdf_bits: u32,
+) -> i32 {
+    let corpus = if corpus_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(corpus_ptr, corpus_len)
+    };
+    let (alphabet, bpe_opt, words_opt) = match alphabet_id {
+        0 => (AlphabetKind::Bytes, None, None),
+        1 => (AlphabetKind::Utf8, None, None),
+        2 => {
+            let sample = &corpus[..corpus.len().min(65_536)];
+            let bpe = ByteBpeTokenizer::train(sample, 512);
+            (
+                AlphabetKind::Tokens {
+                    vocab_size: bpe.vocab_size(),
+                },
+                Some(bpe),
+                None,
+            )
+        }
+        3 => {
+            let dict = WordDictionary::train(corpus, 2048, 2);
+            (
+                AlphabetKind::Words {
+                    vocab_size: dict.vocab_size(),
+                },
+                None,
+                Some(dict),
+            )
+        }
+        _ => return set_error("invalid alphabet_id"),
+    };
+    let framing = match framing_id {
+        0 => Framing::LengthDeclared,
+        1 => Framing::EosDelimited,
+        _ => return set_error("invalid framing_id"),
+    };
+    let activation = match NeuralActivation::from_id(activation_id as u8) {
+        Ok(a) => a,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let nn_cfg = NeuralConfig {
+        num_layers: num_layers as usize,
+        attention_layers: attention_layers as usize,
+        num_heads: num_heads as usize,
+        context_len: context_len as usize,
+        embed_dim: embed_dim as usize,
+        hidden_dim: hidden_dim as usize,
+        activation,
+        learning_rate,
+        epochs: epochs as usize,
+        batch_size: batch_size as usize,
+        weight_decay,
+        seed: seed as u64,
+        cdf_bits: cdf_bits as u8,
+    };
+    train_neural_impl(corpus, alphabet, bpe_opt, words_opt, nn_cfg, framing)
 }
 
 /// Loads a serialized `.ecdc` binary codec and returns a positive handle ID.
@@ -601,6 +733,7 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         CodeStrategy::GarsiaWachs => "garsia_wachs",
         CodeStrategy::Arithmetic => "arithmetic",
         CodeStrategy::Range => "range",
+        CodeStrategy::Neural => "neural",
     };
     let framing = match codec.framing() {
         Framing::LengthDeclared => "length_declared",
@@ -616,8 +749,30 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         AlphabetKind::Words { vocab_size } => vocab_size.to_string(),
         _ => "null".to_string(),
     };
+    let neural_json = if let Some(nn) = codec.neural_model() {
+        let c = nn.config();
+        format!(
+            "{{\"num_layers\":{},\"attention_layers\":{},\"num_heads\":{},\"context_len\":{},\"embed_dim\":{},\"hidden_dim\":{},\"activation\":\"{}\",\"learning_rate\":{},\"epochs\":{},\"batch_size\":{},\"weight_decay\":{},\"seed\":{},\"param_count\":{},\"final_train_loss\":{:.4}}}",
+            c.num_layers,
+            c.attention_layers,
+            c.num_heads,
+            c.context_len,
+            c.embed_dim,
+            c.hidden_dim,
+            c.activation.as_str(),
+            c.learning_rate,
+            c.epochs,
+            c.batch_size,
+            c.weight_decay,
+            c.seed,
+            nn.param_count(),
+            nn.final_train_loss_bits()
+        )
+    } else {
+        "null".to_string()
+    };
     format!(
-        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{}}}",
+        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{}}}",
         handle,
         alpha,
         codec.order(),
@@ -630,7 +785,8 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         serialized_len,
         bpe_vocab,
         word_vocab,
-        entry.bpe.is_some()
+        entry.bpe.is_some(),
+        neural_json
     )
 }
 
@@ -968,8 +1124,11 @@ fn escape_json(s: &str) -> String {
 mod tests {
     use super::*;
 
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn wasm_abi_roundtrip_and_sort_check() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let corpus = b"alpha beta gamma delta alpha beta gamma";
         unsafe {
             let h = ecdc_wasm_train(corpus.as_ptr(), corpus.len(), 1, 64, 0, 2, 1);
@@ -1034,6 +1193,7 @@ mod tests {
 
     #[test]
     fn wasm_abi_bpe_512_roundtrip_analyze_generate_and_save_load() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let corpus = b"the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. compressive markov prefix-free code mapping.";
         unsafe {
             // alphabet_id = 2 -> LLM Byte-BPE 512, strategy = 0 (Huffman), framing = 1 (EOS)
@@ -1093,6 +1253,7 @@ mod tests {
 
     #[test]
     fn wasm_abi_words_roundtrip_analyze_generate_and_save_load() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let corpus = b"the quick brown fox jumps over the lazy dog. the quick brown fox jumps over the lazy dog. compressive markov prefix-free code mapping. ";
         unsafe {
             // alphabet_id = 3 -> Prefix-Free Words, order = 0 (n=1), strategy = 0 (Huffman), framing = 1 (EOS)
@@ -1132,6 +1293,73 @@ mod tests {
             assert!(an_json.contains("\"oov\":false"));
 
             assert!(ecdc_wasm_encode_histogram(h2, msg.as_ptr(), msg.len(), 0) > 0);
+            assert!(ecdc_wasm_generate(h2, std::ptr::null(), 0, 16, 42, 0, 0) > 0);
+
+            ecdc_wasm_free_codec(h);
+            ecdc_wasm_free_codec(h2);
+        }
+    }
+
+    #[test]
+    fn wasm_abi_neural_roundtrip_sort_check_and_save_load() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let corpus = b"The quick brown fox jumps over the lazy dog. ".repeat(6);
+        unsafe {
+            // alphabet_id = 0 (Bytes), framing = 1 (EOS), 2 MLP layers, 1 attention layer, 2 heads
+            let h = ecdc_wasm_train_neural(
+                corpus.as_ptr(),
+                corpus.len(),
+                0,
+                1,
+                2,
+                1,
+                2,
+                4,
+                8,
+                16,
+                0, // GELU
+                0.02,
+                3,
+                16,
+                1e-4,
+                42,
+                14,
+            );
+            assert!(h > 0);
+            let inspect = std::str::from_utf8(slice::from_raw_parts(
+                ecdc_wasm_result_ptr(),
+                ecdc_wasm_result_len(),
+            ))
+            .unwrap();
+            assert!(inspect.contains("\"strategy\":\"neural\""));
+            assert!(inspect.contains("\"attention_layers\":1"));
+            assert!(inspect.contains("\"param_count\":"));
+
+            assert!(ecdc_wasm_save_codec(h) > 0);
+            let saved = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let h2 = ecdc_wasm_load_codec(saved.as_ptr(), saved.len());
+            assert!(h2 > 0);
+
+            let msg = b"The quick brown fox!";
+            let enc_len = ecdc_wasm_encode(h2, msg.as_ptr(), msg.len(), 1);
+            assert!(enc_len > 0);
+            let enc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+
+            let dec_len = ecdc_wasm_decode(h2, enc.as_ptr(), enc.len(), 0, 1);
+            assert_eq!(dec_len as usize, msg.len());
+            let dec = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            assert_eq!(dec.as_slice(), msg);
+
+            let keys = b"a\nab\nalpha\nbeta\nthe\nthe quick\nzebra";
+            assert!(ecdc_wasm_sort_check(h2, keys.as_ptr(), keys.len()) > 0);
+            let sort_json = std::str::from_utf8(slice::from_raw_parts(
+                ecdc_wasm_result_ptr(),
+                ecdc_wasm_result_len(),
+            ))
+            .unwrap();
+            assert!(sort_json.contains("\"preserved\":true"));
+
+            assert!(ecdc_wasm_analyze(h2, msg.as_ptr(), msg.len()) > 0);
             assert!(ecdc_wasm_generate(h2, std::ptr::null(), 0, 16, 42, 0, 0) > 0);
 
             ecdc_wasm_free_codec(h);

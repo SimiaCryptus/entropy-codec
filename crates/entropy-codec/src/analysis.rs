@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use crate::alphabet::{WordSlices, OOV_WORD_SYM};
 use crate::codec::CompiledCodec;
 use crate::error::CodecError;
+use crate::neural::{surprisal_symbol_neural, surprisal_word_neural};
 
 /// Empirical information-theoretic statistics for a symbol sequence.
 #[derive(Debug, Clone)]
@@ -186,24 +187,48 @@ pub fn trace_surprisal(
     let mut max_bits = 0u8;
     let mut max_surprisal_bits = 0.0f64;
 
-    for (index, &symbol) in symbols.iter().enumerate() {
-        let (surprisal_bits, next_state) = codec.symbol_surprisal(state, symbol)?;
-        let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
-        total_bits += surprisal_bits;
-        if code_bits > max_bits {
-            max_bits = code_bits;
+    if let Some(model) = codec.neural_model() {
+        let mut ctx = alloc::vec![model.bos_id(); model.config.context_len];
+        let mut ws = model.new_workspace();
+        for (index, &symbol) in symbols.iter().enumerate() {
+            let surprisal_bits =
+                surprisal_symbol_neural(model, codec.alphabet(), &mut ctx, &mut ws, symbol)?;
+            let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+            total_bits += surprisal_bits;
+            if code_bits > max_bits {
+                max_bits = code_bits;
+            }
+            if surprisal_bits > max_surprisal_bits {
+                max_surprisal_bits = surprisal_bits;
+            }
+            entries.push(SurprisalEntry {
+                index,
+                symbol,
+                state: 0,
+                code_bits,
+                surprisal_bits,
+            });
         }
-        if surprisal_bits > max_surprisal_bits {
-            max_surprisal_bits = surprisal_bits;
+    } else {
+        for (index, &symbol) in symbols.iter().enumerate() {
+            let (surprisal_bits, next_state) = codec.symbol_surprisal(state, symbol)?;
+            let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+            total_bits += surprisal_bits;
+            if code_bits > max_bits {
+                max_bits = code_bits;
+            }
+            if surprisal_bits > max_surprisal_bits {
+                max_surprisal_bits = surprisal_bits;
+            }
+            entries.push(SurprisalEntry {
+                index,
+                symbol,
+                state,
+                code_bits,
+                surprisal_bits,
+            });
+            state = next_state;
         }
-        entries.push(SurprisalEntry {
-            index,
-            symbol,
-            state,
-            code_bits,
-            surprisal_bits,
-        });
-        state = next_state;
     }
 
     let mean_bits = if symbols.is_empty() {
@@ -269,25 +294,53 @@ pub fn trace_word_surprisal(
     let mut max_bits = 0u8;
     let mut max_surprisal_bits = 0.0f64;
 
-    for (index, word) in WordSlices::new(data).enumerate() {
-        let (surprisal_bits, next_state, dict_id) = codec.word_surprisal(state, word)?;
-        let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
-        total_bits += surprisal_bits;
-        if code_bits > max_bits {
-            max_bits = code_bits;
+    if let Some(model) = codec.neural_model() {
+        let dict = codec
+            .word_dict()
+            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let mut ctx = alloc::vec![model.bos_id(); model.config.context_len];
+        let mut ws = model.new_workspace();
+        for (index, word) in WordSlices::new(data).enumerate() {
+            let (surprisal_bits, dict_id) =
+                surprisal_word_neural(model, dict, &mut ctx, &mut ws, word)?;
+            let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+            total_bits += surprisal_bits;
+            if code_bits > max_bits {
+                max_bits = code_bits;
+            }
+            if surprisal_bits > max_surprisal_bits {
+                max_surprisal_bits = surprisal_bits;
+            }
+            entries.push(WordSurprisalEntry {
+                index,
+                word: word.to_vec(),
+                dict_id: dict_id.filter(|&id| id != OOV_WORD_SYM),
+                state: 0,
+                code_bits,
+                surprisal_bits,
+            });
         }
-        if surprisal_bits > max_surprisal_bits {
-            max_surprisal_bits = surprisal_bits;
+    } else {
+        for (index, word) in WordSlices::new(data).enumerate() {
+            let (surprisal_bits, next_state, dict_id) = codec.word_surprisal(state, word)?;
+            let code_bits = ((surprisal_bits + 0.5) as usize).min(255) as u8;
+            total_bits += surprisal_bits;
+            if code_bits > max_bits {
+                max_bits = code_bits;
+            }
+            if surprisal_bits > max_surprisal_bits {
+                max_surprisal_bits = surprisal_bits;
+            }
+            entries.push(WordSurprisalEntry {
+                index,
+                word: word.to_vec(),
+                dict_id: dict_id.filter(|&id| id != OOV_WORD_SYM),
+                state,
+                code_bits,
+                surprisal_bits,
+            });
+            state = next_state;
         }
-        entries.push(WordSurprisalEntry {
-            index,
-            word: word.to_vec(),
-            dict_id: dict_id.filter(|&id| id != OOV_WORD_SYM),
-            state,
-            code_bits,
-            surprisal_bits,
-        });
-        state = next_state;
     }
 
     let mean_bits = if entries.is_empty() {

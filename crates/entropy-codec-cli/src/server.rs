@@ -10,7 +10,8 @@ use std::time::Instant;
 use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
     trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
-    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer, WordDictionary,
+    Framing, HistogramFormat, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
+    Tokenizer, WordDictionary,
 };
 
 const INDEX_HTML: &str = include_str!("../../../web/index.html");
@@ -382,6 +383,7 @@ fn api_train(
         "garsia_wachs" => CodeStrategy::GarsiaWachs,
         "arithmetic" => CodeStrategy::Arithmetic,
         "range" => CodeStrategy::Range,
+        "neural" => CodeStrategy::Neural,
         other => return Err(format!("unsupported strategy '{}'", other)),
     };
     let framing = match params
@@ -394,48 +396,112 @@ fn api_train(
         other => return Err(format!("unsupported framing '{}'", other)),
     };
 
-    let mcfg = match alphabet {
-        AlphabetKind::Words { vocab_size } => {
-            let mut cfg = MarkovConfig::words(vocab_size, order);
-            cfg.max_states = if order == 0 { 1 } else { max_states };
-            cfg.min_context_count = 2;
-            cfg
+    let codec = if strategy == CodeStrategy::Neural {
+        let mut nn_cfg = NeuralConfig::default();
+        if let Some(v) = params.get("nn_layers").and_then(|s| s.parse().ok()) {
+            nn_cfg.num_layers = v;
         }
-        _ => MarkovConfig {
-            alphabet,
-            order,
-            max_states,
-            min_context_count: 2,
-            ..MarkovConfig::default()
-        },
-    };
-    let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
-    match alphabet {
-        AlphabetKind::Bytes => trainer.feed_bytes(body),
-        AlphabetKind::Utf8 => {
-            let s = std::str::from_utf8(body).map_err(|_| "corpus is not valid UTF-8")?;
-            trainer.feed_str(s);
+        if let Some(v) = params.get("nn_attention").and_then(|s| s.parse().ok()) {
+            nn_cfg.attention_layers = v;
         }
-        AlphabetKind::Tokens { .. } => {
-            let bpe = bpe_opt.as_ref().unwrap();
-            let syms = bpe.encode_bytes(body);
-            trainer.feed_symbols(&syms);
+        if let Some(v) = params.get("nn_heads").and_then(|s| s.parse().ok()) {
+            nn_cfg.num_heads = v;
         }
-        AlphabetKind::Words { .. } => {
-            let dict = words_opt.as_ref().unwrap();
-            trainer.feed_words(body, dict);
+        if let Some(v) = params.get("nn_context").and_then(|s| s.parse().ok()) {
+            nn_cfg.context_len = v;
         }
-    }
-    let model = trainer.build().map_err(|e| e.to_string())?;
-    let ccfg = CodecConfig {
-        strategy,
-        framing,
-        ..CodecConfig::default()
-    };
-    let codec = if let Some(dict) = words_opt {
-        CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
+        if let Some(v) = params.get("nn_embed").and_then(|s| s.parse().ok()) {
+            nn_cfg.embed_dim = v;
+        }
+        if let Some(v) = params.get("nn_hidden").and_then(|s| s.parse().ok()) {
+            nn_cfg.hidden_dim = v;
+        }
+        if let Some(s) = params.get("nn_activation") {
+            nn_cfg.activation = NeuralActivation::parse_str(s).map_err(|e| e.to_string())?;
+        }
+        if let Some(v) = params.get("nn_lr").and_then(|s| s.parse().ok()) {
+            nn_cfg.learning_rate = v;
+        }
+        if let Some(v) = params.get("nn_epochs").and_then(|s| s.parse().ok()) {
+            nn_cfg.epochs = v;
+        }
+        if let Some(v) = params.get("nn_batch").and_then(|s| s.parse().ok()) {
+            nn_cfg.batch_size = v;
+        }
+        if let Some(v) = params.get("nn_weight_decay").and_then(|s| s.parse().ok()) {
+            nn_cfg.weight_decay = v;
+        }
+        if let Some(v) = params.get("nn_seed").and_then(|s| s.parse().ok()) {
+            nn_cfg.seed = v;
+        }
+        if let Some(v) = params.get("cdf_bits").and_then(|s| s.parse().ok()) {
+            nn_cfg.cdf_bits = v;
+        }
+        match alphabet {
+            AlphabetKind::Bytes => {
+                CompiledCodec::train_neural_bytes(body, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
+            }
+            AlphabetKind::Utf8 => {
+                let s = std::str::from_utf8(body).map_err(|_| "corpus is not valid UTF-8")?;
+                CompiledCodec::train_neural_str(s, nn_cfg, framing).map_err(|e| e.to_string())?
+            }
+            AlphabetKind::Tokens { .. } => {
+                let bpe = bpe_opt.as_ref().unwrap();
+                let syms = bpe.encode_bytes(body);
+                CompiledCodec::train_neural_symbols(alphabet, &syms, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
+            }
+            AlphabetKind::Words { .. } => {
+                let dict = words_opt.unwrap();
+                CompiledCodec::train_neural_words(body, dict, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
+            }
+        }
     } else {
-        CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+        let mcfg = match alphabet {
+            AlphabetKind::Words { vocab_size } => {
+                let mut cfg = MarkovConfig::words(vocab_size, order);
+                cfg.max_states = if order == 0 { 1 } else { max_states };
+                cfg.min_context_count = 2;
+                cfg
+            }
+            _ => MarkovConfig {
+                alphabet,
+                order,
+                max_states,
+                min_context_count: 2,
+                ..MarkovConfig::default()
+            },
+        };
+        let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
+        match alphabet {
+            AlphabetKind::Bytes => trainer.feed_bytes(body),
+            AlphabetKind::Utf8 => {
+                let s = std::str::from_utf8(body).map_err(|_| "corpus is not valid UTF-8")?;
+                trainer.feed_str(s);
+            }
+            AlphabetKind::Tokens { .. } => {
+                let bpe = bpe_opt.as_ref().unwrap();
+                let syms = bpe.encode_bytes(body);
+                trainer.feed_symbols(&syms);
+            }
+            AlphabetKind::Words { .. } => {
+                let dict = words_opt.as_ref().unwrap();
+                trainer.feed_words(body, dict);
+            }
+        }
+        let model = trainer.build().map_err(|e| e.to_string())?;
+        let ccfg = CodecConfig {
+            strategy,
+            framing,
+            ..CodecConfig::default()
+        };
+        if let Some(dict) = words_opt {
+            CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
+        } else {
+            CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+        }
     };
 
     let entry = CodecEntry {
@@ -1140,6 +1206,7 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         CodeStrategy::GarsiaWachs => "garsia_wachs",
         CodeStrategy::Arithmetic => "arithmetic",
         CodeStrategy::Range => "range",
+        CodeStrategy::Neural => "neural",
     };
     let framing = match codec.framing() {
         Framing::LengthDeclared => "length_declared",
@@ -1154,8 +1221,30 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         AlphabetKind::Words { vocab_size } => vocab_size.to_string(),
         _ => "null".to_string(),
     };
+    let neural_json = if let Some(nn) = codec.neural_model() {
+        let c = nn.config();
+        format!(
+            "{{\"num_layers\":{},\"attention_layers\":{},\"num_heads\":{},\"context_len\":{},\"embed_dim\":{},\"hidden_dim\":{},\"activation\":\"{}\",\"learning_rate\":{},\"epochs\":{},\"batch_size\":{},\"weight_decay\":{},\"seed\":{},\"param_count\":{},\"final_train_loss\":{:.4}}}",
+            c.num_layers,
+            c.attention_layers,
+            c.num_heads,
+            c.context_len,
+            c.embed_dim,
+            c.hidden_dim,
+            c.activation.as_str(),
+            c.learning_rate,
+            c.epochs,
+            c.batch_size,
+            c.weight_decay,
+            c.seed,
+            nn.param_count(),
+            nn.final_train_loss_bits()
+        )
+    } else {
+        "null".to_string()
+    };
     format!(
-        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{}}}",
+        "{{\"handle\":{},\"alphabet\":\"{}\",\"order\":{},\"strategy\":\"{}\",\"sort_preserving\":{},\"framing\":\"{}\",\"num_states\":{},\"max_code_len\":{},\"memory_bytes\":{},\"serialized_bytes\":{},\"bpe_vocab\":{},\"word_vocab\":{},\"has_bpe\":{},\"neural\":{}}}",
         handle,
         alpha,
         codec.order(),
@@ -1168,7 +1257,8 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
         codec.to_bytes().len(),
         bpe_vocab,
         word_vocab,
-        entry.bpe.is_some()
+        entry.bpe.is_some(),
+        neural_json
     )
 }
 

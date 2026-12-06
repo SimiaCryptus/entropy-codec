@@ -120,23 +120,42 @@ function updateCodecStatus(info) {
       : info.alphabet === 'words'
       ? `Words (${info.word_vocab || '?'} dict)`
       : info.alphabet;
+  const stateLabel = info.neural
+    ? `${info.neural.num_layers}L+${info.neural.attention_layers}A (${info.neural.param_count.toLocaleString()} params)`
+    : `${info.num_states}`;
   $('codec-status').innerHTML =
     `<span>Active Codec <strong>#${info.handle}</strong></span>` +
-    `<span>Order: <strong>${info.order}</strong></span>` +
+    `<span>${info.neural ? 'Context' : 'Order'}: <strong>${info.order}</strong></span>` +
     `<span>Alphabet: <strong>${alphaLabel}</strong></span>` +
     `<span>Strategy: <strong>${info.strategy}</strong></span>` +
     `<span>Sort-Preserving: <strong>${info.sort_preserving ? 'Yes' : 'No'}</strong></span>` +
     `<span>Framing: <strong>${info.framing}</strong></span>` +
-    `<span>States: <strong>${info.num_states}</strong></span>`;
+    `<span>${info.neural ? 'Neural' : 'States'}: <strong>${stateLabel}</strong></span>`;
 
-  const metrics = [
-    ['States', info.num_states],
-    ['Markov Order', info.order],
-    ['Max Code Len', `${info.max_code_len} bits`],
-    ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
-    ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
-    ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
-  ];
+  const metrics = info.neural
+    ? [
+        [
+          'Architecture',
+          `${info.neural.num_layers} MLP + ${info.neural.attention_layers} Attn${
+            info.neural.attention_layers ? ` (${info.neural.num_heads}h)` : ''
+          }`,
+        ],
+        ['Context / Emb / Hid', `${info.neural.context_len} / ${info.neural.embed_dim} / ${info.neural.hidden_dim}`],
+        ['Activation', info.neural.activation.toUpperCase()],
+        ['Parameters', info.neural.param_count.toLocaleString()],
+        ['Train Loss', `${info.neural.final_train_loss.toFixed(3)} bits/sym`],
+        ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
+        ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
+        ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
+      ]
+    : [
+        ['States', info.num_states],
+        ['Markov Order', info.order],
+        ['Max Code Len', `${info.max_code_len} bits`],
+        ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
+        ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
+        ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
+      ];
   if (info.alphabet === 'tokens' && info.bpe_vocab) {
     metrics.splice(2, 0, ['BPE Vocab', `${info.bpe_vocab} tokens`]);
   }
@@ -164,18 +183,54 @@ async function handleTrain() {
     toast('Corpus cannot be empty', true);
     return;
   }
+  const strategy = $('opt-strategy').value;
+  const trainOpts = {
+    order: Number($('opt-order').value),
+    max_states: Number($('opt-max-states').value),
+    alphabet: $('opt-alphabet').value,
+    strategy,
+    framing: $('opt-framing').value,
+  };
+  if (strategy === 'neural') {
+    trainOpts.neural = {
+      num_layers: Number($('opt-nn-layers').value),
+      attention_layers: Number($('opt-nn-attention').value),
+      num_heads: Number($('opt-nn-heads').value),
+      context_len: Number($('opt-nn-context').value),
+      embed_dim: Number($('opt-nn-embed').value),
+      hidden_dim: Number($('opt-nn-hidden').value),
+      activation: $('opt-nn-activation').value,
+      epochs: Number($('opt-nn-epochs').value),
+      learning_rate: Number($('opt-nn-lr').value),
+      batch_size: Number($('opt-nn-batch').value),
+      weight_decay: Number($('opt-nn-wd').value),
+      seed: Number($('opt-nn-seed').value),
+    };
+  }
+  const btn = $('btn-train');
+  const prevText = btn.textContent;
+  if (strategy === 'neural') {
+    btn.disabled = true;
+    btn.textContent = 'Training Neural Network…';
+    await new Promise((r) => setTimeout(r, 20));
+  }
   try {
-    const info = await backend.train(textEnc.encode(corpusText), {
-      order: Number($('opt-order').value),
-      max_states: Number($('opt-max-states').value),
-      alphabet: $('opt-alphabet').value,
-      strategy: $('opt-strategy').value,
-      framing: $('opt-framing').value,
-    });
+    const t0 = performance.now();
+    const info = await backend.train(textEnc.encode(corpusText), trainOpts);
+    const ms = performance.now() - t0;
     updateCodecStatus(info);
-    toast(`Trained codec #${info.handle} (${info.num_states} states)`);
+    if (info.neural) {
+      toast(
+        `Trained neural codec #${info.handle} (${info.neural.param_count.toLocaleString()} params, loss ${info.neural.final_train_loss.toFixed(3)} b/sym) in ${ms.toFixed(0)} ms`
+      );
+    } else {
+      toast(`Trained codec #${info.handle} (${info.num_states} states)`);
+    }
   } catch (err) {
     toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
   }
 }
 
@@ -656,6 +711,50 @@ async function boot() {
       if (entry) $('lab-input').value = entry.sample;
     });
   });
+  const syncNeuralPanel = () => {
+    const isNeural = $('opt-strategy').value === 'neural';
+    const panel = $('neural-config-panel');
+    if (panel) panel.hidden = !isNeural;
+    const orderInput = $('opt-order');
+    const statesInput = $('opt-max-states');
+    if (orderInput) orderInput.disabled = isNeural;
+    if (statesInput) statesInput.disabled = isNeural;
+    const attnSel = $('opt-nn-attention');
+    const headsSel = $('opt-nn-heads');
+    if (attnSel && headsSel) {
+      headsSel.disabled = attnSel.value === '0';
+    }
+  };
+  $('opt-strategy').addEventListener('change', syncNeuralPanel);
+  const nnAttnSel = $('opt-nn-attention');
+  if (nnAttnSel) nnAttnSel.addEventListener('change', syncNeuralPanel);
+  syncNeuralPanel();
+
+  const NN_PRESETS = {
+    'tiny-mlp': { layers: 1, attn: 0, heads: 1, ctx: 4, emb: 8, hid: 24, act: 'relu', lr: 0.015, epochs: 6, batch: 32 },
+    'fast-mlp': { layers: 2, attn: 0, heads: 1, ctx: 6, emb: 12, hid: 32, act: 'gelu', lr: 0.012, epochs: 6, batch: 32 },
+    'small-attention': { layers: 2, attn: 1, heads: 2, ctx: 6, emb: 16, hid: 48, act: 'gelu', lr: 0.01, epochs: 6, batch: 32 },
+    'deep-attention': { layers: 3, attn: 1, heads: 4, ctx: 8, emb: 24, hid: 64, act: 'silu', lr: 0.008, epochs: 8, batch: 32 },
+  };
+  document.querySelectorAll('[data-nn-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = NN_PRESETS[btn.dataset.nnPreset];
+      if (!p) return;
+      $('opt-nn-layers').value = String(p.layers);
+      $('opt-nn-attention').value = String(p.attn);
+      $('opt-nn-heads').value = String(p.heads);
+      $('opt-nn-context').value = String(p.ctx);
+      $('opt-nn-embed').value = String(p.emb);
+      $('opt-nn-hidden').value = String(p.hid);
+      $('opt-nn-activation').value = p.act;
+      $('opt-nn-lr').value = String(p.lr);
+      $('opt-nn-epochs').value = String(p.epochs);
+      $('opt-nn-batch').value = String(p.batch);
+      syncNeuralPanel();
+      toast(`Applied neural preset: ${btn.textContent}`);
+    });
+  });
+
   $('btn-lab-classify').addEventListener('click', () => handleLabClassify(false));
   $('btn-lab-retrain').addEventListener('click', () => handleLabClassify(true));
   $('lab-strategy').addEventListener('change', () => {
@@ -702,9 +801,11 @@ async function boot() {
           !c.encoding ||
           c.encoding === 'bytes' ||
           c.encoding === 'utf8' ||
-          c.encoding === 'bpe-tokens'
+          c.encoding === 'bpe-tokens' ||
+          c.encoding === 'words'
       );
       const groups = [
+        ['neural', 'Neural Network Models'],
         ['human-language', 'Human Languages'],
         ['computer-language', 'Computer Languages'],
         ['structured-data', 'Structured Data & Docs'],

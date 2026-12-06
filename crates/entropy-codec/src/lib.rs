@@ -25,6 +25,7 @@ pub mod error;
 pub mod format;
 pub mod histogram;
 pub mod model;
+pub mod neural;
 
 pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
 pub use alphabet::{
@@ -45,6 +46,7 @@ pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder
 pub use error::CodecError;
 pub use histogram::{BitLengthHistogram, HistogramFormat};
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
+pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
 
 #[cfg(feature = "std")]
 pub mod io {

@@ -9,8 +9,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
     trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
-    CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer, Tokenizer,
-    Transcoder, Utf8Code, VarIntCode, WordDictionary,
+    CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
+    NeuralActivation, NeuralConfig, Tokenizer, Transcoder, Utf8Code, VarIntCode, WordDictionary,
 };
 
 fn main() {
@@ -47,7 +47,22 @@ TRAIN OPTIONS:
   --gilbert-moore                         Use Gilbert-Moore alphabetic codes
   --arithmetic                            Use bit-renormalizing arithmetic coder (sort-preserving)
   --range                                 Use byte-renormalizing range coder (fast, sort-preserving)
-  --cdf-bits <N>                          CDF precision bits for --arithmetic/--range (10..=15, default: 14)
+  --neural                                Train a small 1-3 layer neural network + arithmetic coder
+  --nn-preset <tiny-mlp|fast-mlp|small-attention|deep-attention>
+                                          Load a standard neural architecture preset (implies --neural)
+  --nn-layers <1..=3>                     Neural MLP hidden layers (default: 2)
+  --nn-attention <0|1>                    Neural self-attention layers (default: 1)
+  --nn-heads <1..=8>                      Attention heads when --nn-attention 1 (default: 2)
+  --nn-context <1..=16>                   Neural context window length in symbols (default: 6)
+  --nn-embed <4..=64>                     Symbol embedding dimension (default: 16)
+  --nn-hidden <8..=256>                   MLP hidden layer width (default: 48)
+  --nn-activation <gelu|relu|tanh|silu>   Hidden layer activation (default: gelu)
+  --nn-lr <float>                         Adam learning rate (default: 0.01)
+  --nn-epochs <1..=100>                   Training epochs (default: 6)
+  --nn-batch <1..=256>                    Mini-batch size (default: 32)
+  --nn-weight-decay <float>               L2 weight decay (default: 1e-4)
+  --nn-seed <u64>                         Deterministic PRNG seed (default: 42)
+  --cdf-bits <N>                          CDF precision bits for --arithmetic/--range/--neural (10..=15, default: 14)
   --max-states <N>                        Maximum Markov states (default: 256)
   --min-count <N>                         Minimum context count (default: 4)
   --max-code-len <N>                      Maximum codeword length in bits (default: 15)
@@ -146,6 +161,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     let mut max_code_len = 15u8;
     let mut cdf_bits = entropy_codec::DEFAULT_CDF_BITS;
     let mut framing = Framing::EosDelimited; // CLI default
+    let mut nn_cfg = NeuralConfig::default();
 
     let mut i = 0;
     while i < args.len() {
@@ -196,6 +212,106 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
             "--gilbert-moore" => strategy = CodeStrategy::GilbertMoore,
             "--arithmetic" => strategy = CodeStrategy::Arithmetic,
             "--range" => strategy = CodeStrategy::Range,
+            "--neural" => strategy = CodeStrategy::Neural,
+            "--nn-preset" => {
+                i += 1;
+                let s = args.get(i).ok_or("missing value for --nn-preset")?;
+                nn_cfg = NeuralConfig::from_preset(s).map_err(|e| e.to_string())?;
+                strategy = CodeStrategy::Neural;
+            }
+            "--nn-layers" => {
+                i += 1;
+                nn_cfg.num_layers = args
+                    .get(i)
+                    .ok_or("missing value for --nn-layers")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-layers")?;
+            }
+            "--nn-attention" => {
+                i += 1;
+                nn_cfg.attention_layers = args
+                    .get(i)
+                    .ok_or("missing value for --nn-attention")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-attention")?;
+            }
+            "--nn-heads" => {
+                i += 1;
+                nn_cfg.num_heads = args
+                    .get(i)
+                    .ok_or("missing value for --nn-heads")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-heads")?;
+            }
+            "--nn-context" => {
+                i += 1;
+                nn_cfg.context_len = args
+                    .get(i)
+                    .ok_or("missing value for --nn-context")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-context")?;
+            }
+            "--nn-embed" => {
+                i += 1;
+                nn_cfg.embed_dim = args
+                    .get(i)
+                    .ok_or("missing value for --nn-embed")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-embed")?;
+            }
+            "--nn-hidden" => {
+                i += 1;
+                nn_cfg.hidden_dim = args
+                    .get(i)
+                    .ok_or("missing value for --nn-hidden")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-hidden")?;
+            }
+            "--nn-activation" => {
+                i += 1;
+                let s = args.get(i).ok_or("missing value for --nn-activation")?;
+                nn_cfg.activation = NeuralActivation::parse_str(s).map_err(|e| e.to_string())?;
+            }
+            "--nn-lr" => {
+                i += 1;
+                nn_cfg.learning_rate = args
+                    .get(i)
+                    .ok_or("missing value for --nn-lr")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-lr")?;
+            }
+            "--nn-epochs" => {
+                i += 1;
+                nn_cfg.epochs = args
+                    .get(i)
+                    .ok_or("missing value for --nn-epochs")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-epochs")?;
+            }
+            "--nn-batch" => {
+                i += 1;
+                nn_cfg.batch_size = args
+                    .get(i)
+                    .ok_or("missing value for --nn-batch")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-batch")?;
+            }
+            "--nn-weight-decay" => {
+                i += 1;
+                nn_cfg.weight_decay = args
+                    .get(i)
+                    .ok_or("missing value for --nn-weight-decay")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-weight-decay")?;
+            }
+            "--nn-seed" => {
+                i += 1;
+                nn_cfg.seed = args
+                    .get(i)
+                    .ok_or("missing value for --nn-seed")?
+                    .parse()
+                    .map_err(|_| "invalid --nn-seed")?;
+            }
             "--cdf-bits" => {
                 i += 1;
                 cdf_bits = args
@@ -307,64 +423,111 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
         _ => unreachable!(),
     };
 
-    let mut mcfg = match alphabet {
-        AlphabetKind::Words { vocab_size } => {
-            let mut cfg = MarkovConfig::words(vocab_size, order);
-            cfg.max_states = if order == 0 { 1 } else { max_states };
-            cfg.min_context_count = min_count;
-            cfg
-        }
-        _ => MarkovConfig {
-            alphabet,
-            order,
-            max_states,
-            min_context_count: min_count,
-            ..MarkovConfig::default()
-        },
-    };
-    if alphabet == AlphabetKind::Utf8 && max_states == 256 {
-        mcfg.max_states = 512;
-    }
-
-    let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
-    for (path, data) in &raw_chunks {
+    let codec = if strategy == CodeStrategy::Neural {
+        nn_cfg.cdf_bits = cdf_bits;
         match alphabet {
-            AlphabetKind::Bytes => trainer.feed_bytes(data),
+            AlphabetKind::Bytes => {
+                let mut all_bytes = Vec::new();
+                for (_, data) in &raw_chunks {
+                    all_bytes.extend_from_slice(data);
+                }
+                CompiledCodec::train_neural_bytes(&all_bytes, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
+            }
             AlphabetKind::Utf8 => {
-                let text = String::from_utf8(data.clone())
-                    .map_err(|_| format!("'{}' is not valid UTF-8", path))?;
-                trainer.feed_str(&text);
+                let mut all_text = String::new();
+                for (path, data) in &raw_chunks {
+                    let text = String::from_utf8(data.clone())
+                        .map_err(|_| format!("'{}' is not valid UTF-8", path))?;
+                    all_text.push_str(&text);
+                }
+                CompiledCodec::train_neural_str(&all_text, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
             }
             AlphabetKind::Tokens { vocab_size } => {
-                if let Some(ref bpe) = trained_bpe {
-                    let tokens = bpe.encode_bytes(data);
-                    trainer.feed_symbols(&tokens);
-                } else if vocab_size == 128 {
-                    let syms = bytes_to_ascii_syms(data)?;
-                    trainer.feed_symbols(&syms);
-                } else {
-                    return Err("tokens alphabet requires BPE tokenizer".into());
+                let mut all_syms = Vec::new();
+                for (_, data) in &raw_chunks {
+                    if let Some(ref bpe) = trained_bpe {
+                        all_syms.extend(bpe.encode_bytes(data));
+                    } else if vocab_size == 128 {
+                        all_syms.extend(bytes_to_ascii_syms(data)?);
+                    } else {
+                        return Err("tokens alphabet requires BPE tokenizer".into());
+                    }
                 }
+                CompiledCodec::train_neural_symbols(alphabet, &all_syms, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
             }
             AlphabetKind::Words { .. } => {
-                let dict = trained_words.as_ref().unwrap();
-                trainer.feed_words(data, dict);
+                let dict = trained_words.unwrap();
+                let mut all_bytes = Vec::new();
+                for (_, data) in &raw_chunks {
+                    all_bytes.extend_from_slice(data);
+                }
+                CompiledCodec::train_neural_words(&all_bytes, dict, nn_cfg, framing)
+                    .map_err(|e| e.to_string())?
             }
         }
-    }
-
-    let model = trainer.build().map_err(|e| e.to_string())?;
-    let ccfg = CodecConfig {
-        strategy,
-        framing,
-        max_code_len,
-        cdf_bits,
-        ..CodecConfig::default()
-    };
-    let codec = if let Some(dict) = trained_words {
-        CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
     } else {
-        CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+        let mut mcfg = match alphabet {
+            AlphabetKind::Words { vocab_size } => {
+                let mut cfg = MarkovConfig::words(vocab_size, order);
+                cfg.max_states = if order == 0 { 1 } else { max_states };
+                cfg.min_context_count = min_count;
+                cfg
+            }
+            _ => MarkovConfig {
+                alphabet,
+                order,
+                max_states,
+                min_context_count: min_count,
+                ..MarkovConfig::default()
+            },
+        };
+        if alphabet == AlphabetKind::Utf8 && max_states == 256 {
+            mcfg.max_states = 512;
+        }
+
+        let mut trainer = MarkovTrainer::new(mcfg).map_err(|e| e.to_string())?;
+        for (path, data) in &raw_chunks {
+            match alphabet {
+                AlphabetKind::Bytes => trainer.feed_bytes(data),
+                AlphabetKind::Utf8 => {
+                    let text = String::from_utf8(data.clone())
+                        .map_err(|_| format!("'{}' is not valid UTF-8", path))?;
+                    trainer.feed_str(&text);
+                }
+                AlphabetKind::Tokens { vocab_size } => {
+                    if let Some(ref bpe) = trained_bpe {
+                        let tokens = bpe.encode_bytes(data);
+                        trainer.feed_symbols(&tokens);
+                    } else if vocab_size == 128 {
+                        let syms = bytes_to_ascii_syms(data)?;
+                        trainer.feed_symbols(&syms);
+                    } else {
+                        return Err("tokens alphabet requires BPE tokenizer".into());
+                    }
+                }
+                AlphabetKind::Words { .. } => {
+                    let dict = trained_words.as_ref().unwrap();
+                    trainer.feed_words(data, dict);
+                }
+            }
+        }
+
+        let model = trainer.build().map_err(|e| e.to_string())?;
+        let ccfg = CodecConfig {
+            strategy,
+            framing,
+            max_code_len,
+            cdf_bits,
+            ..CodecConfig::default()
+        };
+        if let Some(dict) = trained_words {
+            CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?
+        } else {
+            CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())?
+        }
     };
     let serialized = codec.to_bytes();
     fs::write(&out_path, &serialized)
@@ -800,7 +963,7 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
                 .then_with(|| a.index.cmp(&b.index))
         });
         for e in ranked.into_iter().take(10) {
-            if codec.strategy().is_arithmetic() {
+            if codec.strategy().is_arithmetic() || codec.strategy().is_neural() {
                 println!(
                     "  idx={:<6} sym={:<6} state={:<4} bits={:.3}",
                     e.index, e.symbol, e.state, e.surprisal_bits
@@ -830,11 +993,35 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     if let Some(dict) = codec.word_dict() {
         println!("Word dictionary:  {} frequent words", dict.vocab_size());
     }
-    println!("States:           {}", codec.num_states());
-    if codec.strategy().is_arithmetic() {
+    if let Some(nn) = codec.neural_model() {
+        let cfg = nn.config();
+        println!(
+            "Neural arch:      {} MLP layer(s), {} attention layer(s) ({} heads), ctx={}, emb={}, hid={}, act={}",
+            cfg.num_layers,
+            cfg.attention_layers,
+            cfg.num_heads,
+            cfg.context_len,
+            cfg.embed_dim,
+            cfg.hidden_dim,
+            cfg.activation.as_str()
+        );
+        println!(
+            "Neural training:  {} params, epochs={}, batch={}, lr={}, wd={}, final_loss={:.4} bits/sym",
+            nn.param_count(),
+            cfg.epochs,
+            cfg.batch_size,
+            cfg.learning_rate,
+            cfg.weight_decay,
+            nn.final_train_loss_bits()
+        );
         println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
     } else {
-        println!("Max code length:  {} bits", codec.max_code_len());
+        println!("States:           {}", codec.num_states());
+        if codec.strategy().is_arithmetic() {
+            println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
+        } else {
+            println!("Max code length:  {} bits", codec.max_code_len());
+        }
     }
     println!("Runtime memory:   {} bytes", codec.memory_footprint_bytes());
     Ok(())

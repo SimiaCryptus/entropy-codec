@@ -907,3 +907,182 @@ fn words_input_codec_roundtrip_compression_and_ecdc_serialization() {
         }
     }
 }
+
+#[test]
+fn neural_codec_layers_attention_activations_roundtrip_and_ecdc_v3() {
+    use entropy_codec::{NeuralActivation, NeuralConfig};
+
+    let corpus = b"The quick brown fox jumps over the lazy dog. ".repeat(12);
+    let sample = b"The quick brown fox jumps over the lazy dog! 0123\x00\xff";
+
+    let configs = [
+        (1, 0, 1, NeuralActivation::Relu, Framing::LengthDeclared),
+        (2, 0, 1, NeuralActivation::Tanh, Framing::EosDelimited),
+        (3, 0, 1, NeuralActivation::Silu, Framing::EosDelimited),
+        (1, 1, 2, NeuralActivation::Gelu, Framing::LengthDeclared),
+        (2, 1, 2, NeuralActivation::Gelu, Framing::EosDelimited),
+        (3, 1, 4, NeuralActivation::Silu, Framing::EosDelimited),
+    ];
+
+    for (num_layers, attention_layers, num_heads, activation, framing) in configs {
+        let cfg = NeuralConfig {
+            num_layers,
+            attention_layers,
+            num_heads,
+            context_len: 4,
+            embed_dim: 8,
+            hidden_dim: 16,
+            activation,
+            learning_rate: 0.02,
+            epochs: 4,
+            batch_size: 16,
+            weight_decay: 1e-4,
+            seed: 42,
+            cdf_bits: 14,
+        };
+        let codec = CompiledCodec::train_neural_bytes(&corpus, cfg, framing).unwrap();
+        assert_eq!(codec.strategy(), CodeStrategy::Neural);
+        assert!(codec.is_sort_preserving());
+        assert!(codec.neural_model().unwrap().param_count() > 0);
+
+        // .ecdc v3 round-trip
+        let raw_ecdc = codec.to_bytes();
+        let reloaded = CompiledCodec::from_bytes(&raw_ecdc).unwrap();
+        assert_eq!(reloaded.strategy(), CodeStrategy::Neural);
+        assert_eq!(reloaded.framing(), framing);
+
+        // Length-declared encode/decode
+        let enc = reloaded.encode_bytes(sample).unwrap();
+        let dec = reloaded.decode_bytes_exact(&enc, sample.len()).unwrap();
+        assert_eq!(dec, sample);
+
+        // Slice encode round-trip
+        let mut buf = vec![0u8; sample.len() * 4 + 32];
+        let written = reloaded.encode_bytes_into(sample, &mut buf).unwrap();
+        assert_eq!(&buf[..written], &enc[..]);
+
+        // EOS framing round-trip
+        if framing == Framing::EosDelimited {
+            let enc_eos = reloaded.encode_bytes_eos(sample).unwrap();
+            let dec_eos = reloaded.decode_bytes_eos(&enc_eos).unwrap();
+            assert_eq!(dec_eos, sample);
+        }
+
+        // Compression check on training corpus (should beat raw 8 bpb)
+        let enc_corpus = reloaded.encode_bytes(&corpus).unwrap();
+        assert!(
+            enc_corpus.len() < corpus.len(),
+            "neural codec (layers={}, attn={}) failed to compress corpus: {} >= {}",
+            num_layers,
+            attention_layers,
+            enc_corpus.len(),
+            corpus.len()
+        );
+    }
+}
+
+#[test]
+fn neural_codec_strict_sort_preservation_analysis_histogram_and_generate() {
+    use entropy_codec::{NeuralActivation, NeuralConfig};
+
+    let corpus = b"alpha beta gamma delta the quick brown fox jumps over the lazy dog\n".repeat(10);
+    let cfg = NeuralConfig {
+        num_layers: 2,
+        attention_layers: 1,
+        num_heads: 2,
+        context_len: 4,
+        embed_dim: 8,
+        hidden_dim: 24,
+        activation: NeuralActivation::Gelu,
+        learning_rate: 0.02,
+        epochs: 5,
+        batch_size: 16,
+        weight_decay: 1e-4,
+        seed: 7,
+        cdf_bits: 14,
+    };
+    let codec = CompiledCodec::train_neural_bytes(&corpus, cfg, Framing::EosDelimited).unwrap();
+
+    // Sort preservation
+    let mut keys: Vec<Vec<u8>> = vec![
+        b"".to_vec(),
+        b"a".to_vec(),
+        b"ab".to_vec(),
+        b"alpha".to_vec(),
+        b"beta".to_vec(),
+        b"the".to_vec(),
+        b"the quick".to_vec(),
+        b"the quick brown".to_vec(),
+        b"zebra".to_vec(),
+    ];
+    keys.sort();
+    let encoded: Vec<Vec<u8>> = keys.iter().map(|k| codec.encode_bytes_eos(k).unwrap()).collect();
+    for i in 0..keys.len() {
+        for j in (i + 1)..keys.len() {
+            assert!(
+                encoded[i] < encoded[j],
+                "neural sort order violation: {:?} vs {:?}",
+                keys[i],
+                keys[j]
+            );
+        }
+    }
+
+    // Analysis, surprisal, histogram, and generative sampling
+    let metrics = evaluate_codec_bytes(&codec, &corpus).unwrap();
+    assert!(metrics.bits_per_symbol < 6.0, "expected <6 bpb, got {}", metrics.bits_per_symbol);
+    assert!(metrics.compression_ratio > 1.3);
+
+    let syms: Vec<u32> = corpus[..64].iter().map(|&b| b as u32).collect();
+    let trace = trace_surprisal(&codec, &syms).unwrap();
+    assert_eq!(trace.entries.len(), 64);
+    assert!(trace.mean_bits > 0.0 && trace.mean_bits < 8.0);
+
+    let hist = codec.encode_bytes_histogram(&corpus[..64]).unwrap();
+    assert_eq!(hist.total_tokens(), 64);
+
+    let (gen_bytes, gen_out) = codec.generate_bytes(48, 42, false).unwrap();
+    assert_eq!(gen_bytes.len(), 48);
+    assert!(gen_out.bits_consumed > 0);
+}
+
+#[test]
+fn neural_codec_utf8_tokens_and_words_alphabets() {
+    use entropy_codec::{NeuralConfig, WordDictionary};
+
+    let cfg = NeuralConfig {
+        num_layers: 1,
+        attention_layers: 1,
+        num_heads: 2,
+        context_len: 3,
+        embed_dim: 8,
+        hidden_dim: 16,
+        epochs: 3,
+        batch_size: 16,
+        ..NeuralConfig::default()
+    };
+
+    // UTF-8 with unseen characters (exercises Interval)
+    let utf8_corpus = "Café résumé naïve — 日本語テスト 🚀\n".repeat(8);
+    let utf8_codec =
+        CompiledCodec::train_neural_str(&utf8_corpus, cfg.clone(), Framing::EosDelimited).unwrap();
+    let utf8_codec = CompiledCodec::from_bytes(&utf8_codec.to_bytes()).unwrap();
+    let utf8_sample = "Café ΔΩ 日本語 🛰️!";
+    let enc = utf8_codec.encode_str_eos(utf8_sample).unwrap();
+    assert_eq!(utf8_codec.decode_str_eos(&enc).unwrap(), utf8_sample);
+
+    // Words alphabet with OOV escape
+    let word_corpus = b"the quick brown fox jumps over the lazy dog and the fox runs fast ".repeat(8);
+    let dict = WordDictionary::train(&word_corpus, 64, 2);
+    let word_codec =
+        CompiledCodec::train_neural_words(&word_corpus, dict, cfg, Framing::EosDelimited).unwrap();
+    let word_codec = CompiledCodec::from_bytes(&word_codec.to_bytes()).unwrap();
+    let word_sample = b"the quick brown fox meets unseen_word_xyz!";
+    let (w_enc, w_count) = word_codec.encode_words_eos(word_sample).unwrap();
+    assert_eq!(word_codec.decode_words_eos(&w_enc).unwrap(), word_sample);
+    let (w_enc_ld, _) = word_codec.encode_words(word_sample).unwrap();
+    assert_eq!(
+        word_codec.decode_words_exact(&w_enc_ld, w_count).unwrap(),
+        word_sample
+    );
+}

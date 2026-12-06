@@ -80,6 +80,7 @@
               <option value="gilbert_moore">Gilbert-Moore (Sort-Preserving)</option>
               <option value="arithmetic">Arithmetic Coder (Sort-Preserving, Fractional)</option>
               <option value="range">Range Coder (Fast, Sort-Preserving)</option>
+              <option value="neural">Neural Network (1–3 Layers, 0–1 Attention + Arithmetic)</option>
             </select>
           </label>
           <label>
@@ -89,6 +90,92 @@
               <option value="length_declared">Length-Declared (No EOS)</option>
             </select>
           </label>
+        </div>
+
+        <div id="neural-config-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border, #2a2f3a)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <span style="font-size:0.84rem;font-weight:600;color:var(--accent, #7aa2f7)">
+              Neural Network Configuration (Autoregressive Arithmetic Coder)
+            </span>
+            <span class="btn-row" style="margin:0">
+              <button class="btn" type="button" data-nn-preset="tiny-mlp">Tiny MLP (1L)</button>
+              <button class="btn" type="button" data-nn-preset="fast-mlp">Fast MLP (2L)</button>
+              <button class="btn" type="button" data-nn-preset="small-attention">Small Attn (2L+1A)</button>
+              <button class="btn" type="button" data-nn-preset="deep-attention">Deep Attn (3L+1A)</button>
+            </span>
+          </div>
+          <div class="form-grid">
+            <label>
+              MLP Layers (1–3)
+              <select id="opt-nn-layers">
+                <option value="1">1 Layer</option>
+                <option value="2" selected>2 Layers (Residual)</option>
+                <option value="3">3 Layers (Residual)</option>
+              </select>
+            </label>
+            <label>
+              Attention Layers (0–1)
+              <select id="opt-nn-attention">
+                <option value="0">0 (MLP Only)</option>
+                <option value="1" selected>1 (Self-Attention)</option>
+              </select>
+            </label>
+            <label>
+              Attention Heads
+              <select id="opt-nn-heads">
+                <option value="1">1 Head</option>
+                <option value="2" selected>2 Heads</option>
+                <option value="4">4 Heads</option>
+                <option value="8">8 Heads</option>
+              </select>
+            </label>
+            <label>
+              Context Window
+              <input id="opt-nn-context" type="number" min="1" max="16" value="6" />
+            </label>
+            <label>
+              Embedding Dim
+              <select id="opt-nn-embed">
+                <option value="8">8</option>
+                <option value="16" selected>16</option>
+                <option value="32">32</option>
+                <option value="64">64</option>
+              </select>
+            </label>
+            <label>
+              Hidden Width
+              <input id="opt-nn-hidden" type="number" min="8" max="256" step="8" value="48" />
+            </label>
+            <label>
+              Activation
+              <select id="opt-nn-activation">
+                <option value="gelu" selected>GELU</option>
+                <option value="relu">ReLU</option>
+                <option value="tanh">Tanh</option>
+                <option value="silu">SiLU (Swish)</option>
+              </select>
+            </label>
+            <label>
+              Epochs
+              <input id="opt-nn-epochs" type="number" min="1" max="100" value="6" />
+            </label>
+            <label>
+              Learning Rate
+              <input id="opt-nn-lr" type="number" min="0.0001" max="1" step="0.001" value="0.01" />
+            </label>
+            <label>
+              Batch Size
+              <input id="opt-nn-batch" type="number" min="1" max="256" value="32" />
+            </label>
+            <label>
+              Weight Decay
+              <input id="opt-nn-wd" type="number" min="0" max="1" step="0.0001" value="0.0001" />
+            </label>
+            <label>
+              PRNG Seed
+              <input id="opt-nn-seed" type="number" min="0" max="4294967295" value="42" />
+            </label>
+          </div>
         </div>
 
         <label>

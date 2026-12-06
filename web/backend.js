@@ -34,6 +34,21 @@ export class NativeBackend {
     if (opts.alphabet === 'words') {
       params.set('word_vocab', String(opts.word_vocab ?? 2048));
     }
+    if (opts.strategy === 'neural' && opts.neural) {
+      const nn = opts.neural;
+      if (nn.num_layers != null) params.set('nn_layers', String(nn.num_layers));
+      if (nn.attention_layers != null) params.set('nn_attention', String(nn.attention_layers));
+      if (nn.num_heads != null) params.set('nn_heads', String(nn.num_heads));
+      if (nn.context_len != null) params.set('nn_context', String(nn.context_len));
+      if (nn.embed_dim != null) params.set('nn_embed', String(nn.embed_dim));
+      if (nn.hidden_dim != null) params.set('nn_hidden', String(nn.hidden_dim));
+      if (nn.activation != null) params.set('nn_activation', String(nn.activation));
+      if (nn.learning_rate != null) params.set('nn_lr', String(nn.learning_rate));
+      if (nn.epochs != null) params.set('nn_epochs', String(nn.epochs));
+      if (nn.batch_size != null) params.set('nn_batch', String(nn.batch_size));
+      if (nn.weight_decay != null) params.set('nn_weight_decay', String(nn.weight_decay));
+      if (nn.seed != null) params.set('nn_seed', String(nn.seed));
+    }
     return this._fetchJson(`/api/train?${params}`, {
       method: 'POST',
       body: corpusBytes,

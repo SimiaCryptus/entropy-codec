@@ -94,20 +94,50 @@ export class WasmBackend {
         ? 3
         : opts.strategy === 'range'
         ? 4
+        : opts.strategy === 'neural'
+        ? 5
         : 0;
     const framingId = opts.framing === 'length_declared' ? 0 : 1;
 
-    const handle = this._withInputBytes(corpusBytes, (ptr, len) =>
-      this.exp.ecdc_wasm_train(
-        ptr,
-        len,
-        opts.order ?? 1,
-        opts.max_states ?? 256,
-        alphaId,
-        stratId,
-        framingId
-      )
-    );
+    let handle;
+    if (opts.strategy === 'neural' && this.exp.ecdc_wasm_train_neural) {
+      const nn = opts.neural || {};
+      const actMap = { gelu: 0, relu: 1, tanh: 2, silu: 3 };
+      const actId = actMap[String(nn.activation ?? 'gelu').toLowerCase()] ?? 0;
+      handle = this._withInputBytes(corpusBytes, (ptr, len) =>
+        this.exp.ecdc_wasm_train_neural(
+          ptr,
+          len,
+          alphaId,
+          framingId,
+          nn.num_layers ?? 2,
+          nn.attention_layers ?? 1,
+          nn.num_heads ?? 2,
+          nn.context_len ?? 6,
+          nn.embed_dim ?? 16,
+          nn.hidden_dim ?? 48,
+          actId,
+          nn.learning_rate ?? 0.01,
+          nn.epochs ?? 6,
+          nn.batch_size ?? 32,
+          nn.weight_decay ?? 1e-4,
+          (nn.seed ?? 42) >>> 0,
+          nn.cdf_bits ?? 14
+        )
+      );
+    } else {
+      handle = this._withInputBytes(corpusBytes, (ptr, len) =>
+        this.exp.ecdc_wasm_train(
+          ptr,
+          len,
+          opts.order ?? 1,
+          opts.max_states ?? 256,
+          alphaId,
+          stratId,
+          framingId
+        )
+      );
+    }
     if (handle < 0) throw new Error(this._readError());
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }

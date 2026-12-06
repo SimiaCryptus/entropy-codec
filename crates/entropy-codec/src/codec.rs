@@ -16,6 +16,11 @@ use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::error::CodecError;
 use crate::histogram::BitLengthHistogram;
 use crate::model::MarkovModel;
+use crate::neural::{
+    decode_symbol_neural, decode_word_neural, encode_eos_neural, encode_symbol_neural,
+    encode_word_neural, surprisal_symbol_neural, surprisal_word_neural, train_neural_model,
+    NeuralConfig, NeuralModel,
+};
 
 /// Framing strategy for encoded bitstreams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,11 +181,12 @@ impl CompiledState {
     }
 }
 
-/// Internal compiled state backend (prefix-free tables vs quantized arithmetic CDFs).
+/// Internal compiled state backend (prefix-free tables, quantized arithmetic CDFs, or neural LM).
 #[derive(Debug, Clone)]
 pub(crate) enum CodecBackend {
     Prefix(Vec<CompiledState>),
     Arithmetic(Vec<ArithmeticState>),
+    Neural(NeuralModel),
 }
 
 /// High-performance, bi-directional compiled Markov entropy codec.
@@ -201,6 +207,91 @@ pub struct CompiledCodec {
 }
 
 impl CompiledCodec {
+    /// Trains a small neural network entropy codec directly on raw bytes.
+    pub fn train_neural_bytes(
+        corpus: &[u8],
+        config: NeuralConfig,
+        framing: Framing,
+    ) -> Result<Self, CodecError> {
+        let syms: Vec<u32> = corpus.iter().map(|&b| b as u32).collect();
+        Self::train_neural_symbols(AlphabetKind::Bytes, &syms, config, framing)
+    }
+
+    /// Trains a small neural network entropy codec directly on a UTF-8 string.
+    pub fn train_neural_str(
+        corpus: &str,
+        config: NeuralConfig,
+        framing: Framing,
+    ) -> Result<Self, CodecError> {
+        let syms: Vec<u32> = corpus.chars().map(|c| c as u32).collect();
+        Self::train_neural_symbols(AlphabetKind::Utf8, &syms, config, framing)
+    }
+
+    /// Trains a small neural network entropy codec directly on a symbol sequence.
+    pub fn train_neural_symbols(
+        alphabet: AlphabetKind,
+        symbols: &[u32],
+        config: NeuralConfig,
+        framing: Framing,
+    ) -> Result<Self, CodecError> {
+        let include_eos = framing == Framing::EosDelimited;
+        let model = train_neural_model(alphabet, include_eos, symbols, &config)?;
+        Ok(Self::from_neural_model(alphabet, framing, None, model))
+    }
+
+    /// Trains a small neural network entropy codec on a byte stream segmented into prefix-free words.
+    pub fn train_neural_words(
+        corpus: &[u8],
+        dict: WordDictionary,
+        config: NeuralConfig,
+        framing: Framing,
+    ) -> Result<Self, CodecError> {
+        let alphabet = AlphabetKind::Words {
+            vocab_size: dict.vocab_size(),
+        };
+        let include_eos = framing == Framing::EosDelimited;
+        let syms: Vec<u32> = WordSlices::new(corpus)
+            .map(|w| dict.lookup(w).unwrap_or(crate::alphabet::OOV_WORD_SYM))
+            .collect();
+        // Map OOV_WORD_SYM to Escape during training by passing symbols through a model
+        let leaves = crate::neural::build_neural_leaves(alphabet, include_eos, &[]);
+        let _ = leaves;
+        // Translate OOV_WORD_SYM -> dict.vocab_size() (lookup_symbol maps unknown sym to Escape)
+        let model = train_neural_model(alphabet, include_eos, &syms, &config)?;
+        Ok(Self::from_neural_model(alphabet, framing, Some(dict), model))
+    }
+
+    pub(crate) fn from_neural_model(
+        alphabet: AlphabetKind,
+        framing: Framing,
+        word_dict: Option<WordDictionary>,
+        model: NeuralModel,
+    ) -> Self {
+        let order = model.config.context_len;
+        let cdf_bits = model.cdf_bits;
+        Self {
+            alphabet,
+            order,
+            strategy: CodeStrategy::Neural,
+            framing,
+            max_code_len: 0,
+            root_bits: 0,
+            cdf_bits,
+            single_sym_states: Vec::new(),
+            word_dict,
+            backend: CodecBackend::Neural(model),
+        }
+    }
+
+    /// Returns a reference to the trained `NeuralModel` if this codec uses `CodeStrategy::Neural`.
+    #[inline]
+    pub fn neural_model(&self) -> Option<&NeuralModel> {
+        match &self.backend {
+            CodecBackend::Neural(m) => Some(m),
+            _ => None,
+        }
+    }
+
     /// Compiles a trained word-alphabet `MarkovModel` together with its `WordDictionary`
     /// into a self-contained `CompiledCodec`.
     pub fn compile_words(
@@ -517,6 +608,7 @@ impl CompiledCodec {
         match &self.backend {
             CodecBackend::Prefix(states) => states.len(),
             CodecBackend::Arithmetic(states) => states.len(),
+            CodecBackend::Neural(model) => model.config.num_layers + model.config.attention_layers,
         }
     }
 
@@ -571,6 +663,9 @@ impl CompiledCodec {
                     total += st.memory_footprint_bytes();
                 }
             }
+            CodecBackend::Neural(model) => {
+                total += model.memory_footprint_bytes();
+            }
         }
         total
     }
@@ -622,6 +717,13 @@ impl CompiledCodec {
             }
             CodecBackend::Arithmetic(states) => {
                 states[state as usize].word_surprisal(word, dict, &self.single_sym_states)
+            }
+            CodecBackend::Neural(model) => {
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                let (bits, dict_id) =
+                    surprisal_word_neural(model, dict, &mut ctx, &mut ws, word)?;
+                Ok((bits, 0, dict_id))
             }
         }
     }
@@ -791,6 +893,32 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut writer = BitWriter::with_capacity(input.len() / 2 + 8);
+                let mut enc = BitArithEncoder::new();
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for word in WordSlices::new(input) {
+                    let bits = encode_word_neural(
+                        model,
+                        dict,
+                        &mut ctx,
+                        &mut ws,
+                        word,
+                        &mut enc,
+                        &mut writer,
+                    )?;
+                    if let Some(ref mut h) = hist {
+                        h.record_fractional(bits);
+                    }
+                    word_count += 1;
+                }
+                if with_eos {
+                    encode_eos_neural(model, &ctx, &mut ws, &mut enc, &mut writer)?;
+                }
+                enc.finish(&mut writer)?;
+                writer.finish()
+            }
         };
         Ok((encoded, word_count))
     }
@@ -862,6 +990,17 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for _ in 0..expected_words {
+                    match decode_word_neural(model, dict, &mut ctx, &mut ws, &mut dec)? {
+                        Some(word) => out.extend_from_slice(&word),
+                        None => return Err(CodecError::UnexpectedEof),
+                    }
+                }
+            }
         }
         Ok(out)
     }
@@ -913,6 +1052,16 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                while let Some(word) =
+                    decode_word_neural(model, dict, &mut ctx, &mut ws, &mut dec)?
+                {
+                    out.extend_from_slice(&word);
+                }
+            }
         }
         Ok(out)
     }
@@ -920,6 +1069,19 @@ impl CompiledCodec {
     /// Computes the encoded word bit-length histogram without allocating a bitstream.
     pub fn encode_words_histogram(&self, input: &[u8]) -> Result<BitLengthHistogram, CodecError> {
         let mut hist = BitLengthHistogram::new();
+        if let CodecBackend::Neural(model) = &self.backend {
+            let dict = self
+                .word_dict
+                .as_ref()
+                .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+            let mut ctx = vec![model.bos_id(); model.config.context_len];
+            let mut ws = model.new_workspace();
+            for word in WordSlices::new(input) {
+                let (bits, _) = surprisal_word_neural(model, dict, &mut ctx, &mut ws, word)?;
+                hist.record_fractional(bits);
+            }
+            return Ok(hist);
+        }
         let mut state = 0u32;
         for word in WordSlices::new(input) {
             let (bits, next_state, _) = self.word_surprisal(state, word)?;
@@ -944,6 +1106,12 @@ impl CompiledCodec {
             CodecBackend::Arithmetic(states) => {
                 states[state as usize].symbol_surprisal(sym, self.alphabet, &self.single_sym_states)
             }
+            CodecBackend::Neural(model) => {
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, sym)?;
+                Ok((bits, 0))
+            }
         }
     }
 
@@ -959,6 +1127,13 @@ impl CompiledCodec {
                 )?;
                 let rounded = ((bits + 0.5) as usize).min(255) as u8;
                 Ok((rounded, next))
+            }
+            CodecBackend::Neural(model) => {
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, sym)?;
+                let rounded = ((bits + 0.5) as usize).min(255) as u8;
+                Ok((rounded, 0))
             }
         }
     }
@@ -1206,6 +1381,31 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut writer = BitWriter::with_capacity(cap_hint + 8);
+                let mut enc = BitArithEncoder::new();
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for sym in iter {
+                    let bits = encode_symbol_neural(
+                        model,
+                        self.alphabet,
+                        &mut ctx,
+                        &mut ws,
+                        sym,
+                        &mut enc,
+                        &mut writer,
+                    )?;
+                    if let Some(ref mut h) = hist {
+                        h.record_fractional(bits);
+                    }
+                }
+                if with_eos {
+                    encode_eos_neural(model, &ctx, &mut ws, &mut enc, &mut writer)?;
+                }
+                enc.finish(&mut writer)?;
+                Ok(writer.finish())
+            }
         }
     }
 
@@ -1280,6 +1480,28 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut writer = SliceBitWriter::new(out);
+                let mut enc = BitArithEncoder::new();
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for &b in input {
+                    encode_symbol_neural(
+                        model,
+                        self.alphabet,
+                        &mut ctx,
+                        &mut ws,
+                        b as u32,
+                        &mut enc,
+                        &mut writer,
+                    )?;
+                }
+                if with_eos {
+                    encode_eos_neural(model, &ctx, &mut ws, &mut enc, &mut writer)?;
+                }
+                enc.finish(&mut writer)?;
+                writer.finish()
+            }
         }
     }
 
@@ -1359,6 +1581,18 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for slot in out.iter_mut() {
+                    match decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec)? {
+                        Some(sym) if sym <= 255 => *slot = sym as u8,
+                        Some(sym) => return Err(CodecError::InvalidSymbol(sym)),
+                        None => return Err(CodecError::UnexpectedEof),
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -1419,6 +1653,17 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for _ in 0..count {
+                    match decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec)? {
+                        Some(sym) => out.push(sym),
+                        None => return Err(CodecError::UnexpectedEof),
+                    }
+                }
+            }
         }
         Ok(out)
     }
@@ -1508,6 +1753,19 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                while let Some(sym) =
+                    decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec)?
+                {
+                    if sym > 255 {
+                        return Err(CodecError::InvalidSymbol(sym));
+                    }
+                    out.push(sym as u8);
+                }
+            }
         }
         Ok(out)
     }
@@ -1558,6 +1816,16 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(input);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                while let Some(sym) =
+                    decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec)?
+                {
+                    out.push(sym);
+                }
+            }
         }
         Ok(out)
     }
@@ -1664,6 +1932,15 @@ impl CompiledCodec {
     /// Computes the encoded token bit-length histogram for a byte slice without allocating a bitstream.
     pub fn encode_bytes_histogram(&self, input: &[u8]) -> Result<BitLengthHistogram, CodecError> {
         let mut hist = BitLengthHistogram::new();
+        if let CodecBackend::Neural(model) = &self.backend {
+            let mut ctx = vec![model.bos_id(); model.config.context_len];
+            let mut ws = model.new_workspace();
+            for &b in input {
+                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, b as u32)?;
+                hist.record_fractional(bits);
+            }
+            return Ok(hist);
+        }
         let mut state = 0u32;
         if self.strategy.is_arithmetic() {
             for &b in input {
@@ -1687,6 +1964,15 @@ impl CompiledCodec {
         symbols: &[u32],
     ) -> Result<BitLengthHistogram, CodecError> {
         let mut hist = BitLengthHistogram::new();
+        if let CodecBackend::Neural(model) = &self.backend {
+            let mut ctx = vec![model.bos_id(); model.config.context_len];
+            let mut ws = model.new_workspace();
+            for &sym in symbols {
+                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, sym)?;
+                hist.record_fractional(bits);
+            }
+            return Ok(hist);
+        }
         let mut state = 0u32;
         if self.strategy.is_arithmetic() {
             for &sym in symbols {
@@ -1707,6 +1993,15 @@ impl CompiledCodec {
     /// Computes the encoded token bit-length histogram for a UTF-8 string without allocating a bitstream.
     pub fn encode_str_histogram(&self, text: &str) -> Result<BitLengthHistogram, CodecError> {
         let mut hist = BitLengthHistogram::new();
+        if let CodecBackend::Neural(model) = &self.backend {
+            let mut ctx = vec![model.bos_id(); model.config.context_len];
+            let mut ws = model.new_workspace();
+            for ch in text.chars() {
+                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, ch as u32)?;
+                hist.record_fractional(bits);
+            }
+            return Ok(hist);
+        }
         let mut state = 0u32;
         if self.strategy.is_arithmetic() {
             for ch in text.chars() {
@@ -1895,6 +2190,38 @@ impl CompiledCodec {
                 }
                 _ => unreachable!(),
             },
+            CodecBackend::Neural(model) => {
+                let mut dec = BitArithDecoder::new(random_bytes);
+                let mut ctx = vec![model.bos_id(); model.config.context_len];
+                let mut ws = model.new_workspace();
+                for _ in 0..max_steps {
+                    if symbols.len() >= max_symbols || dec.bits_remaining() == 0 {
+                        break;
+                    }
+                    match decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec) {
+                        Ok(Some(sym)) => {
+                            if self.alphabet == AlphabetKind::Utf8
+                                && char::from_u32(sym).is_none()
+                            {
+                                continue;
+                            }
+                            symbols.push(sym);
+                        }
+                        Ok(None) => {
+                            if stop_on_eos {
+                                hit_eos = true;
+                                break;
+                            }
+                        }
+                        Err(CodecError::InvalidCodeword | CodecError::InvalidSymbol(_)) => {
+                            continue;
+                        }
+                        Err(CodecError::UnexpectedEof) => break,
+                        Err(e) => return Err(e),
+                    }
+                }
+                total_bits.saturating_sub(dec.bits_remaining())
+            }
         };
 
         let used_bytes = (bits_consumed + 7) / 8;
