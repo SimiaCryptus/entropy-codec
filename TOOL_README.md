@@ -79,4 +79,5 @@ Entropy Codec brings those classical ideas together into a single, self-containe
 - [Language Detection Research Report](demo/language-detection-report.html) — An experimental study using encoded token bit-length histograms to identify languages across Markov orders.
 - [Developer README](README.md) — Rust crate usage, CLI quickstart, C-ABI FFI, and build instructions.
 - [Architecture & `.ecdc` Wire Format](docs/architecture.md) — Algorithms, lookup tables, and binary format specification.
-- [CLI & Studio UI Guide](docs/cli-and-ui.md) — Full command reference, HTTP API, and static WebAssembly deployment.
+- [CLI Reference](docs/cli.md) — Full `ecdc` command reference, LZ77 sliding-window options, self-extracting (`#!`) files, and executable inputs.
+- [API Reference](docs/api.md) — Rust library API, embedded Studio HTTP server API, and static WebAssembly deployment.

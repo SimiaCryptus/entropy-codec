@@ -30,10 +30,11 @@ entropy-codec/
 │   ├── entropy-codec-ffi/      # C-ABI linkable library (cdylib + staticlib + entropy_codec.h)
 │   └── entropy-codec-wasm/     # Zero-dep WebAssembly module for static web hosting
 ├── web/                        # HTML + ES6 Studio UI (auto-detects native server or WASM)
-└── docs/
-    ├── architecture.md         # Math, algorithms, decode tables & .ecdc format spec
-    ├── cli-and-ui.md           # CLI reference, HTTP API & static WASM deployment
-    └── ffi.md                  # C-ABI reference & linking guide
+├── docs/
+│   ├── architecture.md         # Math, algorithms, LZ77, decode tables & .ecdc format spec
+│   ├── cli.md                  # `ecdc` CLI reference, LZ77, self-extracting (#!) & executable inputs
+│   ├── api.md                  # Rust library API, embedded HTTP server API & static WASM ABI
+│   └── ffi.md                  # C-ABI reference & linking guide
 ```
 
 ---
@@ -276,7 +277,8 @@ Selected results (`--release`, Linux x86\_64):
 ## Documentation
 
 - [Architecture, Algorithms & `.ecdc` Wire Format](docs/architecture.md)
-- [CLI, Embedded UI Server & Static WASM Guide](docs/cli-and-ui.md)
+- [CLI Reference (`ecdc`, LZ77, Self-Extracting & Executable Inputs)](docs/cli.md)
+- [API Reference (Rust Library, Embedded HTTP Server & WebAssembly)](docs/api.md)
 - [C-ABI FFI Reference](docs/ffi.md)
 
 ## License

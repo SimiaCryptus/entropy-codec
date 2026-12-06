@@ -30,8 +30,8 @@ ecdc — entropy-codec CLI (EOS-delimited framing by default)
 
 USAGE:
   ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
-  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>] [--sfx]
-  ecdc sfx --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--interpreter <path>] [--env]
+  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>] [--sfx] [-x|--exec|--raw]
+  ecdc sfx --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--interpreter <path>] [--env] [-x|--exec|--raw]
   ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>] [--skip-shebang]
   ecdc <self-extracting-file> [-o <output>]
   ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>] [--format <binary|hex|sorted-base64>]
@@ -87,7 +87,12 @@ WIRE FORMAT OPTIONS (encode / decode / transcode / sfx):
 SELF-EXTRACTING OPTIONS (sfx / encode --sfx):
   --sfx, --self-extract                   Prepend a #! shebang header and mark output file executable (decompresses to stdout)
   --interpreter <path>                    Override the #! interpreter path (default: current ecdc binary path)
-  --env                                   Use `#!/usr/bin/env -S ecdc` for PATH-portable self-extracting files"
+  --env                                   Use `#!/usr/bin/env -S ecdc` for PATH-portable self-extracting files
+
+EXECUTABLE / SFX INPUT OPTIONS (train / encode / sfx):
+  (default)                               ecdc self-extracting (#!) files are automatically decoded in-process
+  -x, --exec, --exec-inputs               Also execute any other executable (+x) input file and read its stdout
+  --raw, --no-exec                        Read literal file bytes without decoding #! SFX headers or executing files"
     );
 }
 
@@ -337,6 +342,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     let mut nn_cfg = NeuralConfig::default();
     let mut lz77_enabled = false;
     let mut lz77_cfg = Lz77Config::default();
+    let mut exec_mode = InputExecMode::AutoSfx;
 
     let mut i = 0;
     while i < args.len() {
@@ -567,6 +573,8 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
                 lz77_cfg.lazy_match = false;
                 lz77_enabled = true;
             }
+            "-x" | "--exec" | "--exec-inputs" => exec_mode = InputExecMode::ExecAll,
+            "--raw" | "--no-exec" => exec_mode = InputExecMode::Raw,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             path => inputs.push(path.to_string()),
         }
@@ -580,7 +588,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
 
     let mut raw_chunks = Vec::with_capacity(inputs.len());
     for path in &inputs {
-        let data = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+        let data = read_file_with_exec_mode(path, exec_mode)?;
         raw_chunks.push((path.as_str(), data));
     }
 
@@ -790,6 +798,207 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InputExecMode {
+    /// Automatically decode `ecdc` self-extracting (`#!`) files in-process; read other files literally.
+    AutoSfx,
+    /// Decode `ecdc` SFX files in-process AND execute any other executable (`+x`) input file, reading its stdout.
+    ExecAll,
+    /// Always read literal bytes from disk (disable SFX auto-decoding and execution).
+    Raw,
+}
+
+fn is_ecdc_shebang_bytes(raw: &[u8]) -> bool {
+    if !raw.starts_with(b"#!") {
+        return false;
+    }
+    if let Some(nl) = raw.iter().position(|&b| b == b'\n') {
+        if let Ok(header) = std::str::from_utf8(&raw[2..nl]) {
+            if let Ok(tokens) = split_shebang_args(header.trim_end_matches('\r')) {
+                return header.contains("ecdc") && tokens.iter().any(|t| t == "decode");
+            }
+        }
+    }
+    false
+}
+
+fn is_file_executable(path: &str) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path)
+            .map(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String> {
+    let nl = raw
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or_else(|| format!("malformed #! header in '{}'", path))?;
+    let header_str = std::str::from_utf8(&raw[2..nl])
+        .map_err(|_| format!("non-UTF-8 #! header in '{}'", path))?
+        .trim_end_matches('\r');
+    let tokens = split_shebang_args(header_str)?;
+    let decode_idx = tokens
+        .iter()
+        .position(|t| t == "decode")
+        .ok_or_else(|| format!("shebang header in '{}' does not invoke `ecdc decode`", path))?;
+
+    let mut codec_path: Option<String> = None;
+    let mut bpe_path: Option<String> = None;
+    let mut input_format = OutputFormat::Binary;
+    let mut length: Option<usize> = None;
+
+    let mut i = decode_idx + 1;
+    while i < tokens.len() {
+        match tokens[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                codec_path = Some(tokens.get(i).ok_or("missing --codec in #! header")?.clone());
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(tokens.get(i).ok_or("missing --bpe in #! header")?.clone());
+            }
+            "-f" | "--format" => {
+                i += 1;
+                let fmt_str = tokens
+                    .get(i)
+                    .ok_or("missing --format in #! header")?;
+                input_format = parse_output_format(fmt_str)?;
+            }
+            arg if arg.starts_with("--format=") => {
+                input_format = parse_output_format(&arg["--format=".len()..])?;
+            }
+            "--length" | "-n" => {
+                i += 1;
+                length = Some(
+                    tokens
+                        .get(i)
+                        .ok_or("missing --length in #! header")?
+                        .parse()
+                        .map_err(|_| "invalid --length in #! header")?,
+                );
+            }
+            "--skip-shebang" => {}
+            _ => {}
+        }
+        i += 1;
+    }
+
+    let codec_p = codec_path
+        .as_deref()
+        .ok_or_else(|| format!("missing --codec in #! header of '{}'", path))?;
+    decode_payload_bytes(codec_p, bpe_path.as_deref(), input_format, length, &raw[nl + 1..])
+}
+
+fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, String> {
+    if mode == InputExecMode::Raw {
+        return fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e));
+    }
+
+    let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+    if is_ecdc_shebang_bytes(&raw) {
+        return decode_ecdc_sfx_in_process(path, &raw);
+    }
+
+    if mode == InputExecMode::ExecAll && is_file_executable(path) {
+        let exe_path = fs::canonicalize(path)
+            .map_err(|e| format!("failed to resolve executable '{}': {}", path, e))?;
+        let output = process::Command::new(&exe_path)
+            .output()
+            .map_err(|e| format!("failed to execute '{}': {}", path, e))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "executable input '{}' exited with {}: {}",
+                path,
+                output.status,
+                stderr.trim()
+            ));
+        }
+        return Ok(output.stdout);
+    }
+
+    Ok(raw)
+}
+
+fn read_input_with_mode(path: Option<&str>, mode: InputExecMode) -> Result<Vec<u8>, String> {
+    match path {
+        Some(p) => read_file_with_exec_mode(p, mode),
+        None => {
+            let mut buf = Vec::new();
+            io::stdin()
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("stdin read failed: {}", e))?;
+            Ok(buf)
+        }
+    }
+}
+
+fn decode_payload_bytes(
+    codec_path: &str,
+    bpe_path: Option<&str>,
+    input_format: OutputFormat,
+    length: Option<usize>,
+    payload: &[u8],
+) -> Result<Vec<u8>, String> {
+    let codec = load_codec_file(codec_path)?;
+    let input = input_format.decode(payload).map_err(|e| e.to_string())?;
+
+    let decoded = match (codec.alphabet(), codec.framing(), length) {
+        (AlphabetKind::Bytes, Framing::EosDelimited, None) => codec.decode_bytes_eos(&input),
+        (AlphabetKind::Bytes, _, Some(n)) => codec.decode_bytes_exact(&input, n),
+        (AlphabetKind::Bytes, Framing::LengthDeclared, None) => {
+            return Err("length-declared codec requires --length <N> to decode".into());
+        }
+        (AlphabetKind::Utf8, Framing::EosDelimited, None) => {
+            codec.decode_str_eos(&input).map(|s| s.into_bytes())
+        }
+        (AlphabetKind::Utf8, _, Some(n)) => {
+            codec.decode_str_exact(&input, n).map(|s| s.into_bytes())
+        }
+        (AlphabetKind::Utf8, Framing::LengthDeclared, None) => {
+            return Err("length-declared UTF-8 codec requires --length <chars>".into());
+        }
+        (AlphabetKind::Tokens { vocab_size }, framing, len) => {
+            let syms = match (framing, len) {
+                (Framing::EosDelimited, None) => codec.decode_symbols_eos(&input),
+                (_, Some(n)) => codec.decode_symbols_exact(&input, n),
+                (Framing::LengthDeclared, None) => {
+                    return Err("length-declared tokens codec requires --length <N>".into());
+                }
+            }
+            .map_err(|e| e.to_string())?;
+            let bytes = if let Some(bp) = bpe_path {
+                load_bpe_file(bp)?
+                    .decode_bytes(&syms)
+                    .map_err(|e| e.to_string())?
+            } else if vocab_size == 128 {
+                ascii_syms_to_bytes(&syms)?
+            } else {
+                return Err("tokens codec requires --bpe <merges.txt>".into());
+            };
+            Ok(bytes)
+        }
+        (AlphabetKind::Words { .. }, Framing::EosDelimited, None) => codec.decode_words_eos(&input),
+        (AlphabetKind::Words { .. }, _, Some(n)) => codec.decode_words_exact(&input, n),
+        (AlphabetKind::Words { .. }, Framing::LengthDeclared, None) => {
+            return Err("length-declared words codec requires --length <words>".into());
+        }
+    }
+    .map_err(|e| e.to_string())?;
+
+    Ok(decoded)
+}
+
 fn read_input(path: Option<&str>) -> Result<Vec<u8>, String> {
     match path {
         Some(p) => fs::read(p).map_err(|e| format!("failed to read '{}': {}", p, e)),
@@ -904,6 +1113,7 @@ fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
     let mut self_extract = default_sfx;
     let mut interpreter: Option<String> = None;
     let mut use_env = false;
+    let mut exec_mode = InputExecMode::AutoSfx;
 
     let mut i = 0;
     while i < args.len() {
@@ -961,6 +1171,8 @@ fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
                 use_env = true;
                 self_extract = true;
             }
+            "-x" | "--exec" | "--exec-inputs" => exec_mode = InputExecMode::ExecAll,
+            "--raw" | "--no-exec" => exec_mode = InputExecMode::Raw,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             p => input_path = Some(p.to_string()),
         }
@@ -969,7 +1181,7 @@ fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
 
     let codec_path_str = codec_path.as_deref().ok_or("missing --codec")?;
     let codec = load_codec_file(codec_path_str)?;
-    let input = read_input(input_path.as_deref())?;
+    let input = read_input_with_mode(input_path.as_deref(), exec_mode)?;
 
     if let Some(fmt) = histogram_fmt {
         let hist = match codec.alphabet() {
@@ -1117,54 +1329,16 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
-    let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
+    let codec_path_str = codec_path.as_deref().ok_or("missing --codec")?;
     let raw_input = read_input(input_path.as_deref())?;
     let payload = strip_shebang_line(&raw_input, skip_shebang);
-    let input = input_format.decode(payload).map_err(|e| e.to_string())?;
-
-    let decoded = match (codec.alphabet(), codec.framing(), length) {
-        (AlphabetKind::Bytes, Framing::EosDelimited, None) => codec.decode_bytes_eos(&input),
-        (AlphabetKind::Bytes, _, Some(n)) => codec.decode_bytes_exact(&input, n),
-        (AlphabetKind::Bytes, Framing::LengthDeclared, None) => {
-            return Err("length-declared codec requires --length <N> to decode".into());
-        }
-        (AlphabetKind::Utf8, Framing::EosDelimited, None) => {
-            codec.decode_str_eos(&input).map(|s| s.into_bytes())
-        }
-        (AlphabetKind::Utf8, _, Some(n)) => {
-            codec.decode_str_exact(&input, n).map(|s| s.into_bytes())
-        }
-        (AlphabetKind::Utf8, Framing::LengthDeclared, None) => {
-            return Err("length-declared UTF-8 codec requires --length <chars>".into());
-        }
-        (AlphabetKind::Tokens { vocab_size }, framing, len) => {
-            let syms = match (framing, len) {
-                (Framing::EosDelimited, None) => codec.decode_symbols_eos(&input),
-                (_, Some(n)) => codec.decode_symbols_exact(&input, n),
-                (Framing::LengthDeclared, None) => {
-                    return Err("length-declared tokens codec requires --length <N>".into());
-                }
-            }
-            .map_err(|e| e.to_string())?;
-            let bytes = if let Some(bp) = bpe_path.as_deref() {
-                load_bpe_file(bp)?
-                    .decode_bytes(&syms)
-                    .map_err(|e| e.to_string())?
-            } else if vocab_size == 128 {
-                ascii_syms_to_bytes(&syms)?
-            } else {
-                return Err("tokens codec requires --bpe <merges.txt>".into());
-            };
-            Ok(bytes)
-        }
-        (AlphabetKind::Words { .. }, Framing::EosDelimited, None) => codec.decode_words_eos(&input),
-        (AlphabetKind::Words { .. }, _, Some(n)) => codec.decode_words_exact(&input, n),
-        (AlphabetKind::Words { .. }, Framing::LengthDeclared, None) => {
-            return Err("length-declared words codec requires --length <words>".into());
-        }
-    }
-    .map_err(|e| e.to_string())?;
-
+    let decoded = decode_payload_bytes(
+        codec_path_str,
+        bpe_path.as_deref(),
+        input_format,
+        length,
+        payload,
+    )?;
     write_output(output_path.as_deref(), &decoded)
 }
 
