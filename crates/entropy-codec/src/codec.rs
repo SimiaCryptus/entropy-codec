@@ -12,7 +12,7 @@ use crate::arith::{
     BitArithEncoder, RangeDecoder, RangeEncoder, SliceByteSink, DEFAULT_CDF_BITS,
 };
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
-use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
+use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
 use crate::error::CodecError;
 use crate::histogram::BitLengthHistogram;
 use crate::model::MarkovModel;
@@ -48,6 +48,8 @@ pub struct CodecConfig {
     pub decode_table_bits: u8,
     /// Quantized CDF precision in bits (`10..=15`, default `14`; used by `Arithmetic` and `Range`).
     pub cdf_bits: u8,
+    /// PRNG seed for `CodeStrategy::FuzzyHuffman` (randomizes 0/1 branch polarity at each node).
+    pub fuzzy_seed: u64,
 }
 
 impl Default for CodecConfig {
@@ -58,6 +60,7 @@ impl Default for CodecConfig {
             max_code_len: 15,
             decode_table_bits: 8,
             cdf_bits: DEFAULT_CDF_BITS,
+            fuzzy_seed: DEFAULT_FUZZY_SEED,
         }
     }
 }
@@ -65,6 +68,13 @@ impl Default for CodecConfig {
 impl CodecConfig {
     pub fn huffman() -> Self {
         Self::default()
+    }
+
+    pub fn fuzzy_huffman() -> Self {
+        Self {
+            strategy: CodeStrategy::FuzzyHuffman,
+            ..Self::default()
+        }
     }
 
     pub fn sort_preserving() -> Self {
@@ -105,6 +115,11 @@ impl CodecConfig {
 
     pub fn with_cdf_bits(mut self, cdf_bits: u8) -> Self {
         self.cdf_bits = cdf_bits;
+        self
+    }
+
+    pub fn with_fuzzy_seed(mut self, fuzzy_seed: u64) -> Self {
+        self.fuzzy_seed = fuzzy_seed;
         self
     }
 }
@@ -199,6 +214,7 @@ pub struct CompiledCodec {
     pub(crate) max_code_len: u8,
     pub(crate) root_bits: u8,
     pub(crate) cdf_bits: u8,
+    pub(crate) fuzzy_seed: u64,
     /// Sorted `(sym, state_id)` for 1-symbol contexts `[sym]`, used for fallback transitions.
     pub(crate) single_sym_states: Vec<(u32, u32)>,
     /// Embedded frequent-word dictionary when `alphabet` is `AlphabetKind::Words`.
@@ -277,6 +293,7 @@ impl CompiledCodec {
             max_code_len: 0,
             root_bits: 0,
             cdf_bits,
+            fuzzy_seed: 0,
             single_sym_states: Vec::new(),
             word_dict,
             backend: CodecBackend::Neural(model),
@@ -423,6 +440,7 @@ impl CompiledCodec {
                 max_code_len: config.max_code_len,
                 root_bits: config.decode_table_bits,
                 cdf_bits,
+                fuzzy_seed: 0,
                 single_sym_states,
                 word_dict: None,
                 backend: CodecBackend::Arithmetic(arith_states),
@@ -479,7 +497,9 @@ impl CompiledCodec {
                 leaves.push((CodeLeaf::Escape, unseen_w.max(1)));
             }
 
-            let codebook = Codebook::build(&leaves, config.strategy, config.max_code_len)?;
+            let state_seed = mix_fuzzy_seed(config.fuzzy_seed, state_idx as u64);
+            let codebook =
+                Codebook::build_with_seed(&leaves, config.strategy, config.max_code_len, state_seed)?;
             let transitions: Vec<(u32, u32)> =
                 st.transitions.iter().map(|(&s, &t)| (s, t)).collect();
 
@@ -501,6 +521,7 @@ impl CompiledCodec {
             max_code_len: config.max_code_len,
             root_bits: config.decode_table_bits,
             cdf_bits: DEFAULT_CDF_BITS,
+            fuzzy_seed: config.fuzzy_seed,
             single_sym_states,
             word_dict: None,
             backend: CodecBackend::Prefix(compiled_states),
@@ -516,6 +537,7 @@ impl CompiledCodec {
         framing: Framing,
         max_code_len: u8,
         root_bits: u8,
+        fuzzy_seed: u64,
         single_sym_states: Vec<(u32, u32)>,
         word_dict: Option<WordDictionary>,
         state_parts: Vec<(Codebook, Vec<(u32, u32)>)>,
@@ -538,6 +560,7 @@ impl CompiledCodec {
             max_code_len,
             root_bits,
             cdf_bits: DEFAULT_CDF_BITS,
+            fuzzy_seed,
             single_sym_states,
             word_dict,
             backend: CodecBackend::Prefix(states),
@@ -577,6 +600,7 @@ impl CompiledCodec {
             max_code_len,
             root_bits,
             cdf_bits,
+            fuzzy_seed: 0,
             single_sym_states,
             word_dict,
             backend: CodecBackend::Arithmetic(states),
@@ -620,6 +644,11 @@ impl CompiledCodec {
     #[inline]
     pub fn cdf_bits(&self) -> u8 {
         self.cdf_bits
+    }
+
+    #[inline]
+    pub fn fuzzy_seed(&self) -> u64 {
+        self.fuzzy_seed
     }
 
     /// Returns the embedded frequent-word dictionary if this codec uses `AlphabetKind::Words`.

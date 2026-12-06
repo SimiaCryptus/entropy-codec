@@ -91,8 +91,49 @@ function toast(msg, isError = false) {
   el._timer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
+const SORTED_BASE64_ALPHABET =
+  '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+
 function toHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
+}
+
+function toSortedBase64(bytes) {
+  let out = '';
+  let i = 0;
+  for (; i + 2 < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = bytes[i + 1];
+    const b2 = bytes[i + 2];
+    out += SORTED_BASE64_ALPHABET[b0 >> 2];
+    out += SORTED_BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)];
+    out += SORTED_BASE64_ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)];
+    out += SORTED_BASE64_ALPHABET[b2 & 0x3f];
+  }
+  const rem = bytes.length - i;
+  if (rem === 1) {
+    const b0 = bytes[i];
+    out += SORTED_BASE64_ALPHABET[b0 >> 2];
+    out += SORTED_BASE64_ALPHABET[(b0 & 0x03) << 4];
+  } else if (rem === 2) {
+    const b0 = bytes[i];
+    const b1 = bytes[i + 1];
+    out += SORTED_BASE64_ALPHABET[b0 >> 2];
+    out += SORTED_BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)];
+    out += SORTED_BASE64_ALPHABET[(b1 & 0x0f) << 2];
+  }
+  return out;
+}
+
+function renderEncodedDisplay() {
+  if (!lastEncodedBytes) return;
+  const fmt = $('encoded-format')?.value || 'hex';
+  if (!lastEncodedBytes.length) {
+    $('encoded-hex').textContent = '(empty)';
+    return;
+  }
+  $('encoded-hex').textContent =
+    fmt === 'sorted-base64' ? toSortedBase64(lastEncodedBytes) : toHex(lastEncodedBytes);
 }
 
 function renderMetrics(container, items) {
@@ -244,7 +285,7 @@ async function handleEncode() {
     lastEncodedBytes = enc;
     lastPlainLen =
       symbolCount ?? (activeCodec.alphabet === 'utf8' ? Array.from(text).length : bytes.length);
-    $('encoded-hex').textContent = enc.length ? toHex(enc) : '(empty)';
+    renderEncodedDisplay();
     const ratio = enc.length > 0 ? (bytes.length / enc.length).toFixed(2) : '—';
     const summary = [
       ['Input Size', `${bytes.length} B`],
@@ -401,6 +442,7 @@ async function handleSortCheck() {
           `<tr>` +
           `<td>${it.key.replace(/</g, '&lt;')}</td>` +
           `<td style="color:var(--accent)">${it.hex}</td>` +
+          `<td style="color:var(--accent)">${it.sorted_base64 ?? ''}</td>` +
           `<td>${it.bytes}</td>` +
           `<td>${it.orig_rank}</td>` +
           `<td style="color:${it.orig_rank === it.enc_rank ? 'var(--green)' : 'var(--red)'}">${it.enc_rank}</td>` +
@@ -452,6 +494,7 @@ async function boot() {
 
   $('btn-train').addEventListener('click', handleTrain);
   $('btn-encode').addEventListener('click', handleEncode);
+  $('encoded-format')?.addEventListener('change', renderEncodedDisplay);
   $('btn-encode-histogram').addEventListener('click', () => handleEncodeHistogram(false));
   $('histogram-format').addEventListener('change', () => {
     if (activeCodec && lastHistogramContent !== null) {

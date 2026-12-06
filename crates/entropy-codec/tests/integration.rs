@@ -1193,3 +1193,64 @@ fn high_order_markov_witten_bell_and_generation_fidelity() {
         bps2
     );
 }
+
+#[test]
+fn fuzzy_huffman_roundtrip_serialization_and_parity() {
+    for order in [0usize, 1, 2] {
+        let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+        trainer.feed_bytes(SAMPLE_CORPUS);
+        let model = trainer.build().unwrap();
+
+        let canon = CompiledCodec::compile(
+            &model,
+            CodecConfig::huffman().with_framing(Framing::EosDelimited),
+        )
+        .unwrap();
+        let fuzzy1 = CompiledCodec::compile(
+            &model,
+            CodecConfig::fuzzy_huffman()
+                .with_framing(Framing::EosDelimited)
+                .with_fuzzy_seed(0x1122_3344_5566_7788),
+        )
+        .unwrap();
+        let fuzzy2 = CompiledCodec::compile(
+            &model,
+            CodecConfig::fuzzy_huffman()
+                .with_framing(Framing::EosDelimited)
+                .with_fuzzy_seed(0x8877_6655_4433_2211),
+        )
+        .unwrap();
+
+        assert_eq!(fuzzy1.strategy(), CodeStrategy::FuzzyHuffman);
+        assert!(!fuzzy1.is_sort_preserving());
+
+        // Serialize & reload .ecdc
+        let bytes = fuzzy1.to_bytes();
+        let reloaded = CompiledCodec::from_bytes(&bytes).unwrap();
+        assert_eq!(reloaded.strategy(), CodeStrategy::FuzzyHuffman);
+        assert_eq!(reloaded.fuzzy_seed(), 0x1122_3344_5566_7788);
+
+        // Exact same encoded size / bit cost as Canonical Huffman, different bitstreams
+        let enc_canon = canon.encode_bytes_eos(SAMPLE_CORPUS).unwrap();
+        let enc_fuzzy1 = fuzzy1.encode_bytes_eos(SAMPLE_CORPUS).unwrap();
+        let enc_reloaded = reloaded.encode_bytes_eos(SAMPLE_CORPUS).unwrap();
+        let enc_fuzzy2 = fuzzy2.encode_bytes_eos(SAMPLE_CORPUS).unwrap();
+
+        assert_eq!(enc_canon.len(), enc_fuzzy1.len());
+        assert_eq!(enc_canon.len(), enc_fuzzy2.len());
+        assert_eq!(enc_fuzzy1, enc_reloaded);
+        assert_ne!(enc_canon, enc_fuzzy1);
+        assert_ne!(enc_fuzzy1, enc_fuzzy2);
+
+        // Lossless decode round-trip
+        let dec1 = reloaded.decode_bytes_eos(&enc_fuzzy1).unwrap();
+        assert_eq!(dec1.as_slice(), SAMPLE_CORPUS);
+        let dec2 = fuzzy2.decode_bytes_eos(&enc_fuzzy2).unwrap();
+        assert_eq!(dec2.as_slice(), SAMPLE_CORPUS);
+
+        // Metrics parity
+        let m_canon = evaluate_codec_bytes(&canon, SAMPLE_CORPUS).unwrap();
+        let m_fuzzy = evaluate_codec_bytes(&reloaded, SAMPLE_CORPUS).unwrap();
+        assert_eq!(m_canon.total_bits, m_fuzzy.total_bits);
+    }
+}

@@ -85,9 +85,10 @@ The CLI uses **EOS-delimited framing** by default so streams and files are self-
 # Inspect codec metadata and memory footprint
 ./target/release/ecdc inspect model.ecdc
 
-# Encode and decode (file or stdin/stdout)
+# Encode and decode (file or stdin/stdout; supports --format binary|hex|sorted-base64)
 ./target/release/ecdc encode --codec model.ecdc corpus.txt -o corpus.enc
 ./target/release/ecdc decode --codec model.ecdc corpus.enc -o corpus.dec
+printf 'hello world' | ./target/release/ecdc encode --codec model.ecdc -f sorted-base64 | ./target/release/ecdc decode --codec model.ecdc -f sorted-base64
 
 # Analyze entropy, compression ratio, and high-surprisal positions
 ./target/release/ecdc analyze --codec model.ecdc corpus.txt --surprisal

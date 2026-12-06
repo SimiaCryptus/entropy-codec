@@ -1,7 +1,9 @@
 mod server;
 
+use std::collections::hash_map::RandomState;
 use std::env;
 use std::fs;
+use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Read, Write};
 use std::process;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -10,7 +12,8 @@ use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
     trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
     CodecConfig, CompiledCodec, Framing, HistogramFormat, MarkovConfig, MarkovTrainer,
-    NeuralActivation, NeuralConfig, Tokenizer, Transcoder, Utf8Code, VarIntCode, WordDictionary,
+    NeuralActivation, NeuralConfig, OutputFormat, Tokenizer, Transcoder, Utf8Code, VarIntCode,
+    WordDictionary,
 };
 
 fn main() {
@@ -27,9 +30,9 @@ ecdc — entropy-codec CLI (EOS-delimited framing by default)
 
 USAGE:
   ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
-  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--histogram <json|txt|svg>]
-  ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--length <N>]
-  ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>]
+  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>]
+  ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>]
+  ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>] [--format <binary|hex|sorted-base64>]
   ecdc analyze --codec <model.ecdc> [--bpe <merges.txt>] <input> [--json] [--surprisal]
   ecdc inspect <model.ecdc>
   ecdc bench --codec <model.ecdc> [--bpe <merges.txt>] <input> [--iters <N>]
@@ -43,6 +46,8 @@ TRAIN OPTIONS:
   --bpe-vocab <N>                         Target vocab size for --alphabet tokens (default: 512)
   --bpe-out <path>                        Output path for BPE merge table (default: <model>.bpe.txt)
   --word-vocab <N>                        Max dictionary size for --alphabet words (default: 2048)
+  --fuzzy-huffman                         Use Fuzzy Huffman (randomizes 0/1 branch polarity per node)
+  --fuzzy-seed <u64>                      Deterministic PRNG seed for --fuzzy-huffman (default: random)
   --sort-preserving                       Use Garsia-Wachs optimal alphabetic codes
   --gilbert-moore                         Use Gilbert-Moore alphabetic codes
   --arithmetic                            Use bit-renormalizing arithmetic coder (sort-preserving)
@@ -66,7 +71,10 @@ TRAIN OPTIONS:
   --max-states <N>                        Maximum Markov states (default: 256)
   --min-count <N>                         Minimum context count (default: 4)
   --max-code-len <N>                      Maximum codeword length in bits (default: 15)
-  --length-declared                       Compile without EOS sentinel (default: EOS-delimited)"
+  --length-declared                       Compile without EOS sentinel (default: EOS-delimited)
+
+WIRE FORMAT OPTIONS (encode / decode / transcode):
+  -f, --format <binary|hex|sorted-base64> Output/input wire encoding (default: binary; aliases: bin, raw, sbase64, s64)"
     );
 }
 
@@ -156,6 +164,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
     let mut bpe_out: Option<String> = None;
     let mut word_vocab = 2048u32;
     let mut strategy = CodeStrategy::CanonicalHuffman;
+    let mut fuzzy_seed: Option<u64> = None;
     let mut max_states = 256usize;
     let mut min_count = 4u64;
     let mut max_code_len = 15u8;
@@ -207,6 +216,12 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
             "--bpe-out" => {
                 i += 1;
                 bpe_out = Some(args.get(i).ok_or("missing value for --bpe-out")?.clone());
+            }
+            "--fuzzy-huffman" => strategy = CodeStrategy::FuzzyHuffman,
+            "--fuzzy-seed" => {
+                i += 1;
+                let s = args.get(i).ok_or("missing value for --fuzzy-seed")?;
+                fuzzy_seed = Some(s.parse().map_err(|_| "invalid --fuzzy-seed")?);
             }
             "--sort-preserving" => strategy = CodeStrategy::GarsiaWachs,
             "--gilbert-moore" => strategy = CodeStrategy::GilbertMoore,
@@ -516,11 +531,22 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
         }
 
         let model = trainer.build().map_err(|e| e.to_string())?;
+        let resolved_fuzzy_seed = fuzzy_seed.unwrap_or_else(|| {
+            let mut h = RandomState::new().build_hasher();
+            h.write_u64(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as u64)
+                    .unwrap_or(0),
+            );
+            h.finish()
+        });
         let ccfg = CodecConfig {
             strategy,
             framing,
             max_code_len,
             cdf_bits,
+            fuzzy_seed: resolved_fuzzy_seed,
             ..CodecConfig::default()
         };
         if let Some(dict) = trained_words {
@@ -572,11 +598,21 @@ fn load_codec_file(path: &str) -> Result<CompiledCodec, String> {
     CompiledCodec::from_bytes(&bytes).map_err(|e| e.to_string())
 }
 
+fn parse_output_format(s: &str) -> Result<OutputFormat, String> {
+    OutputFormat::parse(s).ok_or_else(|| {
+        format!(
+            "invalid --format '{}' (expected binary, hex, or sorted-base64)",
+            s
+        )
+    })
+}
+
 fn cmd_encode(args: &[String]) -> Result<(), String> {
     let mut codec_path: Option<String> = None;
     let mut bpe_path: Option<String> = None;
     let mut input_path: Option<String> = None;
     let mut output_path: Option<String> = None;
+    let mut output_format = OutputFormat::Binary;
     let mut histogram_fmt: Option<HistogramFormat> = None;
 
     let mut i = 0;
@@ -593,6 +629,16 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
             "-o" | "--output" => {
                 i += 1;
                 output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            "-f" | "--format" => {
+                i += 1;
+                let fmt_str = args
+                    .get(i)
+                    .ok_or("missing value for --format (expected binary, hex, or sorted-base64)")?;
+                output_format = parse_output_format(fmt_str)?;
+            }
+            arg if arg.starts_with("--format=") => {
+                output_format = parse_output_format(&arg["--format=".len()..])?;
             }
             "--histogram" => {
                 i += 1;
@@ -685,7 +731,8 @@ fn cmd_encode(args: &[String]) -> Result<(), String> {
     }
     .map_err(|e| e.to_string())?;
 
-    write_output(output_path.as_deref(), &encoded)
+    let formatted = output_format.encode(&encoded);
+    write_output(output_path.as_deref(), &formatted)
 }
 
 fn cmd_decode(args: &[String]) -> Result<(), String> {
@@ -693,6 +740,7 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
     let mut bpe_path: Option<String> = None;
     let mut input_path: Option<String> = None;
     let mut output_path: Option<String> = None;
+    let mut input_format = OutputFormat::Binary;
     let mut length: Option<usize> = None;
 
     let mut i = 0;
@@ -710,6 +758,16 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
                 i += 1;
                 output_path = Some(args.get(i).ok_or("missing -o")?.clone());
             }
+            "-f" | "--format" => {
+                i += 1;
+                let fmt_str = args
+                    .get(i)
+                    .ok_or("missing value for --format (expected binary, hex, or sorted-base64)")?;
+                input_format = parse_output_format(fmt_str)?;
+            }
+            arg if arg.starts_with("--format=") => {
+                input_format = parse_output_format(&arg["--format=".len()..])?;
+            }
             "--length" | "-n" => {
                 i += 1;
                 length = Some(
@@ -726,7 +784,8 @@ fn cmd_decode(args: &[String]) -> Result<(), String> {
     }
 
     let codec = load_codec_file(codec_path.as_deref().ok_or("missing --codec")?)?;
-    let input = read_input(input_path.as_deref())?;
+    let raw_input = read_input(input_path.as_deref())?;
+    let input = input_format.decode(&raw_input).map_err(|e| e.to_string())?;
 
     let decoded = match (codec.alphabet(), codec.framing(), length) {
         (AlphabetKind::Bytes, Framing::EosDelimited, None) => codec.decode_bytes_eos(&input),
@@ -779,6 +838,7 @@ fn cmd_transcode(args: &[String]) -> Result<(), String> {
     let mut to: Option<String> = None;
     let mut input_path: Option<String> = None;
     let mut output_path: Option<String> = None;
+    let mut output_format = OutputFormat::Binary;
 
     let mut i = 0;
     while i < args.len() {
@@ -794,6 +854,16 @@ fn cmd_transcode(args: &[String]) -> Result<(), String> {
             "-o" | "--output" => {
                 i += 1;
                 output_path = Some(args.get(i).ok_or("missing -o")?.clone());
+            }
+            "-f" | "--format" => {
+                i += 1;
+                let fmt_str = args
+                    .get(i)
+                    .ok_or("missing value for --format (expected binary, hex, or sorted-base64)")?;
+                output_format = parse_output_format(fmt_str)?;
+            }
+            arg if arg.starts_with("--format=") => {
+                output_format = parse_output_format(&arg["--format=".len()..])?;
             }
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             p => input_path = Some(p.to_string()),
@@ -821,7 +891,8 @@ fn cmd_transcode(args: &[String]) -> Result<(), String> {
     }
     .map_err(|e| e.to_string())?;
 
-    write_output(output_path.as_deref(), &out)
+    let formatted = output_format.encode(&out);
+    write_output(output_path.as_deref(), &formatted)
 }
 
 fn cmd_analyze(args: &[String]) -> Result<(), String> {
@@ -988,6 +1059,9 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     println!("Alphabet:         {:?}", codec.alphabet());
     println!("Markov order:     {}", codec.order());
     println!("Strategy:         {:?}", codec.strategy());
+    if codec.strategy() == CodeStrategy::FuzzyHuffman {
+        println!("Fuzzy seed:       0x{:016x}", codec.fuzzy_seed());
+    }
     println!("Sort-preserving:  {}", codec.is_sort_preserving());
     println!("Framing:          {:?}", codec.framing());
     if let Some(dict) = codec.word_dict() {

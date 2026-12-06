@@ -3,11 +3,17 @@ use alloc::vec::Vec;
 use crate::alphabet::bits_needed;
 use crate::error::CodecError;
 
+/// Default deterministic seed for `CodeStrategy::FuzzyHuffman` when no explicit seed is provided.
+pub const DEFAULT_FUZZY_SEED: u64 = 0x5F37_59DF_CAFE_BABEu64;
+
 /// Entropy coding construction strategy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodeStrategy {
     /// Length-limited Canonical Huffman (optimal prefix-free compression, does not preserve sort order).
     CanonicalHuffman,
+    /// Length-limited Fuzzy Huffman (optimal prefix-free compression with randomized 0/1 branch
+    /// polarity at every internal tree node to obscure bit-bias; does not preserve sort order).
+    FuzzyHuffman,
     /// Gilbert-Moore alphabetic code (fast linear construction, strictly sort-preserving).
     GilbertMoore,
     /// Garsia-Wachs optimal alphabetic binary tree (optimal prefix-free sort-preserving code).
@@ -89,6 +95,17 @@ impl Codebook {
         strategy: CodeStrategy,
         max_len: u8,
     ) -> Result<Self, CodecError> {
+        Self::build_with_seed(weighted_leaves, strategy, max_len, DEFAULT_FUZZY_SEED)
+    }
+
+    /// Builds a codebook using the specified strategy, maximum codeword length, and
+    /// PRNG seed (used by `CodeStrategy::FuzzyHuffman` to randomize internal-node 0/1 polarity).
+    pub fn build_with_seed(
+        weighted_leaves: &[(CodeLeaf, u64)],
+        strategy: CodeStrategy,
+        max_len: u8,
+        fuzzy_seed: u64,
+    ) -> Result<Self, CodecError> {
         let n = weighted_leaves.len();
         if n == 0 {
             return Err(CodecError::EmptyModel);
@@ -105,6 +122,9 @@ impl Codebook {
 
         let codewords = match strategy {
             CodeStrategy::CanonicalHuffman => build_canonical_huffman(weighted_leaves, max_len),
+            CodeStrategy::FuzzyHuffman => {
+                build_fuzzy_huffman(weighted_leaves, max_len, fuzzy_seed)
+            }
             CodeStrategy::GilbertMoore => build_gilbert_moore(weighted_leaves, max_len),
             CodeStrategy::GarsiaWachs => build_garsia_wachs(weighted_leaves, max_len),
             CodeStrategy::Arithmetic | CodeStrategy::Range | CodeStrategy::Neural => {
@@ -122,6 +142,29 @@ impl Codebook {
 
         Ok(Self {
             strategy,
+            max_len,
+            entries,
+        })
+    }
+
+    /// Reconstructs a Fuzzy Huffman codebook from `(leaf, bit_len)` pairs and a seed.
+    pub fn from_fuzzy_lengths(
+        leaf_lengths: &[(CodeLeaf, u8)],
+        max_len: u8,
+        seed: u64,
+    ) -> Result<Self, CodecError> {
+        if leaf_lengths.is_empty() {
+            return Err(CodecError::EmptyModel);
+        }
+        let lengths: Vec<u8> = leaf_lengths.iter().map(|&(_, l)| l).collect();
+        let codewords = assign_fuzzy_codewords(&lengths, seed);
+        let entries = leaf_lengths
+            .iter()
+            .zip(codewords.into_iter())
+            .map(|(&(leaf, _), cw)| (leaf, cw))
+            .collect();
+        Ok(Self {
+            strategy: CodeStrategy::FuzzyHuffman,
             max_len,
             entries,
         })
@@ -183,6 +226,71 @@ fn build_canonical_huffman(weighted_leaves: &[(CodeLeaf, u64)], max_len: u8) -> 
 
     let lengths = package_merge_lengths(weighted_leaves, max_len);
     assign_canonical_codewords(&lengths)
+}
+
+/// Package-Merge length-limited Fuzzy Huffman coding with randomized 0/1 internal-node polarity.
+fn build_fuzzy_huffman(
+    weighted_leaves: &[(CodeLeaf, u64)],
+    max_len: u8,
+    seed: u64,
+) -> Vec<Codeword> {
+    let n = weighted_leaves.len();
+    if n == 1 {
+        let bit = fuzzy_flip_bit(seed, 0, 0);
+        return vec![Codeword { bits: bit, len: 1 }];
+    }
+
+    let lengths = package_merge_lengths(weighted_leaves, max_len);
+    assign_fuzzy_codewords(&lengths, seed)
+}
+
+/// Derives an independent per-state 64-bit seed from a codec-level `seed` and `salt` (SplitMix64).
+#[inline]
+pub fn mix_fuzzy_seed(seed: u64, salt: u64) -> u64 {
+    let mut z = seed.wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+#[inline]
+fn fuzzy_flip_bit(seed: u64, depth: u8, canonical_prefix: u32) -> u32 {
+    let mut z = seed
+        ^ (depth as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (canonical_prefix as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) & 1) as u32
+}
+
+/// Assigns Fuzzy Huffman MSB-first codewords from a slice of bit lengths and a seed.
+///
+/// Starts from canonical codewords (preserving exact optimal lengths) and independently flips
+/// the 0/1 branch polarity at every internal node `(depth, canonical_prefix)` of the Huffman tree.
+/// Because any two distinct leaves share the exact same canonical prefix up to their first
+/// diverging bit, they see the exact same flip bit at that node and remain strictly prefix-free.
+pub fn assign_fuzzy_codewords(lengths: &[u8], seed: u64) -> Vec<Codeword> {
+    let canonical = assign_canonical_codewords(lengths);
+    canonical
+        .into_iter()
+        .map(|cw| {
+            if cw.len == 0 {
+                return cw;
+            }
+            let mut bits = 0u32;
+            for d in 0..cw.len {
+                let prefix = if d == 0 {
+                    0
+                } else {
+                    cw.bits >> (cw.len - d)
+                };
+                let orig_bit = (cw.bits >> (cw.len - 1 - d)) & 1;
+                let flip = fuzzy_flip_bit(seed, d, prefix);
+                bits = (bits << 1) | (orig_bit ^ flip);
+            }
+            Codeword { bits, len: cw.len }
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -555,6 +663,50 @@ mod tests {
         let cws: Vec<Codeword> = cb.entries.iter().map(|&(_, cw)| cw).collect();
         assert_prefix_free(&cws);
         assert!(cws.iter().all(|cw| cw.len <= 8));
+    }
+
+    #[test]
+    fn fuzzy_huffman_preserves_lengths_is_prefix_free_and_varies_by_seed() {
+        let mut leaves = Vec::new();
+        let mut w = 1u64;
+        for i in 0..20u32 {
+            leaves.push((CodeLeaf::Symbol(i), w));
+            w = w.saturating_mul(2);
+        }
+        let canon = Codebook::build(&leaves, CodeStrategy::CanonicalHuffman, 8).unwrap();
+        let fuzzy_a = Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 12345).unwrap();
+        let fuzzy_b = Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 67890).unwrap();
+
+        let cws_a: Vec<Codeword> = fuzzy_a.entries.iter().map(|&(_, cw)| cw).collect();
+        let cws_b: Vec<Codeword> = fuzzy_b.entries.iter().map(|&(_, cw)| cw).collect();
+        assert_prefix_free(&cws_a);
+        assert_prefix_free(&cws_b);
+        assert!(cws_a.iter().all(|cw| cw.len <= 8));
+
+        // Exact same codeword lengths as Canonical Huffman (zero compression penalty)
+        for i in 0..leaves.len() {
+            assert_eq!(canon.entries[i].1.len, fuzzy_a.entries[i].1.len);
+            assert_eq!(canon.entries[i].1.len, fuzzy_b.entries[i].1.len);
+        }
+
+        // Bit patterns differ from canonical and across seeds
+        assert_ne!(
+            canon.entries.iter().map(|&(_, c)| c.bits).collect::<Vec<_>>(),
+            cws_a.iter().map(|c| c.bits).collect::<Vec<_>>()
+        );
+        assert_ne!(
+            cws_a.iter().map(|c| c.bits).collect::<Vec<_>>(),
+            cws_b.iter().map(|c| c.bits).collect::<Vec<_>>()
+        );
+
+        // Reconstruction from (leaf, len) + seed is exact
+        let leaf_lens: Vec<(CodeLeaf, u8)> = fuzzy_a
+            .entries
+            .iter()
+            .map(|&(l, cw)| (l, cw.len))
+            .collect();
+        let rebuilt = Codebook::from_fuzzy_lengths(&leaf_lens, 8, 12345).unwrap();
+        assert_eq!(fuzzy_a.entries, rebuilt.entries);
     }
 
     #[test]

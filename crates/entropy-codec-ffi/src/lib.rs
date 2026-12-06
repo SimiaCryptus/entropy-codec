@@ -34,6 +34,7 @@ pub enum EcdcStrategy {
     GarsiaWachs = 2,
     Arithmetic = 3,
     Range = 4,
+    FuzzyHuffman = 6,
 }
 
 /// C-ABI framing selector.
@@ -122,6 +123,7 @@ pub unsafe extern "C" fn ecdc_train_bytes(
             EcdcStrategy::GarsiaWachs => CodeStrategy::GarsiaWachs,
             EcdcStrategy::Arithmetic => CodeStrategy::Arithmetic,
             EcdcStrategy::Range => CodeStrategy::Range,
+            EcdcStrategy::FuzzyHuffman => CodeStrategy::FuzzyHuffman,
         },
         framing: match framing {
             EcdcFraming::LengthDeclared => Framing::LengthDeclared,

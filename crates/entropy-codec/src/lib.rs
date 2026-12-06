@@ -26,6 +26,7 @@ pub mod format;
 pub mod histogram;
 pub mod model;
 pub mod neural;
+pub mod wire;
 
 pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
 pub use alphabet::{
@@ -41,12 +42,16 @@ pub use analysis::{
 };
 pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};
-pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
+pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
 pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder};
 pub use error::CodecError;
 pub use histogram::{BitLengthHistogram, HistogramFormat};
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
+pub use wire::{
+    decode_hex, decode_sorted_base64, encode_hex, encode_sorted_base64, OutputFormat,
+    SORTED_BASE64_ALPHABET,
+};
 
 #[cfg(feature = "std")]
 pub mod io {

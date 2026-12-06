@@ -96,6 +96,8 @@ export class WasmBackend {
         ? 4
         : opts.strategy === 'neural'
         ? 5
+        : opts.strategy === 'fuzzy_huffman'
+        ? 6
         : 0;
     const framingId = opts.framing === 'length_declared' ? 0 : 1;
 

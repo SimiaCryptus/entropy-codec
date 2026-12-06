@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use crate::alphabet::{AlphabetKind, WordDictionary, MAX_WORD_LEN};
 use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
-use crate::code::{CodeLeaf, CodeStrategy, Codebook, Codeword};
+use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
 use crate::neural::{
@@ -22,7 +22,8 @@ impl CompiledCodec {
         let num_states = self.num_states();
         let mut out = Vec::with_capacity(256 + num_states * 64);
 
-        let is_v2 = self.strategy.is_arithmetic();
+        let is_v2 =
+            self.strategy.is_arithmetic() || self.strategy == CodeStrategy::FuzzyHuffman;
         let is_v3 = self.strategy.is_neural();
         let version = if is_v3 {
             FORMAT_VERSION_V3
@@ -43,6 +44,7 @@ impl CompiledCodec {
             CodeStrategy::Arithmetic => 3u8,
             CodeStrategy::Range => 4u8,
             CodeStrategy::Neural => 5u8,
+            CodeStrategy::FuzzyHuffman => 6u8,
         };
         let strategy_bits = if is_v2 || is_v3 { 0u8 } else { strategy_id };
         let (alpha_bits, vocab_size) = match self.alphabet {
@@ -92,6 +94,9 @@ impl CompiledCodec {
         // Per-state payload and transitions
         match &self.backend {
             CodecBackend::Prefix(states) => {
+                if self.strategy == CodeStrategy::FuzzyHuffman {
+                    out.extend_from_slice(&self.fuzzy_seed.to_le_bytes());
+                }
                 let store_explicit_bits = self.strategy == CodeStrategy::GilbertMoore;
                 for st in states {
                     let entries = &st.codebook.entries;
@@ -230,6 +235,7 @@ impl CompiledCodec {
                 3 => CodeStrategy::Arithmetic,
                 4 => CodeStrategy::Range,
                 5 => CodeStrategy::Neural,
+                6 => CodeStrategy::FuzzyHuffman,
                 _ => return Err(CodecError::InvalidFormat("unknown v2/v3 code strategy")),
             }
         };
@@ -465,10 +471,15 @@ impl CompiledCodec {
             return Err(CodecError::InvalidFormat("invalid root_bits"));
         }
 
+        let fuzzy_seed = if strategy == CodeStrategy::FuzzyHuffman {
+            cur.read_u64()?
+        } else {
+            0
+        };
         let explicit_bits = strategy == CodeStrategy::GilbertMoore;
         let mut state_parts = Vec::with_capacity(num_states.min(4096));
 
-        for _ in 0..num_states {
+        for state_idx in 0..num_states {
             let num_leaves = cur.read_u32()? as usize;
             if num_leaves == 0 || num_leaves > 1_000_000 {
                 return Err(CodecError::InvalidFormat("invalid leaf count"));
@@ -503,6 +514,10 @@ impl CompiledCodec {
                 match strategy {
                     CodeStrategy::CanonicalHuffman => {
                         Codebook::from_canonical_lengths(&leaf_lens, max_code_len)?
+                    }
+                    CodeStrategy::FuzzyHuffman => {
+                        let state_seed = mix_fuzzy_seed(fuzzy_seed, state_idx as u64);
+                        Codebook::from_fuzzy_lengths(&leaf_lens, max_code_len, state_seed)?
                     }
                     CodeStrategy::GarsiaWachs => {
                         Codebook::from_alphabetic_lengths(&leaf_lens, strategy, max_code_len)?
@@ -539,6 +554,7 @@ impl CompiledCodec {
             framing,
             max_code_len,
             root_bits,
+            fuzzy_seed,
             single_sym_states,
             word_dict,
             state_parts,

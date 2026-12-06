@@ -416,6 +416,7 @@ fn api_train(
         .unwrap_or("huffman")
     {
         "huffman" => CodeStrategy::CanonicalHuffman,
+        "fuzzy_huffman" => CodeStrategy::FuzzyHuffman,
         "gilbert_moore" => CodeStrategy::GilbertMoore,
         "garsia_wachs" => CodeStrategy::GarsiaWachs,
         "arithmetic" => CodeStrategy::Arithmetic,
@@ -529,9 +530,26 @@ fn api_train(
             }
         }
         let model = trainer.build().map_err(|e| e.to_string())?;
+        let fuzzy_seed = params
+            .get("fuzzy_seed")
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or_else(|| {
+                use std::collections::hash_map::RandomState;
+                use std::hash::{BuildHasher, Hasher};
+                use std::time::{SystemTime, UNIX_EPOCH};
+                let mut h = RandomState::new().build_hasher();
+                h.write_u64(
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_nanos() as u64)
+                        .unwrap_or(0),
+                );
+                h.finish()
+            });
         let ccfg = CodecConfig {
             strategy,
             framing,
+            fuzzy_seed,
             ..CodecConfig::default()
         };
         if let Some(dict) = words_opt {
@@ -964,11 +982,13 @@ fn api_sort_check(
         for &b in &encoded[i] {
             let _ = write!(hex, "{:02x}", b);
         }
+        let s64 = entropy_codec::encode_sorted_base64(&encoded[i]);
         let _ = write!(
             out,
-            "{{\"key\":\"{}\",\"hex\":\"{}\",\"bytes\":{},\"orig_rank\":{},\"enc_rank\":{}}}",
+            "{{\"key\":\"{}\",\"hex\":\"{}\",\"sorted_base64\":\"{}\",\"bytes\":{},\"orig_rank\":{},\"enc_rank\":{}}}",
             escape_json(keys[i]),
             hex,
+            s64,
             encoded[i].len(),
             orig_rank[i],
             enc_rank[i]
@@ -1239,6 +1259,7 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
     };
     let strat = match codec.strategy() {
         CodeStrategy::CanonicalHuffman => "huffman",
+        CodeStrategy::FuzzyHuffman => "fuzzy_huffman",
         CodeStrategy::GilbertMoore => "gilbert_moore",
         CodeStrategy::GarsiaWachs => "garsia_wachs",
         CodeStrategy::Arithmetic => "arithmetic",

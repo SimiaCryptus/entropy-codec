@@ -28,7 +28,8 @@ typedef enum EcdcStrategy {
     ECDC_STRATEGY_GILBERT_MOORE = 1,
     ECDC_STRATEGY_GARSIA_WACHS = 2,
     ECDC_STRATEGY_ARITHMETIC = 3,
-    ECDC_STRATEGY_RANGE = 4
+    ECDC_STRATEGY_RANGE = 4,
+    ECDC_STRATEGY_FUZZY_HUFFMAN = 6
 } EcdcStrategy;
 
 typedef enum EcdcFraming {

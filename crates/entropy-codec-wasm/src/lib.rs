@@ -144,7 +144,7 @@ pub extern "C" fn ecdc_wasm_last_symbol_count() -> usize {
 /// Trains a codec from `corpus` and returns a positive handle ID (and JSON inspect info in result_buf).
 ///
 /// - `alphabet_id`: `0` = Bytes, `1` = UTF-8, `2` = LLM Byte-BPE (512 vocab), `3` = Prefix-Free Words (2048 vocab)
-/// - `strategy_id`: `0` = CanonicalHuffman, `1` = GilbertMoore, `2` = GarsiaWachs, `3` = Arithmetic, `4` = Range
+/// - `strategy_id`: `0` = CanonicalHuffman, `1` = GilbertMoore, `2` = GarsiaWachs, `3` = Arithmetic, `4` = Range, `5` = Neural, `6` = FuzzyHuffman
 /// - `framing_id`: `0` = LengthDeclared, `1` = EosDelimited
 #[no_mangle]
 pub unsafe extern "C" fn ecdc_wasm_train(
@@ -195,6 +195,7 @@ pub unsafe extern "C" fn ecdc_wasm_train(
         3 => CodeStrategy::Arithmetic,
         4 => CodeStrategy::Range,
         5 => CodeStrategy::Neural,
+        6 => CodeStrategy::FuzzyHuffman,
         _ => return set_error("invalid strategy_id"),
     };
     let framing = match framing_id {
@@ -729,6 +730,7 @@ fn inspect_json(handle: i32, entry: &CodecEntry) -> String {
     };
     let strat = match codec.strategy() {
         CodeStrategy::CanonicalHuffman => "huffman",
+        CodeStrategy::FuzzyHuffman => "fuzzy_huffman",
         CodeStrategy::GilbertMoore => "gilbert_moore",
         CodeStrategy::GarsiaWachs => "garsia_wachs",
         CodeStrategy::Arithmetic => "arithmetic",
@@ -981,11 +983,13 @@ fn sort_check_json(entry: &CodecEntry, text: &str) -> Result<String, String> {
             out.push(',');
         }
         let hex = to_hex(&encoded[i]);
+        let s64 = entropy_codec::encode_sorted_base64(&encoded[i]);
         let _ = write!(
             out,
-            "{{\"key\":\"{}\",\"hex\":\"{}\",\"bytes\":{},\"orig_rank\":{},\"enc_rank\":{}}}",
+            "{{\"key\":\"{}\",\"hex\":\"{}\",\"sorted_base64\":\"{}\",\"bytes\":{},\"orig_rank\":{},\"enc_rank\":{}}}",
             escape_json(keys[i]),
             hex,
+            s64,
             encoded[i].len(),
             orig_rank[i],
             enc_rank[i]

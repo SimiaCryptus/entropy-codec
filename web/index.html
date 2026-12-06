@@ -76,6 +76,7 @@
             Coding Strategy
             <select id="opt-strategy">
               <option value="garsia_wachs" selected>Garsia-Wachs (Sort-Preserving)</option>
+              <option value="fuzzy_huffman">Fuzzy Huffman (Randomized Polarity)</option>
               <option value="huffman">Canonical Huffman (Optimal Prefix)</option>
               <option value="gilbert_moore">Gilbert-Moore (Sort-Preserving)</option>
               <option value="arithmetic">Arithmetic Coder (Sort-Preserving, Fractional)</option>
@@ -208,7 +209,13 @@
           </div>
         </div>
         <div class="card">
-          <h2>Encoded Bitstream (Hex)</h2>
+          <h2>
+            <span>Encoded Bitstream</span>
+            <select id="encoded-format" aria-label="Encoded output format" style="font-size:0.78rem">
+              <option value="hex" selected>Hex (2×)</option>
+              <option value="sorted-base64">Sorted Base64 (1.33×)</option>
+            </select>
+          </h2>
           <div id="encode-summary" class="metrics-grid"></div>
           <div id="encoded-hex" class="hex-box">—</div>
           <div class="btn-row">
@@ -285,6 +292,7 @@ zebra</textarea>
               <tr>
                 <th>Key</th>
                 <th>Encoded Hex</th>
+                <th>Sorted Base64</th>
                 <th>Bytes</th>
                 <th>Original Rank</th>
                 <th>Encoded Rank</th>
@@ -401,6 +409,7 @@ zebra</textarea>
               <option value="arithmetic" selected>Arithmetic Coder (Fractional, Sort-Preserving)</option>
               <option value="range">Range Coder (Fast, Fractional)</option>
               <option value="huffman">Canonical Huffman (Dyadic Prefix)</option>
+              <option value="fuzzy_huffman">Fuzzy Huffman (Randomized Polarity)</option>
               <option value="garsia_wachs">Garsia-Wachs (Alphabetic Prefix)</option>
             </select>
           </label>
