@@ -3,5 +3,6 @@ e2e/node_modules/
 e2e/.tts-cache/
 e2e/test-results/
 library/.cache/
+experiments/wikipedia-encoder/.cache/
 library
 *.mp*

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Wikipedia Per-Article Optimal Encoder — Experiment Report #1</title>
+<style>
+  :root {
+    --bg:#0b0f17; --surface:#121826; --surface-2:#192234; --border:#25324a;
+    --text:#e6edf7; --muted:#8b9bb4; --accent:#38bdf8; --accent2:#818cf8;
+    --purple:#c084fc; --green:#34d399; --amber:#fbbf24; --pink:#f472b6;
+    --mono:ui-monospace,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); padding:24px; }
+  .wrap { max-width:1360px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.55rem; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); margin:0 0 22px; font-size:0.9rem; line-height:1.5; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
+  .kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+  .kpi .lbl { font-size:0.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; }
+  .kpi .val { font-size:1.45rem; font-weight:700; font-family:var(--mono); margin-top:4px; color:var(--accent); }
+  .kpi .subv { font-size:0.76rem; color:var(--muted); margin-top:3px; font-family:var(--mono); }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:18px; }
+  .card h2 { margin:0 0 12px; font-size:1.02rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(520px,1fr)); gap:16px; }
+  table { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:0.8rem; }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--border); text-align:right; }
+  th:first-child, td:first-child, th.left, td.left { text-align:left; }
+  th { color:var(--muted); font-family:var(--sans); font-weight:600; }
+  tr:hover { background:rgba(56,189,248,0.06); }
+  .pill { display:inline-block; padding:2px 7px; border-radius:999px; font-size:0.72rem; font-weight:600; }
+  .pill.lz77 { background:rgba(192,132,252,0.18); color:var(--purple); border:1px solid rgba(192,132,252,0.45); }
+  .pill.cluster { background:rgba(52,211,153,0.15); color:var(--green); border:1px solid rgba(52,211,153,0.4); }
+  .pill.pure { background:rgba(56,189,248,0.15); color:var(--accent); border:1px solid rgba(56,189,248,0.4); }
+  .pill.sort { background:rgba(244,114,182,0.15); color:var(--pink); border:1px solid rgba(244,114,182,0.4); }
+  .pill.raw { background:rgba(251,191,36,0.15); color:var(--amber); border:1px solid rgba(251,191,36,0.45); }
+  svg { width:100%; height:auto; display:block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Wikipedia Per-Article Optimal Encoder &middot; Experiment Report #1</h1>
+  <p class="sub">
+    Source dump: <code>/home/andrew/code/enwiki-latest-pages-articles-multistream.xml.bz2.part</code> &middot;
+    Held-out test set: <strong>300</strong> real Wikipedia articles
+    (<strong>8,783,717</strong> uncompressed bytes across 6 size buckets) &middot;
+    <strong>100% lossless round-trip verified</strong> on every winning encoding.
+  </p>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="lbl">Optimal Per-Article ecdc</div>
+      <div class="val" style="color:var(--green)">3.14x</div>
+      <div class="subv">2,801,286 B (2.551 bits/B)</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Best Single ecdc Codec</div>
+      <div class="val" style="color:var(--purple)">3.13x</div>
+      <div class="subv">markov-o2-range-lz77</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Per-Article Deflate-L6</div>
+      <div class="val" style="color:var(--amber)">2.81x</div>
+      <div class="subv">3,127,281 B (2.848 bits/B)</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Per-Article Bzip2-L9</div>
+      <div class="val" style="color:var(--amber)">3.18x</div>
+      <div class="subv">2,766,350 B (2.520 bits/B)</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Tiny Stubs (&lt;256B) Gain</div>
+      <div class="val" style="color:var(--accent)">4.00x vs 1.01x</div>
+      <div class="subv">ecdc optimal vs Deflate-L6</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h2>Compression Ratio by Article Size Bucket <span style="font-size:0.75rem;color:var(--muted)">Green = Optimal ecdc &middot; Amber = Deflate-L6 &middot; Pink = Bzip2-L9</span></h2>
+      <div id="chart-buckets"></div>
+    </div>
+    <div class="card">
+      <h2>Codec Bank Win Share (Articles Won)</h2>
+      <div id="chart-wins"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Per-Size-Bucket Comparison (Small Stubs to Large Featured Articles)</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Size Bucket</th><th>Articles</th><th>Raw Bytes</th>
+            <th>Optimal ecdc</th><th>Best Single ecdc</th><th>Deflate-L6</th><th>Bzip2-L9</th>
+            <th>ecdc vs Deflate</th><th>Top Winning Codec</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-buckets"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Codec Bank Leaderboard &amp; Single-Codec Performance</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Codec</th><th class="left">Group</th><th>Wins</th><th>Win %</th>
+            <th>Solo Ratio</th><th>Solo Bytes</th><th>.ecdc Size</th><th>Train ms</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-codecs"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Sample Held-Out Wikipedia Articles (Optimal Selection &amp; Verification)</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Article Title</th><th class="left">Bucket</th><th>Raw B</th>
+            <th class="left">Winning Codec</th><th>ecdc B</th><th>Ratio</th>
+            <th>Deflate B</th><th>Bzip2 B</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-samples"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Self-Extracting (<code>ecdc sfx</code>) Verification</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Article Title</th><th>Raw B</th><th class="left">Codec</th>
+            <th>Payload B</th><th>.sfx File B</th><th>#! Overhead</th>
+          </tr>
+        </thead>
+        <tbody id="tbl-sfx"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = {"generated_at": "2026-12-06T18:41:01.328387+00:00", "eval_seconds": 11.48, "dataset": {"dump_path": "/home/andrew/code/enwiki-latest-pages-articles-multistream.xml.bz2.part", "articles_scanned": 24271, "train_all_articles": 149, "train_all_bytes": 6313940, "train_redirects_articles": 5779, "train_redirects_bytes": 505797, "train_tables_articles": 24, "train_tables_bytes": 3015446, "train_prose_large_articles": 43, "train_prose_large_bytes": 3037269, "test_articles": 300, "test_total_bytes": 8783717, "test_buckets": {"tiny_<256B": 50, "xl_>64K": 50, "std_4K_16K": 50, "large_16K_64K": 50, "med_1K_4K": 50, "small_256B_1K": 50}, "test_categories": {"redirect": 54, "large_prose": 90, "table_infobox": 44, "prose": 100, "stub": 12}}, "overall": {"num_articles": 300, "total_raw_bytes": 8783717, "optimal_bytes": 2801286, "optimal_ratio": 3.13560164867136, "optimal_bpb": 2.5513444934530565, "best_single_codec": "markov-o2-range-lz77", "best_single_bytes": 2808596, "best_single_ratio": 3.127440543246519, "best_single_bpb": 2.558002267149545, "deflate_bytes": 3127281, "deflate_ratio": 2.8087392850210775, "deflate_bpb": 2.8482529662556297, "bzip2_bytes": 2766350, "bzip2_ratio": 3.1752008964881524, "bzip2_bpb": 2.5195256176855425, "total_codec_bank_bytes": 15897597}, "buckets": [{"bucket": "tiny_<256B", "label": "< 256 B (Redirects / Micro)", "count": 50, "raw_bytes": 4468, "optimal_bytes": 1117, "optimal_ratio": 4.0, "best_single_ratio": 4.0, "deflate_bytes": 4423, "deflate_ratio": 1.0101740899841736, "bzip2_bytes": 5905, "bzip2_ratio": 0.7566469093988145, "top_codec": "cluster-redirects-range"}, {"bucket": "small_256B_1K", "label": "256 B \u2013 1 KiB (Stubs)", "count": 50, "raw_bytes": 31998, "optimal_bytes": 12402, "optimal_ratio": 2.5800677310111273, "best_single_ratio": 2.55025105602933, "deflate_bytes": 18129, "deflate_ratio": 1.765017375475757, "bzip2_bytes": 20648, "bzip2_ratio": 1.5496900426191398, "top_codec": "markov-o2-huff-lz77"}, {"bucket": "med_1K_4K", "label": "1 \u2013 4 KiB (Short Articles)", "count": 50, "raw_bytes": 129767, "optimal_bytes": 47225, "optimal_ratio": 2.7478454208575966, "best_single_ratio": 2.747031054848748, "deflate_bytes": 62195, "deflate_ratio": 2.0864538950076374, "bzip2_bytes": 66034, "bzip2_ratio": 1.9651543144440742, "top_codec": "markov-o2-range-lz77"}, {"bucket": "std_4K_16K", "label": "4 \u2013 16 KiB (Standard)", "count": 50, "raw_bytes": 498881, "optimal_bytes": 175776, "optimal_ratio": 2.8381633442563263, "best_single_ratio": 2.8377274563005184, "deflate_bytes": 214363, "deflate_ratio": 2.3272719639116826, "bzip2_bytes": 210999, "bzip2_ratio": 2.3643761344840497, "top_codec": "markov-o2-range-lz77"}, {"bucket": "large_16K_64K", "label": "16 \u2013 64 KiB (Long)", "count": 50, "raw_bytes": 1903013, "optimal_bytes": 625527, "optimal_ratio": 3.042255570103289, "best_single_ratio": 3.042255570103289, "deflate_bytes": 706084, "deflate_ratio": 2.695165164484679, "bzip2_bytes": 649717, "bzip2_ratio": 2.928987543807535, "top_codec": "markov-o2-range-lz77"}, {"bucket": "xl_>64K", "label": "> 64 KiB (Featured / Tables)", "count": 50, "raw_bytes": 6215590, "optimal_bytes": 1939239, "optimal_ratio": 3.2051696567571093, "best_single_ratio": 3.199512217218794, "deflate_bytes": 2122087, "deflate_ratio": 2.928998669705813, "bzip2_bytes": 1813047, "bzip2_ratio": 3.428256410341265, "top_codec": "markov-o2-range-lz77"}], "codecs": [{"id": "markov-o2-huff", "label": "Markov k=2 Huffman", "group": "pure", "wins": 1, "win_pct": 0.3333333333333333, "solo_bytes": 3913831, "solo_ratio": 2.244276004763619, "ecdc_bytes": 1197876, "train_ms": 1849.0}, {"id": "markov-o2-range", "label": "Markov k=2 Range", "group": "pure", "wins": 0, "win_pct": 0.0, "solo_bytes": 3851369, "solo_ratio": 2.280673962946682, "ecdc_bytes": 1329460, "train_ms": 1801.3}, {"id": "markov-o2-gw", "label": "Markov k=2 GarsiaWachs (Sort)", "group": "sort", "wins": 0, "win_pct": 0.0, "solo_bytes": 4387999, "solo_ratio": 2.001759116171175, "ecdc_bytes": 1197876, "train_ms": 2124.3}, {"id": "markov-o2-huff-lz77", "label": "Markov k=2 Huff+LZ77 (32K)", "group": "lz77", "wins": 47, "win_pct": 15.666666666666666, "solo_bytes": 2827727, "solo_ratio": 3.1062818298937627, "ecdc_bytes": 1198911, "train_ms": 1820.5}, {"id": "markov-o2-huff-lz77-fast", "label": "Markov k=2 Huff+LZ77-Fast", "group": "lz77", "wins": 0, "win_pct": 0.0, "solo_bytes": 2910626, "solo_ratio": 3.017810257999482, "ecdc_bytes": 1198911, "train_ms": 1834.3}, {"id": "markov-o2-range-lz77", "label": "Markov k=2 Range+LZ77 (32K)", "group": "lz77", "wins": 168, "win_pct": 56.0, "solo_bytes": 2808596, "solo_ratio": 3.127440543246519, "ecdc_bytes": 1331007, "train_ms": 1781.4}, {"id": "markov-o2-range-lz77-64k", "label": "Markov k=2 Range+LZ77 (64K)", "group": "lz77", "wins": 21, "win_pct": 7.0, "solo_bytes": 2815303, "solo_ratio": 3.1199899264839344, "ecdc_bytes": 1331007, "train_ms": 1805.9}, {"id": "words-o1-huff-lz77", "label": "Words(2K) k=1 Huff+LZ77", "group": "lz77", "wins": 0, "win_pct": 0.0, "solo_bytes": 4792340, "solo_ratio": 1.8328659903095357, "ecdc_bytes": 1338240, "train_ms": 757.2}, {"id": "utf8-o1-huff-lz77", "label": "UTF-8 k=1 Huff+LZ77", "group": "lz77", "wins": 0, "win_pct": 0.0, "solo_bytes": 3038783, "solo_ratio": 2.890537758043269, "ecdc_bytes": 1836187, "train_ms": 784.6}, {"id": "cluster-redirects-range", "label": "Cluster: Redirects/Stubs Range", "group": "cluster", "wins": 54, "win_pct": 18.0, "solo_bytes": 5461012, "solo_ratio": 1.6084412559430377, "ecdc_bytes": 1272004, "train_ms": 143.2}, {"id": "cluster-tables-range-lz77", "label": "Cluster: Tables/Infobox Range+LZ77", "group": "cluster", "wins": 0, "win_pct": 0.0, "solo_bytes": 2826388, "solo_ratio": 3.107753429465452, "ecdc_bytes": 1326903, "train_ms": 841.9}, {"id": "cluster-prose-large-lz77", "label": "Cluster: Large Prose Range+LZ77 64K", "group": "cluster", "wins": 9, "win_pct": 3.0, "solo_bytes": 2828247, "solo_ratio": 3.1057107105567514, "ecdc_bytes": 1339215, "train_ms": 881.7}], "sample_articles": [{"page_id": 15, "title": "AfghanistanPeople", "bucket": "tiny_<256B", "raw_bytes": 95, "best_codec": "cluster-redirects-range", "best_bytes": 21, "deflate_bytes": 100, "bzip2_bytes": 130}, {"page_id": 23, "title": "AssistiveTechnology", "bucket": "tiny_<256B", "raw_bytes": 88, "best_codec": "cluster-redirects-range", "best_bytes": 20, "deflate_bytes": 94, "bzip2_bytes": 122}, {"page_id": 30, "title": "AsWeMayThink", "bucket": "tiny_<256B", "raw_bytes": 84, "best_codec": "cluster-redirects-range", "best_bytes": 23, "deflate_bytes": 91, "bzip2_bytes": 123}, {"page_id": 1114, "title": "Transportation in American Samoa", "bucket": "small_256B_1K", "raw_bytes": 262, "best_codec": "cluster-redirects-range", "best_bytes": 91, "deflate_bytes": 163, "bzip2_bytes": 211}, {"page_id": 1547, "title": "Agasias", "bucket": "small_256B_1K", "raw_bytes": 406, "best_codec": "markov-o2-huff-lz77", "best_bytes": 153, "deflate_bytes": 244, "bzip2_bytes": 291}, {"page_id": 1559, "title": "Ahenobarbus", "bucket": "small_256B_1K", "raw_bytes": 515, "best_codec": "markov-o2-huff-lz77", "best_bytes": 190, "deflate_bytes": 294, "bzip2_bytes": 339}, {"page_id": 766, "title": "Abstract (law)", "bucket": "med_1K_4K", "raw_bytes": 2286, "best_codec": "markov-o2-range-lz77", "best_bytes": 870, "deflate_bytes": 1219, "bzip2_bytes": 1296}, {"page_id": 875, "title": "Analog Brothers", "bucket": "med_1K_4K", "raw_bytes": 3927, "best_codec": "markov-o2-range-lz77", "best_bytes": 1431, "deflate_bytes": 1818, "bzip2_bytes": 1942}, {"page_id": 966, "title": "American shot", "bucket": "med_1K_4K", "raw_bytes": 2834, "best_codec": "markov-o2-range-lz77", "best_bytes": 1051, "deflate_bytes": 1523, "bzip2_bytes": 1648}, {"page_id": 572, "title": "Agricultural science", "bucket": "std_4K_16K", "raw_bytes": 16170, "best_codec": "markov-o2-range-lz77", "best_bytes": 5275, "deflate_bytes": 6532, "bzip2_bytes": 6215}, {"page_id": 632, "title": "Aberdeen (disambiguation)", "bucket": "std_4K_16K", "raw_bytes": 6616, "best_codec": "markov-o2-range-lz77", "best_bytes": 2065, "deflate_bytes": 2433, "bzip2_bytes": 2438}, {"page_id": 649, "title": "Arraignment", "bucket": "std_4K_16K", "raw_bytes": 13675, "best_codec": "markov-o2-range-lz77", "best_bytes": 4243, "deflate_bytes": 5092, "bzip2_bytes": 4999}, {"page_id": 640, "title": "Appellate procedure in the United States", "bucket": "large_16K_64K", "raw_bytes": 27773, "best_codec": "markov-o2-range-lz77", "best_bytes": 9074, "deflate_bytes": 10023, "bzip2_bytes": 9079}, {"page_id": 656, "title": "Acid", "bucket": "large_16K_64K", "raw_bytes": 49074, "best_codec": "markov-o2-range-lz77", "best_bytes": 15789, "deflate_bytes": 17140, "bzip2_bytes": 15621}, {"page_id": 681, "title": "Aardwolf", "bucket": "large_16K_64K", "raw_bytes": 28679, "best_codec": "markov-o2-range-lz77", "best_bytes": 10119, "deflate_bytes": 11764, "bzip2_bytes": 11026}, {"page_id": 307, "title": "Abraham Lincoln", "bucket": "xl_>64K", "raw_bytes": 159468, "best_codec": "markov-o2-range-lz77-64k", "best_bytes": 51271, "deflate_bytes": 56226, "bzip2_bytes": 46742}, {"page_id": 586, "title": "ASCII", "bucket": "xl_>64K", "raw_bytes": 111629, "best_codec": "markov-o2-range-lz77", "best_bytes": 30900, "deflate_bytes": 33196, "bzip2_bytes": 28609}, {"page_id": 595, "title": "Andre Agassi", "bucket": "xl_>64K", "raw_bytes": 174714, "best_codec": "markov-o2-range-lz77", "best_bytes": 46020, "deflate_bytes": 49442, "bzip2_bytes": 42066}], "sfx_verification": [{"page_id": 15, "title": "AfghanistanPeople", "raw_bytes": 95, "best_codec": "cluster-redirects-range", "encoded_bytes": 21, "sfx_bytes": 264, "shebang_overhead_bytes": 243}, {"page_id": 1114, "title": "Transportation in American Samoa", "raw_bytes": 262, "best_codec": "cluster-redirects-range", "encoded_bytes": 91, "sfx_bytes": 334, "shebang_overhead_bytes": 243}, {"page_id": 766, "title": "Abstract (law)", "raw_bytes": 2286, "best_codec": "markov-o2-range-lz77", "encoded_bytes": 870, "sfx_bytes": 1110, "shebang_overhead_bytes": 240}, {"page_id": 572, "title": "Agricultural science", "raw_bytes": 16170, "best_codec": "markov-o2-range-lz77", "encoded_bytes": 5275, "sfx_bytes": 5515, "shebang_overhead_bytes": 240}, {"page_id": 640, "title": "Appellate procedure in the United States", "raw_bytes": 27773, "best_codec": "markov-o2-range-lz77", "encoded_bytes": 9074, "sfx_bytes": 9314, "shebang_overhead_bytes": 240}]};
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function renderBucketChart() {
+  const rows = DATA.buckets;
+  const rowH = 38, padL = 175, padR = 54, padT = 8, padB = 10, width = 560;
+  const maxVal = Math.max(...rows.flatMap(r => [r.optimal_ratio, r.deflate_ratio, r.bzip2_ratio]), 1);
+  const height = padT + rows.length * rowH + padB;
+  const barW = width - padL - padR;
+  let svg = `<svg viewBox="0 0 ${width} ${height}">`;
+  rows.forEach((r, i) => {
+    const y = padT + i * rowH;
+    svg += `<text x="${padL - 8}" y="${y + 20}" fill="#8b9bb4" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="end">${esc(r.label)}</text>`;
+    const w1 = Math.max(2, (r.optimal_ratio / maxVal) * barW);
+    const w2 = Math.max(2, (r.deflate_ratio / maxVal) * barW);
+    const w3 = Math.max(2, (r.bzip2_ratio / maxVal) * barW);
+    svg += `<rect x="${padL}" y="${y + 4}" width="${w1.toFixed(1)}" height="9" rx="2" fill="#34d399"><title>Optimal ecdc: ${r.optimal_ratio.toFixed(2)}x</title></rect>`;
+    svg += `<rect x="${padL}" y="${y + 15}" width="${w2.toFixed(1)}" height="8" rx="2" fill="#fbbf24"><title>Deflate-L6: ${r.deflate_ratio.toFixed(2)}x</title></rect>`;
+    svg += `<rect x="${padL}" y="${y + 25}" width="${w3.toFixed(1)}" height="8" rx="2" fill="#f472b6"><title>Bzip2-L9: ${r.bzip2_ratio.toFixed(2)}x</title></rect>`;
+    svg += `<text x="${(padL + w1 + 5).toFixed(1)}" y="${y + 12}" fill="#34d399" font-size="9.5" font-family="ui-monospace,monospace">${r.optimal_ratio.toFixed(2)}x</text>`;
+  });
+  svg += `</svg>`;
+  document.getElementById('chart-buckets').innerHTML = svg;
+}
+
+function renderWinsChart() {
+  const rows = [...DATA.codecs].sort((a, b) => b.wins - a.wins);
+  const rowH = 24, padL = 210, padR = 50, padT = 8, padB = 10, width = 560;
+  const maxVal = Math.max(...rows.map(r => r.wins), 1);
+  const height = padT + rows.length * rowH + padB;
+  const barW = width - padL - padR;
+  const colors = { lz77: '#c084fc', cluster: '#34d399', pure: '#38bdf8', sort: '#f472b6', raw: '#fbbf24' };
+  let svg = `<svg viewBox="0 0 ${width} ${height}">`;
+  rows.forEach((r, i) => {
+    const y = padT + i * rowH;
+    const w = Math.max(2, (r.wins / maxVal) * barW);
+    svg += `<text x="${padL - 8}" y="${y + 15}" fill="#8b9bb4" font-size="10" font-family="ui-monospace,monospace" text-anchor="end">${esc(r.id)}</text>`;
+    svg += `<rect x="${padL}" y="${y + 4}" width="${w.toFixed(1)}" height="14" rx="3" fill="${colors[r.group] || '#38bdf8'}"></rect>`;
+    svg += `<text x="${(padL + w + 5).toFixed(1)}" y="${y + 15}" fill="#e6edf7" font-size="9.5" font-family="ui-monospace,monospace">${r.wins} (${r.win_pct.toFixed(1)}%)</text>`;
+  });
+  svg += `</svg>`;
+  document.getElementById('chart-wins').innerHTML = svg;
+}
+
+document.getElementById('tbl-buckets').innerHTML = DATA.buckets.map(b => {
+  const delta = ((b.deflate_bytes - b.optimal_bytes) / Math.max(1, b.deflate_bytes)) * 100;
+  const sign = delta >= 0 ? '+' : '';
+  return `<tr>
+    <td>${esc(b.label)}</td>
+    <td>${b.count}</td>
+    <td>${b.raw_bytes.toLocaleString()}</td>
+    <td style="color:var(--green);font-weight:700">${b.optimal_ratio.toFixed(2)}x</td>
+    <td style="color:var(--purple)">${b.best_single_ratio.toFixed(2)}x</td>
+    <td style="color:var(--amber)">${b.deflate_ratio.toFixed(2)}x</td>
+    <td>${b.bzip2_ratio.toFixed(2)}x</td>
+    <td style="color:${delta >= 0 ? 'var(--green)' : 'var(--amber)'}">${sign}${delta.toFixed(1)}% smaller</td>
+    <td><code>${esc(b.top_codec)}</code></td>
+  </tr>`;
+}).join('');
+
+document.getElementById('tbl-codecs').innerHTML = [...DATA.codecs]
+  .sort((a, b) => b.wins - a.wins)
+  .map(c => `<tr>
+    <td><code>${esc(c.id)}</code></td>
+    <td class="left"><span class="pill ${esc(c.group)}">${esc(c.group)}</span></td>
+    <td style="font-weight:700">${c.wins}</td>
+    <td>${c.win_pct.toFixed(1)}%</td>
+    <td style="color:var(--accent)">${c.solo_ratio.toFixed(2)}x</td>
+    <td>${c.solo_bytes.toLocaleString()}</td>
+    <td>${(c.ecdc_bytes / 1024).toFixed(1)} KB</td>
+    <td>${c.train_ms.toFixed(0)} ms</td>
+  </tr>`).join('');
+
+document.getElementById('tbl-samples').innerHTML = DATA.sample_articles.map(a => `<tr>
+  <td>${esc(a.title)}</td>
+  <td class="left">${esc(a.bucket)}</td>
+  <td>${a.raw_bytes.toLocaleString()}</td>
+  <td class="left"><code>${esc(a.best_codec)}</code></td>
+  <td style="color:var(--green);font-weight:700">${a.best_bytes.toLocaleString()}</td>
+  <td>${(a.raw_bytes / Math.max(1, a.best_bytes)).toFixed(2)}x</td>
+  <td style="color:var(--amber)">${a.deflate_bytes.toLocaleString()}</td>
+  <td>${a.bzip2_bytes.toLocaleString()}</td>
+</tr>`).join('');
+
+document.getElementById('tbl-sfx').innerHTML = DATA.sfx_verification.map(s => `<tr>
+  <td>${esc(s.title)}</td>
+  <td>${s.raw_bytes.toLocaleString()}</td>
+  <td class="left"><code>${esc(s.best_codec)}</code></td>
+  <td>${s.encoded_bytes.toLocaleString()}</td>
+  <td style="color:var(--green);font-weight:700">${s.sfx_bytes.toLocaleString()}</td>
+  <td>+${s.shebang_overhead_bytes} B</td>
+</tr>`).join('');
+
+renderBucketChart();
+renderWinsChart();
+</script>
+</body>
+</html>
