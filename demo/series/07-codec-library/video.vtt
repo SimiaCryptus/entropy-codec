@@ -1,18 +1,18 @@
 WEBVTT
 
 1
-00:00:02.592 --> 00:00:12.752
+00:00:02.587 --> 00:00:12.747
 The Prebuilt Codec Library hosts over one hundred and sixty models specified by individual JSON files and trained on more than five megabytes of data per domain.
 
 2
-00:00:16.364 --> 00:00:28.204
+00:00:16.686 --> 00:00:28.526
 Every filter dropdown is populated dynamically from catalog.json. Let's narrow the view to sort-preserving BPE-token codecs across human languages, code, and structured data.
 
 3
-00:00:29.054 --> 00:00:40.734
+00:00:29.147 --> 00:00:40.827
 The table supports live column presets, drag-to-reorder headers, and custom visibility. Switching to the Benchmarks preset highlights encode and decode throughput alongside runtime RAM.
 
 4
-00:00:44.152 --> 00:00:52.072
+00:00:44.555 --> 00:00:52.475
 Any prebuilt codec can be loaded directly into the Studio with one click, automatically attaching its BPE merge table when needed.
 
