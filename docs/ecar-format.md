@@ -22,7 +22,7 @@ From the repository root:
 ```bash
 # Build the ecdc CLI, the ecar archiver CLI, and the C-ABI shared library
 # used by the multi-core Python streaming rewriter.
-cargo build --release --bin ecdc --bin ecar -p entropy-codec-ffi
+cargo build --release -p entropy-codec-cli -p entropy-codec-ffi
 ```
 
 This produces:
@@ -31,15 +31,19 @@ This produces:
 - `target/release/ecar` — `.ecar` archive packer, unpacker, lister, and `.tar` converter
 - `target/release/libentropy_codec.so` — native shared library loaded via `ctypes` by `rewrite_archive.py`
 
-### 1.3 Stream-Encode `enwik9.zip` with Archive-Specific Codec Retraining
+### 1.3 Stream-Encode `enwik9.zip` Directly to `enwik9.ecar`
 
-Run `experiments/wikipedia-encoder/rewrite_archive.py` on `enwik9.zip`. The rewriter automatically detects MediaWiki XML export-0.3 inside `.zip` (handling the absence of `<ns>` tags by filtering non-main namespace title prefixes such as `Talk:`, `Template:`, `Category:`, etc.), samples articles to cluster and retrain archive-specific Markov+LZ77 codecs, and emits compact self-extracting `.sfx` files with `#!../../0` alias headers:
+Run `experiments/wikipedia-encoder/rewrite_archive.py` on `enwik9.zip`. In a single streaming pass, the rewriter:
+
+1. Auto-detects MediaWiki XML export-0.3 inside `.zip` (filtering non-main namespace title prefixes such as `Talk:`, `Template:`, `Category:`, etc. since export-0.3 omits `<ns>` tags).
+2. Samples articles to cluster and retrain archive-specific Markov+LZ77 codecs.
+3. Trains an embedded filename codec on the sampled article/codec paths and writes `enwik9.ecar` directly—with zero intermediate `.tar` file and zero 512-byte block padding.
 
 ```bash
 # Balanced configuration (Markov order 3, up to 4096 states per cluster codec)
 python3 experiments/wikipedia-encoder/rewrite_archive.py \
   /path/to/enwik9.zip \
-  -o enwik9.ecdc.tar \
+  -o enwik9.ecar \
   --workers $(nproc) \
   --sample-size 4000 \
   --retrain-order 3 \
@@ -49,7 +53,7 @@ python3 experiments/wikipedia-encoder/rewrite_archive.py \
 
 > **Tip:** `enwik9` starts with a dense block of redirects, so `--sample-size 4000` ensures the bootstrap sample captures enough full prose and infobox/table articles to retrain strong specialized codecs. Add `--all-namespaces` if you also want `Talk:`, `Template:`, `Category:`, etc. included. For maximum payload ratio (at the cost of a larger codec bank and slower encoding), use `--retrain-order 4 --retrain-max-states 8192`.
 
-Inside the intermediate `enwik9.ecdc.tar`, the archive layout is:
+Inside `enwik9.ecar`, the logical archive layout is:
 
 ```text
 codecs/archive-general-o3-range-lz77.ecdc          # Retrained archive-specific .ecdc codecs
@@ -61,22 +65,22 @@ index.json                                         # Article title -> path/size/
 manifest.json                                      # Retraining stats, codec list, alias map
 ```
 
-### 1.4 Convert `enwik9.ecdc.tar` to `enwik9.ecar`
+### 1.4 Packing an Exploded Directory (or Converting a Legacy `.tar`)
 
-POSIX `tar` spends a 512-byte header and averages ~256 bytes of block padding per file—adding **~185 MB of dead metadata** across 227,961 files. Convert the tar directly to `.ecar` in two streaming passes (no intermediate disk extraction required):
+If you already have an exploded directory (e.g. `enwik9_dir/`), pack it directly with `ecar pack`:
 
 ```bash
-./target/release/ecar convert-tar enwik9.ecdc.tar \
+./target/release/ecar pack -C enwik9_dir . \
   -o enwik9.ecar \
   --order 2 \
   --max-states 256 \
   --strategy range
 ```
 
-Alternatively, if you already have an exploded directory (e.g. `enwik9_dir/`), pack it directly:
+If you have an older `.ecdc.tar` archive, you can convert it to `.ecar` in two streaming passes without extracting to disk:
 
 ```bash
-./target/release/ecar pack -C enwik9_dir . \
+./target/release/ecar convert-tar enwik9.ecdc.tar \
   -o enwik9.ecar \
   --order 2 \
   --max-states 256 \
@@ -103,7 +107,7 @@ cd ./enwik9_unpacked/articles/al && ./AlgeriA__5.sfx | head -c 300
 
 - **Local offline browsing (`.ecar` or `.ecdc.tar`)**: Open `web/wiki/` (or `https://ecdc.cognotik.com/wiki/`) and drag-and-drop `enwik9.ecar` onto the page. The browser uses `EcarBlobSource` over zero-copy `File.slice()`—it reads only the embedded filename codec and compact record headers without loading payloads into RAM, then decodes articles on demand in `ecdc.wasm`.
 - **Packing/unpacking arbitrary `.ecar` archives in the browser**: Open the Studio UI (`web/index.html`) and switch to **Tab 8: Archive (.ecar)**.
-- **Static website deployment**: `./deploy.sh` explodes `enwik9.ecdc.tar` into S3 under `wiki/data/` (pre-gzipping `index.json`) so `/wiki/` serves articles over HTTP via `ExplodedUrlSource` by default.
+- **Static website deployment**: `./deploy.sh` automatically detects `./enwik9.ecar`, unpacks it with `./target/release/ecar unpack`, and uploads the exploded files to S3 under `wiki/data/` in parallel batches (pre-gzipping `index.json`) so `/wiki/` serves articles over HTTP via `ExplodedUrlSource` by default.
 
 ---
 

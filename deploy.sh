@@ -12,18 +12,36 @@
 # Overridable via environment:
 #   BUCKET           (default: ecdc.cognotik.com)
 #   DISTRIBUTION_ID  (default: auto-detected from terraform output or CloudFront alias)
-#   WIKI_TAR         (default: ./enwik9.ecdc.tar)
+#   WIKI_ARCHIVE     (default: ./enwik9.ecar if present, else ./enwik9.ecdc.tar)
+#   WIKI_UPLOAD_JOBS (default: 12 parallel aws s3 sync workers for exploded articles)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 BUCKET="${BUCKET:-ecdc.cognotik.com}"
 DISTRIBUTION_ID="${DISTRIBUTION_ID:-}"
-WIKI_TAR="${WIKI_TAR:-./enwik9.ecdc.tar}"
+if [[ -n "${WIKI_ARCHIVE:-}" ]]; then
+  WIKI_ARCHIVE="$WIKI_ARCHIVE"
+elif [[ -n "${WIKI_TAR:-}" ]]; then
+  WIKI_ARCHIVE="$WIKI_TAR"
+elif [[ -f "./enwik9.ecar" ]]; then
+  WIKI_ARCHIVE="./enwik9.ecar"
+else
+  WIKI_ARCHIVE="./enwik9.ecdc.tar"
+fi
+WIKI_UPLOAD_JOBS="${WIKI_UPLOAD_JOBS:-12}"
+WIKI_TMP_DIR=""
 RUN_INFRA=0
 BUILD_LIBRARY=0
 SKIP_WIKI_DATA=0
 FORCE_WIKI_DATA=0
+
+cleanup() {
+  if [[ -n "${WIKI_TMP_DIR:-}" && -d "$WIKI_TMP_DIR" ]]; then
+    rm -rf "$WIKI_TMP_DIR"
+  fi
+}
+trap cleanup EXIT
 
 for arg in "$@"; do
   case "$arg" in
@@ -191,76 +209,125 @@ deploy_wiki_data() {
     log "Skipping wiki archive deploy (--skip-wiki-data)"
     return
   fi
-  if [[ ! -f "$WIKI_TAR" ]]; then
-    log "Wiki archive not found at ${WIKI_TAR}; skipping wiki/data/ deploy"
+  if [[ ! -f "$WIKI_ARCHIVE" ]]; then
+    log "Wiki archive not found at ${WIKI_ARCHIVE}; skipping wiki/data/ deploy"
     return
   fi
 
-  require tar
   require gzip
 
   local stamp_key="wiki/data/.source-stamp.txt"
   local local_size local_mtime local_stamp remote_stamp
-  local_size="$(stat -c%s "$WIKI_TAR" 2>/dev/null || stat -f%z "$WIKI_TAR")"
-  local_mtime="$(stat -c%Y "$WIKI_TAR" 2>/dev/null || stat -f%m "$WIKI_TAR")"
+  local_size="$(stat -c%s "$WIKI_ARCHIVE" 2>/dev/null || stat -f%z "$WIKI_ARCHIVE")"
+  local_mtime="$(stat -c%Y "$WIKI_ARCHIVE" 2>/dev/null || stat -f%m "$WIKI_ARCHIVE")"
   local_stamp="${local_size}:${local_mtime}"
 
   remote_stamp="$(aws s3 cp "s3://${BUCKET}/${stamp_key}" - 2>/dev/null || true)"
   if [[ "$FORCE_WIKI_DATA" != "1" && "$remote_stamp" == "$local_stamp" ]]; then
-    log "Wiki archive s3://${BUCKET}/wiki/data/ unchanged (${local_stamp}); skipping untar & sync"
+    log "Wiki archive s3://${BUCKET}/wiki/data/ unchanged (${local_stamp}); skipping unpack & sync"
     return
   fi
 
-  local tmp_dir
-  tmp_dir="$(mktemp -d /tmp/ecdc-wiki-deploy.XXXXXX)"
-  trap 'rm -rf "$tmp_dir"' RETURN
+  WIKI_TMP_DIR="$(mktemp -d /tmp/ecdc-wiki-deploy.XXXXXX)"
 
-  log "Untarring ${WIKI_TAR} -> ${tmp_dir}"
-  tar -xf "$WIKI_TAR" -C "$tmp_dir" || die "Failed to extract ${WIKI_TAR}"
+  if [[ "$WIKI_ARCHIVE" == *.ecar ]]; then
+    if [[ ! -x "./target/release/ecar" ]]; then
+      log "Building ecar CLI (./target/release/ecar)"
+      cargo build --release --bin ecar || die "Failed to build ecar"
+    fi
+    log "Unpacking ${WIKI_ARCHIVE} -> ${WIKI_TMP_DIR}"
+    ./target/release/ecar unpack "$WIKI_ARCHIVE" -C "$WIKI_TMP_DIR" \
+      || die "Failed to unpack ${WIKI_ARCHIVE}"
+  else
+    require tar
+    log "Untarring ${WIKI_ARCHIVE} -> ${WIKI_TMP_DIR}"
+    tar -xf "$WIKI_ARCHIVE" -C "$WIKI_TMP_DIR" || die "Failed to extract ${WIKI_ARCHIVE}"
+  fi
 
-  if [[ -d "${tmp_dir}/codecs" ]]; then
+  if [[ -d "${WIKI_TMP_DIR}/codecs" ]]; then
     log "Syncing wiki codecs -> s3://${BUCKET}/wiki/data/codecs/"
-    aws s3 sync "${tmp_dir}/codecs/" "s3://${BUCKET}/wiki/data/codecs/" \
+    aws s3 sync "${WIKI_TMP_DIR}/codecs/" "s3://${BUCKET}/wiki/data/codecs/" \
       --delete \
       --size-only \
+      --only-show-errors \
       --content-type "application/octet-stream" \
       --cache-control "public, max-age=86400" \
       || die "Failed to sync wiki codecs"
   fi
 
-  if [[ -d "${tmp_dir}/articles" ]]; then
-    log "Syncing exploded wiki articles -> s3://${BUCKET}/wiki/data/articles/"
-    aws s3 sync "${tmp_dir}/articles/" "s3://${BUCKET}/wiki/data/articles/" \
-      --delete \
-      --size-only \
-      --content-type "application/octet-stream" \
-      --cache-control "public, max-age=86400" \
-      || die "Failed to sync wiki articles"
+  if [[ -d "${WIKI_TMP_DIR}/articles" ]]; then
+    local jobs="$WIKI_UPLOAD_JOBS"
+    (( jobs < 1 )) && jobs=1
+    local batch_root="${WIKI_TMP_DIR}/_batches"
+    mkdir -p "$batch_root"
+
+    local shard_idx=0
+    local shard
+    for shard in "${WIKI_TMP_DIR}/articles"/*; do
+      [[ -e "$shard" ]] || continue
+      local b=$(( shard_idx % jobs ))
+      mkdir -p "${batch_root}/${b}"
+      mv "$shard" "${batch_root}/${b}/"
+      shard_idx=$(( shard_idx + 1 ))
+    done
+
+    local active_batches=$(( shard_idx < jobs ? shard_idx : jobs ))
+    log "Syncing exploded wiki articles (${shard_idx} shards across ${active_batches} parallel workers) -> s3://${BUCKET}/wiki/data/articles/"
+
+    local pids=()
+    local b
+    for (( b = 0; b < active_batches; b++ )); do
+      aws s3 sync "${batch_root}/${b}/" "s3://${BUCKET}/wiki/data/articles/" \
+        --size-only \
+        --only-show-errors \
+        --content-type "application/octet-stream" \
+        --cache-control "public, max-age=86400" &
+      pids+=("$!")
+    done
+
+    local failed=0
+    local done_count=0
+    local pid
+    for pid in "${pids[@]}"; do
+      if wait "$pid"; then
+        done_count=$(( done_count + 1 ))
+        printf '  [articles] %d/%d parallel batches complete\n' "$done_count" "$active_batches"
+      else
+        failed=1
+      fi
+    done
+    (( failed == 0 )) || die "One or more parallel wiki article sync batches failed"
   fi
 
-  if [[ -f "${tmp_dir}/index.json" ]]; then
+  if [[ -f "${WIKI_TMP_DIR}/index.json" ]]; then
     log "Uploading gzipped index.json -> s3://${BUCKET}/wiki/data/index.json"
-    gzip -6 -c "${tmp_dir}/index.json" > "${tmp_dir}/index.json.gz" \
+    gzip -6 -c "${WIKI_TMP_DIR}/index.json" > "${WIKI_TMP_DIR}/index.json.gz" \
       || die "Failed to gzip index.json"
-    aws s3 cp "${tmp_dir}/index.json.gz" "s3://${BUCKET}/wiki/data/index.json" \
+    aws s3 cp "${WIKI_TMP_DIR}/index.json.gz" "s3://${BUCKET}/wiki/data/index.json" \
+      --only-show-errors \
       --content-type "application/json; charset=utf-8" \
       --content-encoding "gzip" \
       --cache-control "no-cache" \
       || die "Failed to upload wiki/data/index.json"
   fi
 
-  if [[ -f "${tmp_dir}/manifest.json" ]]; then
+  if [[ -f "${WIKI_TMP_DIR}/manifest.json" ]]; then
     log "Uploading manifest.json -> s3://${BUCKET}/wiki/data/manifest.json"
-    aws s3 cp "${tmp_dir}/manifest.json" "s3://${BUCKET}/wiki/data/manifest.json" \
+    aws s3 cp "${WIKI_TMP_DIR}/manifest.json" "s3://${BUCKET}/wiki/data/manifest.json" \
+      --only-show-errors \
       --content-type "application/json; charset=utf-8" \
       --cache-control "no-cache" \
       || die "Failed to upload wiki/data/manifest.json"
   fi
 
   printf '%s' "$local_stamp" | aws s3 cp - "s3://${BUCKET}/${stamp_key}" \
+    --only-show-errors \
     --content-type "text/plain; charset=utf-8" \
     --cache-control "no-cache" \
     || die "Failed to upload ${stamp_key}"
+
+  rm -rf "$WIKI_TMP_DIR"
+  WIKI_TMP_DIR=""
 }
 
 main() {

@@ -7,3 +7,4 @@ experiments/wikipedia-encoder/.cache/
 library
 *.mp*
 *.tar
+*.ecar

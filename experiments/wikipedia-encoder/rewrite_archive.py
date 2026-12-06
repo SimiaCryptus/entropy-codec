@@ -40,6 +40,7 @@ import os
 import queue
 import random
 import re
+import struct
 import subprocess
 import sys
 import tarfile
@@ -641,12 +642,103 @@ def retrain_archive_codecs(
     return new_bank, retrain_stats
 
 
+def encode_varint(val: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = val & 0x7F
+        val >>= 7
+        if val:
+            b |= 0x80
+        out.append(b)
+        if not val:
+            break
+    return bytes(out)
+
+
+def train_ecar_name_codec(
+    sample_names: list[str],
+    ecdc_bin: str,
+    order: int = 2,
+    max_states: int = 256,
+    strategy: str = "range",
+) -> bytes:
+    """Train an EOS-delimited byte-alphabet .ecdc codec for ECAR filenames."""
+    corpus = ("\n".join(sample_names) + "\n").encode("utf-8") if sample_names else b"articles/aa/Sample__1.sfx\n"
+    with tempfile.TemporaryDirectory(prefix="ecar_names_") as td:
+        in_p = os.path.join(td, "names.txt")
+        out_p = os.path.join(td, "names.ecdc")
+        with open(in_p, "wb") as f:
+            f.write(corpus)
+        cmd = [
+            ecdc_bin,
+            "train",
+            in_p,
+            "-o",
+            out_p,
+            "--order",
+            str(order),
+            "--max-states",
+            str(max_states),
+            "--min-count",
+            "2",
+            "--alphabet",
+            "bytes",
+        ]
+        if strategy == "range":
+            cmd.append("--range")
+        elif strategy == "arithmetic":
+            cmd.append("--arithmetic")
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with open(out_p, "rb") as f:
+            return f.read()
+
+
+class EcarStreamWriter:
+    """Streaming writer for .ecar (Entropy-Coded Archive v1)."""
+
+    def __init__(self, path: str, ffi: EcdcFFI, name_codec_bytes: bytes):
+        self.path = path
+        self.ffi = ffi
+        self.name_codec_bytes = name_codec_bytes
+        self.name_codec_handle = ffi.load_codec(name_codec_bytes)
+        self._f = open(path, "wb", buffering=256 * 1024)
+        # Header: magic (4B) | version (1B) | flags (1B) | name_codec_len (u32 LE) | name_codec
+        self._f.write(b"ECAR")
+        self._f.write(bytes([1, 0]))
+        self._f.write(struct.pack("<I", len(name_codec_bytes)))
+        self._f.write(name_codec_bytes)
+
+    def write_file(self, name: str, data: bytes, executable: bool = False):
+        clean = name.lstrip("./")
+        enc_name = self.ffi.encode_eos(self.name_codec_handle, clean.encode("utf-8"))
+        flags = 1 if executable else 0
+        self._f.write(bytes([flags]))
+        self._f.write(encode_varint(len(enc_name)))
+        self._f.write(enc_name)
+        self._f.write(encode_varint(len(data)))
+        self._f.write(data)
+
+    def close(self):
+        if self._f is not None:
+            self._f.close()
+            self._f = None
+        if self.name_codec_handle is not None:
+            self.ffi.free_codec(self.name_codec_handle)
+            self.name_codec_handle = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+
+
 def main():
     ap = argparse.ArgumentParser(
-        description="Stream-rewrite a .tar.bz2 or Wikipedia .xml.bz2(.part) archive into a .ecdc.tar of self-extracting .sfx files."
+        description="Stream-rewrite a Wikipedia dump or archive directly into a .ecar (or .tar) of self-extracting .sfx files."
     )
-    ap.add_argument("input", help="Input .tar.bz2 or Wikipedia .xml.bz2(.part) archive")
-    ap.add_argument("-o", "--output", default=None, help="Output .ecdc.tar path (default: <input>.ecdc.tar)")
+    ap.add_argument("input", help="Input .tar.bz2, .zip (enwik9.zip), or Wikipedia .xml.bz2(.part) archive")
+    ap.add_argument("-o", "--output", default=None, help="Output .ecar or .tar path (default: <input>.ecar)")
     ap.add_argument(
         "--input-mode",
         choices=["auto", "tar-bz2", "zip", "wiki-xml-bz2", "wiki-xml-zip", "wiki-xml"],
@@ -686,7 +778,9 @@ def main():
             if base.endswith(suf):
                 base = base[: -len(suf)]
                 break
-        out_path = base + ".ecdc.tar"
+        out_path = base + ".ecar"
+
+    is_ecar = not out_path.endswith(".tar")
 
     mode = detect_input_mode(args.input, args.input_mode)
     ffi_path = find_ffi_lib(args.ffi_lib)
@@ -845,22 +939,42 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
         now_ts = int(time.time())
 
-        with tarfile.open(out_path, mode="w|") as out_tar:
+        if is_ecar:
+            sample_names = [f"codecs/{c['id']}.ecdc" for c in bank]
+            if not args.full_shebang:
+                sample_names.extend(codec_aliases.keys())
+            sample_names.extend(["index.json", "manifest.json"])
+            for kind, meta, _ in bootstrap_files:
+                sample_names.append(entry_name_for(kind, meta))
+            name_codec_bytes = train_ecar_name_codec(
+                sample_names,
+                ecdc_bin=args.ecdc_bin,
+                order=2,
+                max_states=256,
+                strategy="range",
+            )
+            archive_ctx = EcarStreamWriter(out_path, ffi, name_codec_bytes)
+        else:
+            archive_ctx = tarfile.open(out_path, mode="w|")
+
+        def write_archive_entry(arch, name: str, data: bytes, mode_bits: int, mtime: int):
+            if is_ecar:
+                arch.write_file(name, data, executable=(mode_bits & 0o111) != 0)
+            else:
+                ti = tarfile.TarInfo(name=name)
+                ti.size = len(data)
+                ti.mode = mode_bits
+                ti.mtime = mtime
+                arch.addfile(ti, io.BytesIO(data))
+
+        with archive_ctx as out_arch:
             # 1. Embed the archive-specific codec bank and compact runnable aliases (`0`, `1`, ...)
             for c in bank:
-                ti = tarfile.TarInfo(name=f"codecs/{c['id']}.ecdc")
-                ti.size = len(c["raw_ecdc"])
-                ti.mode = 0o644
-                ti.mtime = now_ts
-                out_tar.addfile(ti, io.BytesIO(c["raw_ecdc"]))
+                write_archive_entry(out_arch, f"codecs/{c['id']}.ecdc", c["raw_ecdc"], 0o644, now_ts)
             if not args.full_shebang:
                 for alias_id, cid in codec_aliases.items():
                     wrapper = make_alias_wrapper(args.interpreter, args.codec_ref_prefix, cid)
-                    ti = tarfile.TarInfo(name=alias_id)
-                    ti.size = len(wrapper)
-                    ti.mode = 0o755
-                    ti.mtime = now_ts
-                    out_tar.addfile(ti, io.BytesIO(wrapper))
+                    write_archive_entry(out_arch, alias_id, wrapper, 0o755, now_ts)
 
             # 2. Stream buffered sample + remaining archive through worker pool
             reader_t = threading.Thread(target=reader_fn, daemon=True)
@@ -877,27 +991,24 @@ def main():
                     continue
                 kind, meta, cid, sfx_bytes, raw_len = res
                 if kind == "other":
-                    out_tar.addfile(meta)
+                    if not is_ecar:
+                        out_arch.addfile(meta)
                     continue
 
                 if kind == "wiki":
                     page_id, title = meta
                     entry_name = sanitize_article_path(page_id, title)
-                    ti = tarfile.TarInfo(name=entry_name)
-                    ti.size = len(sfx_bytes)
-                    ti.mode = 0o755
-                    ti.mtime = now_ts
+                    mode_bits = 0o755
+                    mtime = now_ts
                     index_entries.append([title, entry_name, raw_len, len(sfx_bytes), cid])
                 else:
                     src_ti: tarfile.TarInfo = meta
                     entry_name = src_ti.name if src_ti.name.endswith(".sfx") else src_ti.name + ".sfx"
-                    ti = tarfile.TarInfo(name=entry_name)
-                    ti.size = len(sfx_bytes)
-                    ti.mode = (src_ti.mode | 0o111) & 0o777
-                    ti.mtime = src_ti.mtime
+                    mode_bits = (src_ti.mode | 0o111) & 0o777
+                    mtime = src_ti.mtime
                     index_entries.append([src_ti.name, entry_name, raw_len, len(sfx_bytes), cid])
 
-                out_tar.addfile(ti, io.BytesIO(sfx_bytes))
+                write_archive_entry(out_arch, entry_name, sfx_bytes, mode_bits, mtime)
                 files_written += 1
                 total_raw += raw_len
                 total_sfx += len(sfx_bytes)
@@ -923,17 +1034,14 @@ def main():
 
             # 3. Write compact index.json (for exploded URL hosting & instant browser search)
             idx_bytes = json.dumps(index_entries, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-            ti_idx = tarfile.TarInfo(name="index.json")
-            ti_idx.size = len(idx_bytes)
-            ti_idx.mode = 0o644
-            ti_idx.mtime = now_ts
-            out_tar.addfile(ti_idx, io.BytesIO(idx_bytes))
+            write_archive_entry(out_arch, "index.json", idx_bytes, 0o644, now_ts)
 
-            # 4. Append manifest.json at the end of the tar
+            # 4. Append manifest.json at the end of the archive
             elapsed = max(1e-6, time.perf_counter() - t_start)
             manifest = {
                 "source": args.input,
                 "input_mode": mode,
+                "output_format": "ecar" if is_ecar else "tar",
                 "retrained": not args.no_retrain,
                 "retrain_stats": retrain_stats,
                 "files_written": files_written,
@@ -950,15 +1058,11 @@ def main():
                 "codec_wins": dict(win_counts),
             }
             m_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
-            ti = tarfile.TarInfo(name="manifest.json")
-            ti.size = len(m_bytes)
-            ti.mode = 0o644
-            ti.mtime = now_ts
-            out_tar.addfile(ti, io.BytesIO(m_bytes))
+            write_archive_entry(out_arch, "manifest.json", m_bytes, 0o644, now_ts)
 
-        out_tar_bytes = os.path.getsize(out_path)
-        manifest["output_tar_bytes"] = out_tar_bytes
-        manifest["overall_tar_ratio"] = round(total_raw / max(1, out_tar_bytes), 4)
+        out_bytes = os.path.getsize(out_path)
+        manifest["output_bytes"] = out_bytes
+        manifest["overall_ratio"] = round(total_raw / max(1, out_bytes), 4)
         print(json.dumps(manifest, indent=2))
     finally:
         free_bank(ffi, bank)
