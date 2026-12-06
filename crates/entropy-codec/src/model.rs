@@ -1,7 +1,8 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
 use alloc::vec::Vec;
 use crate::alphabet::{AlphabetKind, WordDictionary, OOV_WORD_SYM};
+use crate::analysis::log2_f64;
 use crate::error::CodecError;
 
 /// Smoothing strategy for handling unseen symbols in a Markov state.
@@ -187,7 +188,7 @@ impl MarkovTrainer {
         // State 0 is always the root (empty context).
         let mut selected: Vec<Vec<u32>> = vec![Vec::new()];
         if self.config.order > 0 && self.config.max_states > 1 {
-            let mut candidates: Vec<(&Vec<u32>, u64)> = self
+            let mut candidates: Vec<(&Vec<u32>, f64, u64)> = self
                 .contexts
                 .iter()
                 .filter(|(ctx, counts)| {
@@ -195,19 +196,71 @@ impl MarkovTrainer {
                         && counts.total >= self.config.min_context_count
                         && !ctx.contains(&OOV_WORD_SYM)
                 })
-                .map(|(ctx, counts)| (ctx, counts.total))
+                .map(|(ctx, counts)| {
+                    // Information gain (bits saved) over immediate suffix parent `ctx[1..]`:
+                    // sum_x c(x) * log2((c(x) / N_ctx) / (c_parent(x) / N_parent))
+                    let parent = self.contexts.get(&ctx[1..]);
+                    let gain = if let Some(p) = parent {
+                        if counts.total > 0 && p.total > 0 {
+                            let log_n_ratio =
+                                log2_f64(p.total as f64) - log2_f64(counts.total as f64);
+                            let mut g = 0.0f64;
+                            for (&sym, &c) in &counts.symbols {
+                                if c > 0 {
+                                    let pc = p.symbols.get(&sym).copied().unwrap_or(c).max(1);
+                                    g += (c as f64)
+                                        * (log2_f64(c as f64) - log2_f64(pc as f64) + log_n_ratio);
+                                }
+                            }
+                            if counts.eos_count > 0 {
+                                let pe = p.eos_count.max(counts.eos_count).max(1);
+                                g += (counts.eos_count as f64)
+                                    * (log2_f64(counts.eos_count as f64)
+                                        - log2_f64(pe as f64)
+                                        + log_n_ratio);
+                            }
+                            if g > 0.0 { g } else { 0.0 }
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        counts.total as f64
+                    };
+                    (ctx, gain, counts.total)
+                })
                 .collect();
 
-            // Highest frequency first; tie-break by shorter context then lexicographically
+            // Highest information gain first; tie-break by count, shorter context, then lexicographically
             candidates.sort_by(|a, b| {
-                b.1.cmp(&a.1)
+                b.1.total_cmp(&a.1)
+                    .then_with(|| b.2.cmp(&a.2))
                     .then_with(|| a.0.len().cmp(&b.0.len()))
                     .then_with(|| a.0.cmp(b.0))
             });
 
-            let limit = self.config.max_states - 1;
-            for (ctx, _) in candidates.into_iter().take(limit) {
-                selected.push(ctx.clone());
+            // Prefix-closed selection so every retained context is reachable from state 0.
+            let mut selected_set: BTreeSet<Vec<u32>> = BTreeSet::new();
+            selected_set.insert(Vec::new());
+            for (ctx, _, _) in candidates {
+                if selected.len() >= self.config.max_states {
+                    break;
+                }
+                if selected_set.contains(ctx) {
+                    continue;
+                }
+                let mut missing: Vec<Vec<u32>> = Vec::new();
+                for len in 1..=ctx.len() {
+                    let prefix = &ctx[..len];
+                    if !selected_set.contains(prefix) {
+                        missing.push(prefix.to_vec());
+                    }
+                }
+                if selected.len() + missing.len() <= self.config.max_states {
+                    for m in missing {
+                        selected_set.insert(m.clone());
+                        selected.push(m);
+                    }
+                }
             }
         }
 
@@ -339,13 +392,32 @@ impl MarkovModel {
         0
     }
 
+    /// Walks the backoff chain `[state_idx, parent, ..., 0]` without cycles.
+    fn backoff_chain(&self, state_idx: usize) -> Vec<usize> {
+        let mut chain = Vec::new();
+        let mut cur = state_idx;
+        loop {
+            chain.push(cur);
+            if cur == 0 {
+                break;
+            }
+            let p = self.states[cur].parent as usize;
+            if p == cur || chain.len() > self.states.len() {
+                break;
+            }
+            cur = p;
+        }
+        chain
+    }
+
     /// Computes smoothed integer weights for a given state (for compiling a codebook).
     ///
     /// Returns `(eos_weight, symbol_weights, unseen_weight)` where `symbol_weights` is
     /// sorted by ascending symbol ID.
     pub fn state_weights(&self, state_idx: usize, include_eos: bool) -> (u64, Vec<(u32, u64)>, u64) {
+        const WB_SCALE: u128 = 1u128 << 30;
+
         let state = &self.states[state_idx];
-        let root = &self.states[0];
         let is_dense_bytes = self.config.alphabet == AlphabetKind::Bytes;
 
         let eos_w = if include_eos {
@@ -364,58 +436,129 @@ impl MarkovModel {
                         let c = state.counts.get(&b).copied().unwrap_or(0);
                         weights.push((b, c.saturating_add(a)));
                     }
+                    return (eos_w, weights, 0);
                 }
                 SmoothingStrategy::WittenBell => {
-                    // Interpolate state counts with parent/root counts (scaled by 16 for precision)
-                    let parent = &self.states[state.parent as usize];
-                    let scale_state = 16u64;
-                    let scale_parent = if state_idx == 0 { 0 } else { 4u64 };
-                    let scale_root = if state_idx == 0 { 0 } else { 1u64 };
-                    for b in 0..=255u32 {
-                        let cs = state.counts.get(&b).copied().unwrap_or(0);
-                        let cp = parent.counts.get(&b).copied().unwrap_or(0);
-                        let cr = root.counts.get(&b).copied().unwrap_or(0);
-                        let w = cs
-                            .saturating_mul(scale_state)
-                            .saturating_add(cp.saturating_mul(scale_parent))
-                            .saturating_add(cr.saturating_mul(scale_root))
-                            .max(1);
-                        weights.push((b, w));
+                    // Recursive Witten-Bell interpolation down the backoff chain:
+                    // P_wb(x | s) = c_s(x) / (N_s + T_s) + (T_s / (N_s + T_s)) * P_wb(x | parent(s))
+                    let chain = self.backoff_chain(state_idx);
+                    let mut acc = [0u128; 256];
+                    let mut eos_acc = 0u128;
+                    let mut remaining = WB_SCALE;
+
+                    for &idx in &chain {
+                        let st = &self.states[idx];
+                        let sym_total: u64 = st.counts.values().copied().sum();
+                        let eos_c = if include_eos { st.eos_count } else { 0 };
+                        let n_s = sym_total.saturating_add(eos_c);
+                        let t_s = (st.counts.len() as u64)
+                            .saturating_add(if eos_c > 0 { 1 } else { 0 });
+                        if n_s == 0 {
+                            continue;
+                        }
+                        let denom = (n_s as u128) + (t_s as u128);
+                        for (&b, &c) in &st.counts {
+                            if b < 256 {
+                                acc[b as usize] += remaining * (c as u128) / denom;
+                            }
+                        }
+                        if eos_c > 0 {
+                            eos_acc += remaining * (eos_c as u128) / denom;
+                        }
+                        remaining = remaining * (t_s as u128) / denom;
                     }
+
+                    let uniform_slots: u128 = if include_eos { 257 } else { 256 };
+                    let per_slot = remaining / uniform_slots;
+                    for b in 0..256 {
+                        acc[b] += per_slot;
+                    }
+                    if include_eos {
+                        eos_acc += per_slot;
+                    }
+
+                    for b in 0..=255u32 {
+                        weights.push((b, (acc[b as usize] as u64).max(1)));
+                    }
+                    let wb_eos_w = if include_eos {
+                        (eos_acc as u64).max(1)
+                    } else {
+                        0
+                    };
+                    return (wb_eos_w, weights, 0);
                 }
                 SmoothingStrategy::EscapeBackoff => {
                     for b in 0..=255u32 {
                         let c = state.counts.get(&b).copied().unwrap_or(0);
                         weights.push((b, c.max(1)));
                     }
+                    return (eos_w, weights, 0);
                 }
             }
-            return (eos_w, weights, 0);
         }
 
         if matches!(self.config.alphabet, AlphabetKind::Words { .. }) {
-            let mut oov_w = state
-                .counts
-                .get(&OOV_WORD_SYM)
-                .copied()
-                .unwrap_or(0)
-                .saturating_mul(8);
             let mut combined: BTreeMap<u32, u64> = BTreeMap::new();
-            for (&sym, &c) in &state.counts {
-                if sym == OOV_WORD_SYM {
-                    continue;
-                }
-                *combined.entry(sym).or_insert(0) += c.saturating_mul(8);
-            }
-            if state_idx != 0 && self.config.smoothing == SmoothingStrategy::WittenBell {
-                for (&sym, &c) in &root.counts {
-                    if sym == OOV_WORD_SYM {
-                        oov_w = oov_w.saturating_add(c);
-                    } else {
-                        *combined.entry(sym).or_insert(0) += c;
+            let (final_eos_w, mut oov_w) =
+                if self.config.smoothing == SmoothingStrategy::WittenBell {
+                    let chain = self.backoff_chain(state_idx);
+                    let mut acc: BTreeMap<u32, u128> = BTreeMap::new();
+                    let mut oov_acc = 0u128;
+                    let mut eos_acc = 0u128;
+                    let mut remaining = WB_SCALE;
+
+                    for &idx in &chain {
+                        let st = &self.states[idx];
+                        let sym_total: u64 = st.counts.values().copied().sum();
+                        let eos_c = if include_eos { st.eos_count } else { 0 };
+                        let n_s = sym_total.saturating_add(eos_c);
+                        let t_s = (st.counts.len() as u64)
+                            .saturating_add(if eos_c > 0 { 1 } else { 0 });
+                        if n_s == 0 {
+                            continue;
+                        }
+                        let denom = (n_s as u128) + (t_s as u128);
+                        for (&sym, &c) in &st.counts {
+                            let w = remaining * (c as u128) / denom;
+                            if sym == OOV_WORD_SYM {
+                                oov_acc += w;
+                            } else {
+                                *acc.entry(sym).or_insert(0) += w;
+                            }
+                        }
+                        if eos_c > 0 {
+                            eos_acc += remaining * (eos_c as u128) / denom;
+                        }
+                        remaining = remaining * (t_s as u128) / denom;
                     }
-                }
-            }
+                    oov_acc += remaining;
+
+                    for (sym, w) in acc {
+                        let w64 = w as u64;
+                        if w64 > 0 {
+                            combined.insert(sym, w64);
+                        }
+                    }
+                    let wb_eos = if include_eos {
+                        (eos_acc as u64).max(1)
+                    } else {
+                        0
+                    };
+                    (wb_eos, oov_acc as u64)
+                } else {
+                    let oov_raw = state
+                        .counts
+                        .get(&OOV_WORD_SYM)
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_mul(8);
+                    for (&sym, &c) in &state.counts {
+                        if sym != OOV_WORD_SYM {
+                            *combined.entry(sym).or_insert(0) += c.saturating_mul(8);
+                        }
+                    }
+                    (eos_w, oov_raw)
+                };
 
             let limit = if state_idx == 0 {
                 self.config.max_symbols_per_state
@@ -433,30 +576,69 @@ impl MarkovModel {
             ranked.sort_by_key(|&(sym, _)| sym);
 
             let unseen_w = oov_w.max(1);
-            return (eos_w, ranked, unseen_w);
+            return (final_eos_w, ranked, unseen_w);
         }
 
         // Sparse large alphabet (UTF-8 or LLM tokens): retain up to `max_symbols_per_state`
-        // most frequent symbols (interpolated with root if needed) and assign unseen mass.
+        // most frequent symbols and assign unseen mass.
         let mut combined: BTreeMap<u32, u64> = BTreeMap::new();
-        for (&sym, &c) in &state.counts {
-            *combined.entry(sym).or_insert(0) += c.saturating_mul(8);
-        }
-        if state_idx != 0 && self.config.smoothing == SmoothingStrategy::WittenBell {
-            for (&sym, &c) in &root.counts {
-                *combined.entry(sym).or_insert(0) += c;
-            }
-        }
+        let (final_eos_w, mut unseen_w) =
+            if self.config.smoothing == SmoothingStrategy::WittenBell {
+                let chain = self.backoff_chain(state_idx);
+                let mut acc: BTreeMap<u32, u128> = BTreeMap::new();
+                let mut eos_acc = 0u128;
+                let mut remaining = WB_SCALE;
+
+                for &idx in &chain {
+                    let st = &self.states[idx];
+                    let sym_total: u64 = st.counts.values().copied().sum();
+                    let eos_c = if include_eos { st.eos_count } else { 0 };
+                    let n_s = sym_total.saturating_add(eos_c);
+                    let t_s = (st.counts.len() as u64)
+                        .saturating_add(if eos_c > 0 { 1 } else { 0 });
+                    if n_s == 0 {
+                        continue;
+                    }
+                    let denom = (n_s as u128) + (t_s as u128);
+                    for (&sym, &c) in &st.counts {
+                        *acc.entry(sym).or_insert(0) += remaining * (c as u128) / denom;
+                    }
+                    if eos_c > 0 {
+                        eos_acc += remaining * (eos_c as u128) / denom;
+                    }
+                    remaining = remaining * (t_s as u128) / denom;
+                }
+
+                for (sym, w) in acc {
+                    let w64 = w as u64;
+                    if w64 > 0 {
+                        combined.insert(sym, w64);
+                    }
+                }
+                let wb_eos = if include_eos {
+                    (eos_acc as u64).max(1)
+                } else {
+                    0
+                };
+                (wb_eos, remaining as u64)
+            } else {
+                for (&sym, &c) in &state.counts {
+                    *combined.entry(sym).or_insert(0) += c.saturating_mul(8);
+                }
+                (eos_w, (combined.len() as u64).max(1))
+            };
 
         let mut ranked: Vec<(u32, u64)> = combined.into_iter().collect();
         if ranked.len() > self.config.max_symbols_per_state {
             ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for &(_, dropped_w) in &ranked[self.config.max_symbols_per_state..] {
+                unseen_w = unseen_w.saturating_add(dropped_w);
+            }
             ranked.truncate(self.config.max_symbols_per_state);
         }
         // Sort by ascending symbol ID (required for alphabetic codes and binary search)
         ranked.sort_by_key(|&(sym, _)| sym);
 
-        let unseen_w = (ranked.len() as u64).max(1);
-        (eos_w, ranked, unseen_w)
+        (final_eos_w, ranked, unseen_w.max(1))
     }
 }

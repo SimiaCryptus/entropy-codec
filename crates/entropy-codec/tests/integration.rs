@@ -1086,3 +1086,110 @@ fn neural_codec_utf8_tokens_and_words_alphabets() {
         word_sample
     );
 }
+
+#[test]
+fn high_order_markov_witten_bell_and_generation_fidelity() {
+    use std::collections::HashSet;
+
+    // Build a varied English corpus (~10 KB) so root counts are large (~10,000)
+    // while individual 5-gram/6-gram contexts have modest counts (~15-30).
+    let sentences = [
+        "The quick brown fox jumps over the lazy dog in the quiet meadow. ",
+        "Information theory quantifies entropy and conditional predictability in text. ",
+        "Higher-order Markov models capture long-range local phrasing accurately. ",
+        "Witten-Bell smoothing interpolates recursively down the suffix backoff chain. ",
+        "Arithmetic coding maps probabilities directly without integer bit rounding. ",
+        "Compressive coding preserves lexicographical order across variable-length keys. ",
+    ];
+    let mut corpus = Vec::new();
+    for i in 0..25 {
+        for s in &sentences {
+            corpus.extend_from_slice(s.as_bytes());
+        }
+        if i % 2 == 0 {
+            corpus.extend_from_slice(b"Entropy codecs turn random bits into realistic prose. ");
+        }
+    }
+
+    // 1. Verify Witten-Bell state_weights gives a 5-gram state strong probability mass
+    //    on its observed continuation instead of being drowned out by root counts.
+    let mut trainer = MarkovTrainer::new(MarkovConfig {
+        order: 5,
+        max_states: 2048,
+        min_context_count: 2,
+        ..MarkovConfig::bytes(5)
+    })
+    .unwrap();
+    trainer.feed_bytes(&corpus);
+    let model5 = trainer.build().unwrap();
+
+    let ctx_target: Vec<u32> = b"entro".iter().map(|&b| b as u32).collect();
+    let idx = model5
+        .states
+        .iter()
+        .position(|s| s.context == ctx_target)
+        .expect("expected 5-gram state 'entro' to be retained");
+    let (_, weights, _) = model5.state_weights(idx, false);
+    let total_w: u64 = weights.iter().map(|&(_, w)| w).sum();
+    let p_weight = weights
+        .iter()
+        .find(|&&(sym, _)| sym == b'p' as u32)
+        .map(|&(_, w)| w)
+        .unwrap_or(0);
+    let p_prob = p_weight as f64 / total_w as f64;
+    assert!(
+        p_prob > 0.85,
+        "expected P('p' | 'entro') > 0.85 under Witten-Bell, got {:.4}",
+        p_prob
+    );
+
+    // 2. Verify order=5 and order=6 arithmetic generation produces text with much higher
+    //    5-gram overlap with the training corpus and fewer random bits than order=2.
+    let corpus_5grams: HashSet<&[u8]> = corpus.windows(5).collect();
+
+    let train_and_measure = |order: usize| -> (f64, f64) {
+        let mut t = MarkovTrainer::new(MarkovConfig {
+            order,
+            max_states: 4096,
+            min_context_count: 2,
+            ..MarkovConfig::bytes(order)
+        })
+        .unwrap();
+        t.feed_bytes(&corpus);
+        let m = t.build().unwrap();
+        let codec = CompiledCodec::compile(
+            &m,
+            CodecConfig::arithmetic().with_framing(Framing::EosDelimited),
+        )
+        .unwrap();
+        let (gen, out) = codec.generate_bytes(512, 42, false).unwrap();
+        let matches = gen.windows(5).filter(|w| corpus_5grams.contains(w)).count();
+        let overlap = matches as f64 / gen.windows(5).len() as f64;
+        let bps = out.bits_consumed as f64 / gen.len() as f64;
+        (overlap, bps)
+    };
+
+    let (overlap2, bps2) = train_and_measure(2);
+    let (overlap5, bps5) = train_and_measure(5);
+    let (overlap6, bps6) = train_and_measure(6);
+
+    assert!(
+        overlap5 > 0.75 && overlap5 > overlap2 + 0.25,
+        "expected order=5 5-gram overlap ({:.3}) >> order=2 ({:.3})",
+        overlap5,
+        overlap2
+    );
+    assert!(
+        overlap6 > 0.75 && overlap6 > overlap2 + 0.25,
+        "expected order=6 5-gram overlap ({:.3}) >> order=2 ({:.3})",
+        overlap6,
+        overlap2
+    );
+    assert!(
+        bps5 < bps2 * 0.5 && bps6 < bps2 * 0.5,
+        "expected order=5 ({:.2} bps) and order=6 ({:.2} bps) to use far fewer bits than order=2 ({:.2} bps)",
+        bps5,
+        bps6,
+        bps2
+    );
+}
