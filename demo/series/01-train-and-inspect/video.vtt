@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.660 --> 00:00:09.460
+00:00:02.685 --> 00:00:09.565
 Welcome to Entropy Codec Studio, powered by a zero-dependency Rust engine for Markov prefix-free coding.
 
 2
-00:00:09.919 --> 00:00:16.959
+00:00:10.033 --> 00:00:17.233
 On launch, Studio connects to the native server and compiles an order-two Garsia-Wachs codec over the English preset.
 
 3
-00:00:17.526 --> 00:00:23.686
+00:00:17.818 --> 00:00:24.058
 Let's switch to the structured JSON preset and compile a Canonical Huffman codec for maximum compression.
 
 4
-00:00:24.252 --> 00:00:31.692
+00:00:24.643 --> 00:00:32.083
 Next, select the Multilingual UTF-8 preset, which automatically switches the alphabet to Unicode scalar values.
 
 5
-00:00:32.271 --> 00:00:40.031
+00:00:32.667 --> 00:00:40.507
 Each compiled codec shows its state count, maximum code length, serialized file size, and runtime memory footprint.
 

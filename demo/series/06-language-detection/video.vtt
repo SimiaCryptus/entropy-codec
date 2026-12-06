@@ -1,42 +1,42 @@
 WEBVTT
 
 1
-00:00:02.698 --> 00:00:15.483
+00:00:02.587 --> 00:00:15.147
 Because Markov arithmetic coders score every transition by its exact fractional cross-entropy rather than dyadic integer bits, their bit-length histograms act as a sharp, zero-dependency language classifier.
 
 2
-00:00:15.945 --> 00:00:22.665
+00:00:15.617 --> 00:00:22.737
 First, we train an Order-2 Arithmetic codec on our English training corpus and switch to the Encode and Decode tab.
 
 3
-00:00:23.139 --> 00:00:30.824
+00:00:23.216 --> 00:00:31.616
 Encoding an unseen English sentence produces a tight, left-skewed fractional SVG histogram with low average bits per token.
 
 4
-00:00:31.431 --> 00:00:39.706
+00:00:32.235 --> 00:00:40.475
 The histogram panel supports three live formats: SVG charts, ASCII text bar charts, and machine-readable JSON.
 
 5
-00:00:40.312 --> 00:00:48.277
+00:00:41.079 --> 00:00:49.559
 Now watch what happens when we encode a German sentence using the same English arithmetic codec. The distribution shifts sharply to the right.
 
 6
-00:00:48.877 --> 00:00:58.292
+00:00:50.178 --> 00:00:59.618
 Next, we open the interactive Language Lab tab, which trains six European language codecs on demand and ranks any input by minimum mean bits per token.
 
 7
-00:00:58.947 --> 00:01:10.087
+00:01:00.286 --> 00:01:11.966
 Switching to a French sample and toggling from Arithmetic to the byte-renormalizing Range Coder classifies French instantaneously with side-by-side winner and runner-up SVG histograms.
 
 8
-00:01:10.831 --> 00:01:21.901
+00:01:12.751 --> 00:01:24.111
 To benchmark this systematically, we ran a CLI experiment comparing Canonical Huffman, Garsia-Wachs, Arithmetic, and Range coders across six languages and thirty held-out documents.
 
 9
-00:01:22.541 --> 00:01:35.866
+00:01:24.750 --> 00:01:38.430
 Eliminating Huffman's dyadic rounding noise lifts unigram accuracy from eighty percent to ninety-three point three percent, while Order-2 Arithmetic and Range achieve one hundred percent accuracy with the widest separation margin.
 
 10
-00:01:36.457 --> 00:01:47.597
+00:01:39.051 --> 00:01:50.731
 Finally, the four-strategy comparison, six-by-six mean bit-length matrix, and CLI-generated SVG histograms confirm crisp diagonal separation across all six languages.
 

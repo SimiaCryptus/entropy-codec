@@ -1,0 +1,16 @@
+1
+00:00:02,612 --> 00:00:13,972
+The Model Pareto Front Explorer plots every codec for a chosen domain by compression ratio on the X axis, encode throughput on a log Y axis, and model size as point area.
+
+2
+00:00:14,626 --> 00:00:24,946
+The dashed step curve marks the exact 2D Pareto frontier and shades the dominated region. Clicking any point reveals its full metrics and dominance relationships.
+
+3
+00:00:25,635 --> 00:00:36,355
+Switching to Rust Source or JSON API Logs recalculates the frontier immediately, highlighting how BPE, range coding, and neural models trade speed for ratio.
+
+4
+00:00:37,003 --> 00:00:49,163
+Axes, scales, color groupings, and Pareto objectives are fully configurable. Switching to 3D Pareto mode with Bits per Byte versus Decode Throughput also rewards compact model size.
+
