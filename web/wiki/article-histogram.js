@@ -24,11 +24,22 @@ function computePercentile(bins, totalTokens, q) {
 }
 
 export class ArticleHistogramController {
-  constructor({ rootEl, library, wasm, getParetoTopIds }) {
+  constructor({
+    rootEl,
+    library,
+    wasm,
+    getParetoTopIds,
+    getCustomCodec,
+    getArchiveCodecs,
+    loadArchiveCodec,
+  }) {
     this.root = rootEl;
     this.library = library;
     this.wasm = wasm;
     this.getParetoTopIds = getParetoTopIds;
+    this.getCustomCodec = getCustomCodec || (() => null);
+    this.getArchiveCodecs = getArchiveCodecs || (() => []);
+    this.loadArchiveCodec = loadArchiveCodec || (async () => null);
 
     this.article = null; // { key, title, bytes, archiveCodec? }
     this.selectedIds = []; // array of codec ids (or '__archive__:<id>')
@@ -95,7 +106,7 @@ export class ArticleHistogramController {
 
         <div class="toolbar-group toolbar-actions">
           <label class="ctl-check"><input type="checkbox" id="ah-y-log" /> Y Log</label>
-          <label class="ctl-check"><input type="checkbox" id="ah-include-archive" checked /> Archive codec</label>
+          <label class="ctl-check"><input type="checkbox" id="ah-include-archive" checked /> Archive &amp; Custom</label>
           <button class="btn small" id="ah-use-pareto" title="Load Pareto-optimal codecs from Pareto tab">Use Top Pareto</button>
           <button class="btn primary small" id="ah-run-btn">Compute</button>
         </div>
@@ -213,12 +224,48 @@ export class ArticleHistogramController {
 
   async _populateAddDropdown() {
     const sel = this._q('#ah-add-codec');
-    if (sel.options.length > 1) return;
     try {
       await this.library.ensureCatalog();
     } catch {
-      return;
+      // still populate custom/archive codecs
     }
+
+    // Rebuild cleanly so newly trained custom codec & archive codecs always appear
+    sel.innerHTML = `<option value="">+ Add from library / archive…</option>`;
+
+    const specialGroup = document.createElement('optgroup');
+    specialGroup.label = 'Custom & Archive Codecs';
+    let specialCount = 0;
+
+    const custom = this.getCustomCodec();
+    if (custom?.handle) {
+      const opt = document.createElement('option');
+      opt.value = `__custom__:${custom.id}`;
+      opt.textContent = `★ Custom: ${custom.name} (v${custom.generation}, ${custom.strategy})`;
+      specialGroup.appendChild(opt);
+      specialCount++;
+    }
+
+    const seenArch = new Set();
+    if (this.article?.archiveCodec?.id) {
+      seenArch.add(this.article.archiveCodec.id);
+      const opt = document.createElement('option');
+      opt.value = `__archive__:${this.article.archiveCodec.id}`;
+      opt.textContent = `◆ Archive: ${this.article.archiveCodec.id}`;
+      specialGroup.appendChild(opt);
+      specialCount++;
+    }
+    for (const ac of this.getArchiveCodecs() || []) {
+      if (!ac?.id || seenArch.has(ac.id)) continue;
+      seenArch.add(ac.id);
+      const opt = document.createElement('option');
+      opt.value = `__archive__:${ac.id}`;
+      opt.textContent = `◆ Archive: ${ac.id}`;
+      specialGroup.appendChild(opt);
+      specialCount++;
+    }
+    if (specialCount > 0) sel.appendChild(specialGroup);
+
     const grouped = new Map();
     for (const c of this.library.codecs) {
       const cat = this.library.catalog?.categories?.[c.category] || c.category || 'Other';
@@ -238,6 +285,18 @@ export class ArticleHistogramController {
     }
   }
 
+  invalidateCustom() {
+    for (const k of [...this.cache.keys()]) {
+      if (k.includes('|__custom__:')) this.cache.delete(k);
+    }
+    this._syncArchiveInSelection();
+    this._populateAddDropdown();
+    this._renderChips();
+    if (!this.root.hidden && this.article) {
+      this.compute({ force: false });
+    }
+  }
+
   async _applyPreset(presetKey) {
     try {
       await this.library.ensureCatalog();
@@ -251,9 +310,27 @@ export class ArticleHistogramController {
   }
 
   _syncArchiveInSelection() {
-    this.selectedIds = this.selectedIds.filter((id) => !id.startsWith('__archive__:'));
-    if (this.state.includeArchive && this.article?.archiveCodec?.handle) {
-      this.selectedIds.unshift(`__archive__:${this.article.archiveCodec.id}`);
+    this.selectedIds = this.selectedIds.filter(
+      (id) => !id.startsWith('__archive__:') && !id.startsWith('__custom__:')
+    );
+    if (this.state.includeArchive) {
+      const extras = [];
+      const custom = this.getCustomCodec();
+      if (custom?.handle) {
+        extras.push(`__custom__:${custom.id}`);
+      }
+      const seen = new Set();
+      if (this.article?.archiveCodec?.id) {
+        seen.add(this.article.archiveCodec.id);
+        extras.push(`__archive__:${this.article.archiveCodec.id}`);
+      }
+      for (const ac of (this.getArchiveCodecs() || []).slice(0, 2)) {
+        if (ac?.id && !seen.has(ac.id)) {
+          seen.add(ac.id);
+          extras.push(`__archive__:${ac.id}`);
+        }
+      }
+      this.selectedIds.unshift(...extras);
     }
   }
 
@@ -280,7 +357,10 @@ export class ArticleHistogramController {
   async onShow() {
     if (!this.article) return;
     await this._populateAddDropdown();
-    if (!this.selectedIds.length) {
+    const hasLibraryCodec = this.selectedIds.some(
+      (id) => !id.startsWith('__archive__:') && !id.startsWith('__custom__:')
+    );
+    if (!this.selectedIds.length || (!hasLibraryCodec && this.state.preset !== 'custom')) {
       await this._applyPreset(this.state.preset === 'custom' ? 'english-strategies' : this.state.preset);
     } else {
       this._syncArchiveInSelection();
@@ -298,9 +378,11 @@ export class ArticleHistogramController {
     el.innerHTML = this.selectedIds
       .map((id, idx) => {
         const col = this._colorForIndex(idx);
-        const label = id.startsWith('__archive__:')
-          ? `★ Archive (${id.slice('__archive__:'.length)})`
-          : id.replace(/^markov-/, '').replace(/^neural-/, 'nn-');
+        const label = id.startsWith('__custom__:')
+          ? `★ ${this.getCustomCodec()?.name || 'Custom'}`
+          : id.startsWith('__archive__:')
+            ? `◆ Archive (${id.slice('__archive__:'.length)})`
+            : id.replace(/^markov-/, '').replace(/^neural-/, 'nn-');
         return `<span class="codec-chip" style="border-color:${col}66">
           <span class="legend-dot" style="background:${col}"></span>
           <span>${escHtml(label)}</span>
@@ -390,12 +472,28 @@ export class ArticleHistogramController {
         let strategy;
         let targetBytes = sampleBytes;
 
-        if (id.startsWith('__archive__:')) {
-          const ac = this.article.archiveCodec;
-          if (!ac?.handle) continue;
+        if (id.startsWith('__custom__:')) {
+          const c = this.getCustomCodec();
+          if (!c?.handle) continue;
+          handle = c.handle;
+          name = `Custom: ${c.name} (v${c.generation})`;
+          shortName = `★ ${c.name}`;
+          encoding = c.encoding || 'bytes';
+          strategy = c.strategy || 'custom';
+        } else if (id.startsWith('__archive__:')) {
+          const archId = id.slice('__archive__:'.length);
+          let ac =
+            this.article.archiveCodec?.id === archId ? this.article.archiveCodec : null;
+          if (!ac?.handle) {
+            const match = (this.getArchiveCodecs() || []).find((x) => x.id === archId);
+            if (!match) continue;
+            const loaded = await this.loadArchiveCodec(match.path);
+            if (!loaded || token !== this.runToken) continue;
+            ac = { id: archId, handle: loaded.handle, info: loaded.info };
+          }
           handle = ac.handle;
           name = `Archive Codec (${ac.id})`;
-          shortName = `★ ${ac.id}`;
+          shortName = `◆ ${ac.id}`;
           encoding = ac.info?.alphabet || 'bytes';
           strategy = ac.info?.strategy || 'archive';
         } else {
@@ -465,8 +563,19 @@ export class ArticleHistogramController {
       try {
         let handle = null;
         let targetBytes = sampleBytes;
-        if (id.startsWith('__archive__:')) {
-          handle = this.article.archiveCodec?.handle;
+        if (id.startsWith('__custom__:')) {
+          handle = this.getCustomCodec()?.handle;
+        } else if (id.startsWith('__archive__:')) {
+          const archId = id.slice('__archive__:'.length);
+          if (this.article.archiveCodec?.id === archId) {
+            handle = this.article.archiveCodec.handle;
+          } else {
+            const match = (this.getArchiveCodecs() || []).find((x) => x.id === archId);
+            if (match) {
+              const loaded = await this.loadArchiveCodec(match.path);
+              handle = loaded?.handle;
+            }
+          }
         } else {
           const meta = this.library.byId.get(id);
           if (!meta) continue;

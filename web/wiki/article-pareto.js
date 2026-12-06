@@ -303,11 +303,22 @@ async function benchmarkCodecHandle(wasm, handle, info, sampleBytes) {
 }
 
 export class ArticleParetoController {
-  constructor({ rootEl, library, wasm, onInspectHistogram }) {
+  constructor({
+    rootEl,
+    library,
+    wasm,
+    onInspectHistogram,
+    getCustomCodec,
+    getArchiveCodecs,
+    loadArchiveCodec,
+  }) {
     this.root = rootEl;
     this.library = library;
     this.wasm = wasm;
     this.onInspectHistogram = onInspectHistogram;
+    this.getCustomCodec = getCustomCodec || (() => null);
+    this.getArchiveCodecs = getArchiveCodecs || (() => []);
+    this.loadArchiveCodec = loadArchiveCodec || (async () => null);
 
     this.article = null; // { title, bytes, archiveCodec? }
     this.results = [];
@@ -407,7 +418,7 @@ export class ArticleParetoController {
           <label class="ctl-check"><input type="checkbox" id="ap-y-log" checked /> Y Log</label>
           <label class="ctl-check"><input type="checkbox" id="ap-hide-dom" /> Pareto only</label>
           <label class="ctl-check"><input type="checkbox" id="ap-show-labels" checked /> Labels</label>
-          <label class="ctl-check"><input type="checkbox" id="ap-include-archive" checked /> Archive codec</label>
+          <label class="ctl-check"><input type="checkbox" id="ap-include-archive" checked /> Archive &amp; Custom</label>
           <button class="btn primary small" id="ap-run-btn">Run Benchmark</button>
           <button class="btn small" id="ap-stop-btn" hidden>Stop</button>
           <button class="btn small" id="ap-compare-hist-btn" disabled title="Compare Pareto-optimal codecs in Token Histogram">Compare Pareto in Histogram &rarr;</button>
@@ -594,9 +605,17 @@ export class ArticleParetoController {
     this._q('#ap-progress').hidden = true;
   }
 
+  invalidateCustom() {
+    this.cache.clear();
+    if (!this.root.hidden && this.article) {
+      this.run({ force: true });
+    }
+  }
+
   _cacheKey() {
     if (!this.article) return null;
-    return `${this.article.key}|${this.state.preset}|${this.state.sampleCap}|${this.state.includeArchive ? 1 : 0}`;
+    const customGen = this.getCustomCodec()?.generation ?? 0;
+    return `${this.article.key}|${this.state.preset}|${this.state.sampleCap}|${this.state.includeArchive ? 1 : 0}|c${customGen}`;
   }
 
   getParetoTopIds(limit = 4) {
@@ -656,10 +675,23 @@ export class ArticleParetoController {
     const fullBytes = this.article.bytes;
     const sampleBytes = cap > 0 && fullBytes.length > cap ? fullBytes.subarray(0, cap) : fullBytes;
 
-    // Build task queue: optional archive codec first, then library preset codecs
+    // Build task queue: active custom codec + all archive-specific codecs, then library preset codecs
     const queue = [];
-    if (this.state.includeArchive && this.article.archiveCodec?.handle) {
-      queue.push({ kind: 'archive', archiveCodec: this.article.archiveCodec });
+    if (this.state.includeArchive) {
+      const custom = this.getCustomCodec();
+      if (custom?.handle) {
+        queue.push({ kind: 'custom', custom });
+      }
+      const seenArch = new Set();
+      if (this.article.archiveCodec?.handle) {
+        seenArch.add(this.article.archiveCodec.id);
+        queue.push({ kind: 'archive-loaded', archiveCodec: this.article.archiveCodec });
+      }
+      for (const ac of this.getArchiveCodecs() || []) {
+        if (!ac?.id || seenArch.has(ac.id)) continue;
+        seenArch.add(ac.id);
+        queue.push({ kind: 'archive-path', id: ac.id, path: ac.path });
+      }
     }
     const presetCodecs = this.library.getPresetCodecs(this.state.preset);
     for (const meta of presetCodecs) {
@@ -671,9 +703,13 @@ export class ArticleParetoController {
       if (token !== this.runToken) return;
       const item = queue[i];
       const label =
-        item.kind === 'archive'
-          ? `Archive: ${item.archiveCodec.id}`
-          : item.meta.id;
+        item.kind === 'custom'
+          ? `Custom: ${item.custom.name}`
+          : item.kind === 'archive-loaded'
+            ? `Archive: ${item.archiveCodec.id}`
+            : item.kind === 'archive-path'
+              ? `Archive: ${item.id}`
+              : item.meta.id;
 
       const pct = Math.round(((i) / Math.max(1, total)) * 100);
       progText.textContent = `Benchmarking ${i + 1}/${total}: ${label} (${fmtBytes(sampleBytes.length)})…`;
@@ -683,14 +719,44 @@ export class ArticleParetoController {
       if (token !== this.runToken) return;
 
       try {
-        if (item.kind === 'archive') {
-          const ac = item.archiveCodec;
+        if (item.kind === 'custom') {
+          const c = item.custom;
+          const bench = await benchmarkCodecHandle(this.wasm, c.handle, c.info, sampleBytes);
+          if (token !== this.runToken) return;
+          this.results.push({
+            id: `__custom__:${c.id}`,
+            name: `Custom: ${c.name} (v${c.generation})`,
+            shortName: `★ ${c.name}`,
+            strategy: c.strategy || 'custom',
+            encoding: c.encoding || 'bytes',
+            category: 'custom',
+            corpus: 'custom',
+            depth: c.depth ?? 0,
+            codec_bytes: c.ecdcBytesLen ?? 0,
+            isArchive: false,
+            isCustom: true,
+            ...bench,
+          });
+        } else if (item.kind === 'archive-loaded' || item.kind === 'archive-path') {
+          let ac;
+          if (item.kind === 'archive-loaded') {
+            ac = item.archiveCodec;
+          } else {
+            const loaded = await this.loadArchiveCodec(item.path);
+            if (!loaded || token !== this.runToken) continue;
+            ac = {
+              id: item.id,
+              handle: loaded.handle,
+              info: loaded.info,
+              ecdcBytesLen: loaded.ecdcBytesLen,
+            };
+          }
           const bench = await benchmarkCodecHandle(this.wasm, ac.handle, ac.info, sampleBytes);
           if (token !== this.runToken) return;
           this.results.push({
             id: `__archive__:${ac.id}`,
             name: `Archive Codec (${ac.id})`,
-            shortName: `★ ${ac.id}`,
+            shortName: `◆ ${ac.id}`,
             strategy: ac.info?.strategy || 'archive',
             encoding: ac.info?.alphabet || 'bytes',
             category: 'archive',
@@ -698,6 +764,7 @@ export class ArticleParetoController {
             depth: ac.info?.order ?? 0,
             codec_bytes: ac.ecdcBytesLen ?? 0,
             isArchive: true,
+            isCustom: false,
             ...bench,
           });
         } else {
@@ -752,6 +819,7 @@ export class ArticleParetoController {
   }
 
   _groupLabel(val, colorBy) {
+    if (val === 'custom') return 'Custom Codec';
     if (val === 'archive') return 'Archive Codec';
     if (colorBy === 'strategy') return this.library.catalog?.strategies?.[val] || titleCaseSlug(val);
     if (colorBy === 'category') return this.library.catalog?.categories?.[val] || titleCaseSlug(val);
@@ -760,6 +828,7 @@ export class ArticleParetoController {
   }
 
   _colorFor(val, colorBy, uniqueGroups) {
+    if (val === 'custom') return '#facc15';
     if (val === 'archive') return STRATEGY_COLORS.archive;
     if (colorBy === 'strategy' && STRATEGY_COLORS[val]) return STRATEGY_COLORS[val];
     if (colorBy === 'encoding' && ENCODING_COLORS[val]) return ENCODING_COLORS[val];
@@ -924,14 +993,16 @@ export class ArticleParetoController {
           ? `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(rad + 4).toFixed(1)}" fill="none" stroke="#f8fafc" stroke-width="2" />`
           : '';
 
+      const isSpecial = r.isArchive || r.isCustom;
+      const pointStroke = r.isCustom ? '#facc15' : r.isArchive ? '#f8fafc' : '#0b0f17';
       const inner = pointSvg(shape, px, py, rad)
-        .replace('<circle ', `<circle fill="${col}" fill-opacity="${isP ? 0.92 : 0.45}" stroke="${r.isArchive ? '#f8fafc' : '#0b0f17'}" stroke-width="${r.isArchive ? 2 : 1.2}" `)
-        .replace('<polygon ', `<polygon fill="${col}" fill-opacity="${isP ? 0.92 : 0.45}" stroke="${r.isArchive ? '#f8fafc' : '#0b0f17'}" stroke-width="${r.isArchive ? 2 : 1.2}" `)
-        .replace('<rect ', `<rect fill="${col}" fill-opacity="${isP ? 0.92 : 0.45}" stroke="${r.isArchive ? '#f8fafc' : '#0b0f17'}" stroke-width="${r.isArchive ? 2 : 1.2}" `);
+        .replace('<circle ', `<circle fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `)
+        .replace('<polygon ', `<polygon fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `)
+        .replace('<rect ', `<rect fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `);
 
       const labelHtml =
-        this.state.showLabels && (isP || isSel || r.isArchive)
-          ? `<text x="${(px + rad + 6).toFixed(1)}" y="${(py + 3.5).toFixed(1)}" fill="${isP ? '#e6edf7' : '#94a3b8'}" font-size="10.5" font-family="ui-monospace, monospace" pointer-events="none">${escHtml(r.shortName)}</text>`
+        this.state.showLabels && (isP || isSel || isSpecial)
+          ? `<text x="${(px + rad + 6).toFixed(1)}" y="${(py + 3.5).toFixed(1)}" fill="${r.isCustom ? '#fde047' : isP ? '#e6edf7' : '#94a3b8'}" font-size="10.5" font-weight="${r.isCustom ? 700 : 400}" font-family="ui-monospace, monospace" pointer-events="none">${escHtml(r.shortName)}</text>`
           : '';
 
       parts.push(`<g class="pf-point" data-id="${escHtml(r.id)}" style="cursor:pointer">${halo}${inner}${labelHtml}</g>`);

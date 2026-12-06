@@ -191,6 +191,10 @@ export class TarBlobSource {
   findByTitle(title) {
     return this.titleMap.get(normalizeTitleKey(title)) || null;
   }
+
+  listArchiveCodecs() {
+    return collectArchiveCodecs({ entries: this.entries, manifest: this.manifest, articles: this.articles });
+  }
 }
 
 /**
@@ -256,6 +260,39 @@ export class ExplodedUrlSource {
   findByTitle(title) {
     return this.titleMap.get(normalizeTitleKey(title)) || null;
   }
+
+  listArchiveCodecs() {
+    return collectArchiveCodecs({ entries: null, manifest: this.manifest, articles: this.articles });
+  }
+}
+
+function collectArchiveCodecs({ entries, manifest, articles }) {
+  const map = new Map(); // id -> { id, path }
+  const add = (raw) => {
+    if (!raw) return;
+    const str = String(raw).replace(/^\.\//, '');
+    const isPath = str.includes('/') || str.endsWith('.ecdc');
+    const path = isPath ? (str.endsWith('.ecdc') ? str : `${str}.ecdc`) : `codecs/${str}.ecdc`;
+    const id = path.split('/').pop().replace(/\.ecdc$/i, '');
+    if (id && !map.has(id)) map.set(id, { id, path });
+  };
+  if (entries) {
+    for (const key of entries.keys()) {
+      if (key.startsWith('codecs/') && key.endsWith('.ecdc')) add(key);
+    }
+  }
+  if (Array.isArray(manifest?.codecs)) {
+    for (const c of manifest.codecs) add(typeof c === 'string' ? c : c?.id || c?.path);
+  }
+  if (manifest?.codec_aliases && typeof manifest.codec_aliases === 'object') {
+    for (const v of Object.values(manifest.codec_aliases)) add(v);
+  }
+  if (Array.isArray(articles)) {
+    for (const a of articles) {
+      if (a.codecId) add(a.codecId);
+    }
+  }
+  return [...map.values()];
 }
 
 function decodeVarintU64(bytes, start) {
@@ -404,6 +441,10 @@ export class EcarBlobSource {
 
   findByTitle(title) {
     return this.titleMap.get(normalizeTitleKey(title)) || null;
+  }
+
+  listArchiveCodecs() {
+    return collectArchiveCodecs({ entries: this.entries, manifest: this.manifest, articles: this.articles });
   }
 }
 

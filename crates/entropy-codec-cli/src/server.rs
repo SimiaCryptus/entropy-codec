@@ -165,6 +165,13 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
         ("GET", "/wasm-bridge.js") => {
             write_response(&mut stream, 200, "application/javascript; charset=utf-8", WASM_BRIDGE_JS.as_bytes(), &[])
         }
+        ("GET", "/ecdc.wasm") => match std::fs::read("web/ecdc.wasm") {
+            Ok(bytes) => write_response(&mut stream, 200, "application/wasm", &bytes, &[]),
+            Err(_) => write_response(&mut stream, 404, "text/plain", b"ecdc.wasm not found", &[]),
+        },
+        ("GET", p) if p == "/wiki" || p.starts_with("/wiki/") => {
+            serve_static_dir(&mut stream, p, "/wiki", "web/wiki")
+        }
         ("GET", "/api/health") => {
             let st = state.lock().unwrap();
             let preloaded = match st.preloaded_handle {
@@ -271,15 +278,20 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
         ("GET", p) if p == "/library" || p.starts_with("/library/") => {
-            serve_library_file(&mut stream, p)
+            serve_static_dir(&mut stream, p, "/library", "library")
         }
         _ => write_response(&mut stream, 404, "text/plain", b"Not Found", &[]),
     }
 }
 
-fn serve_library_file(stream: &mut TcpStream, req_path: &str) -> std::io::Result<()> {
+fn serve_static_dir(
+    stream: &mut TcpStream,
+    req_path: &str,
+    prefix: &str,
+    dir: &str,
+) -> std::io::Result<()> {
     let rel = req_path
-        .strip_prefix("/library")
+        .strip_prefix(prefix)
         .unwrap_or("")
         .trim_start_matches('/');
     let rel = if rel.is_empty() { "index.html" } else { rel };
@@ -289,7 +301,7 @@ fn serve_library_file(stream: &mut TcpStream, req_path: &str) -> std::io::Result
         return write_response(stream, 404, "text/plain", b"Not Found", &[]);
     }
 
-    let base = std::path::Path::new("library");
+    let base = std::path::Path::new(dir);
     let mut full = base.join(rel);
     if full.is_dir() {
         full = full.join("index.html");
@@ -303,6 +315,8 @@ fn serve_library_file(stream: &mut TcpStream, req_path: &str) -> std::io::Result
         "css" => "text/css; charset=utf-8",
         "js" => "application/javascript; charset=utf-8",
         "json" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json",
+        "wasm" => "application/wasm",
         "svg" => "image/svg+xml",
         "txt" | "md" | "sh" => "text/plain; charset=utf-8",
         "ecdc" => "application/octet-stream",

@@ -6,6 +6,7 @@ import { wikitextToMarkdown } from './wikitext.js';
 import { CodecLibraryManager } from './codec-library.js';
 import { ArticleParetoController } from './article-pareto.js';
 import { ArticleHistogramController } from './article-histogram.js';
+import { CustomCodecWorkshop } from './custom-codec.js';
 
 const DEFAULT_ARCHIVE_URL = './data';
 
@@ -15,11 +16,13 @@ let decoder = null;
 let library = null;
 let paretoCtrl = null;
 let histogramCtrl = null;
+let workshopCtrl = null;
 let source = null;
 let currentArticle = null;
 let navHistory = [];
 let navIndex = -1;
 let viewMode = 'rendered'; // 'rendered' | 'raw' | 'pareto' | 'histogram'
+let workshopOpen = false;
 
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -66,10 +69,56 @@ function hideProgress() {
 }
 
 function updateNavButtons() {
+  const hasArticles = !!source && source.articles.length > 0;
   $('btn-back').disabled = navIndex <= 0;
   $('btn-fwd').disabled = navIndex < 0 || navIndex >= navHistory.length - 1;
-  $('btn-random').disabled = !source || source.articles.length === 0;
-  $('search-input').disabled = !source || source.articles.length === 0;
+  $('btn-random').disabled = !hasArticles;
+  $('search-input').disabled = !hasArticles;
+  $('btn-custom-codec').disabled = !hasArticles;
+  $('btn-sidebar-workshop').disabled = !hasArticles;
+}
+
+function syncBasketUi() {
+  const count = workshopCtrl?.getBasketCount() ?? 0;
+  const custom = workshopCtrl?.getCustomCodec();
+  $('topbar-basket-badge').textContent = custom ? `v${custom.generation} · ${count}` : String(count);
+  $('btn-custom-codec').classList.toggle('active', workshopOpen);
+  $('sidebar-codec-status').textContent = custom ? `v${custom.generation} Active` : 'Idle';
+  $('sidebar-basket-summary').innerHTML = custom
+    ? `<strong>${escapeHtml(custom.name)}</strong> (v${custom.generation})<br/>${count} in shopping list`
+    : `${count} article${count === 1 ? '' : 's'} in shopping list.`;
+
+  if (currentArticle) {
+    const inBasket = workshopCtrl?.hasArticle(currentArticle);
+    const btn = $('btn-article-basket');
+    btn.textContent = inBasket ? '✓ In Basket' : '+ Basket';
+    btn.classList.toggle('primary', !!inBasket);
+  }
+
+  // Sync sidebar list + / ✓ buttons
+  document.querySelectorAll('#article-list .li-basket-btn').forEach((btn) => {
+    const idx = Number(btn.dataset.idx);
+    const art = source?.articles?.[idx];
+    const inB = art ? workshopCtrl?.hasArticle(art) : false;
+    btn.textContent = inB ? '✓' : '+';
+    btn.classList.toggle('in-basket', !!inB);
+  });
+}
+
+function showWorkshop(open = true) {
+  workshopOpen = open;
+  $('custom-codec-view').hidden = !open;
+  if (open) {
+    $('welcome-view').hidden = true;
+    $('article-view').hidden = true;
+    workshopCtrl?.setHasActiveArticle(!!currentArticle);
+    workshopCtrl?.render();
+    $('drop-zone').scrollTop = 0;
+  } else {
+    $('article-view').hidden = !currentArticle;
+    $('welcome-view').hidden = !!currentArticle;
+  }
+  syncBasketUi();
 }
 
 function renderSidebarList(limit = 200) {
@@ -82,15 +131,28 @@ function renderSidebarList(limit = 200) {
   $('article-count-badge').textContent = source.articles.length.toLocaleString();
   const slice = source.articles.slice(0, limit);
   ul.innerHTML = slice
-    .map(
-      (a, idx) =>
-        `<li data-idx="${idx}" title="${escapeHtml(a.title)}">${escapeHtml(a.title)}</li>`
-    )
+    .map((a, idx) => {
+      const inB = workshopCtrl?.hasArticle(a);
+      return `<li data-idx="${idx}" title="${escapeHtml(a.title)}">` +
+        `<span class="li-title">${escapeHtml(a.title)}</span>` +
+        `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in codec shopping list">${inB ? '✓' : '+'}</button>` +
+        `</li>`;
+    })
     .join('');
   ul.querySelectorAll('li').forEach((li) => {
-    li.addEventListener('click', () => {
+    li.addEventListener('click', (e) => {
+      if (e.target.closest('.li-basket-btn')) return;
       const art = source.articles[Number(li.dataset.idx)];
       if (art) openArticle(art, true);
+    });
+  });
+  ul.querySelectorAll('.li-basket-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const art = source.articles[Number(btn.dataset.idx)];
+      if (!art || !workshopCtrl) return;
+      const added = workshopCtrl.toggleArticle(art);
+      toast(added ? `Added "${art.title}" to codec shopping list` : `Removed "${art.title}" from shopping list`, 2000);
     });
   });
 }
@@ -107,6 +169,9 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
     });
     source = newSource;
     decoder.clearCache();
+    workshopCtrl?.resetForNewSource();
+    workshopOpen = false;
+    $('custom-codec-view').hidden = true;
     navHistory = [];
     navIndex = -1;
     currentArticle = null;
@@ -166,9 +231,12 @@ async function openArticle(article, pushHistory = true) {
   updateNavButtons();
 
   $('welcome-view').hidden = true;
+  $('custom-codec-view').hidden = true;
+  workshopOpen = false;
   $('article-view').hidden = false;
   $('article-title').textContent = article.title;
   $('article-telemetry').innerHTML = `<span>Decoding via ecdc.wasm&hellip;</span>`;
+  syncBasketUi();
 
   // Update hash without triggering redundant hashchange reload
   const desiredHash = '#article/' + encodeURIComponent(article.title.replace(/\s+/g, '_'));
@@ -410,10 +478,33 @@ async function init() {
   try {
     decoder = await WasmSfxDecoder.init('../ecdc.wasm');
     library = new CodecLibraryManager(decoder.wasm);
+    const getArchiveCodecs = () => (source?.listArchiveCodecs ? source.listArchiveCodecs() : []);
+    const loadArchiveCodec = (codecPath) =>
+      source ? decoder.loadArchiveCodec(source, codecPath) : Promise.resolve(null);
+
+    workshopCtrl = new CustomCodecWorkshop({
+      rootEl: $('custom-codec-view'),
+      wasm: decoder.wasm,
+      decoder,
+      getSource: () => source,
+      onOpenArticle: (art) => openArticle(art, true),
+      onBasketChanged: () => syncBasketUi(),
+      onCodecChanged: () => {
+        syncBasketUi();
+        paretoCtrl?.invalidateCustom();
+        histogramCtrl?.invalidateCustom();
+      },
+      toast,
+    });
+    workshopCtrl.setBackButtonHandler(() => showWorkshop(false));
+
     paretoCtrl = new ArticleParetoController({
       rootEl: $('article-pareto-panel'),
       library,
       wasm: decoder.wasm,
+      getCustomCodec: () => workshopCtrl?.getCustomCodec() ?? null,
+      getArchiveCodecs,
+      loadArchiveCodec,
       onInspectHistogram: (codecIds) => {
         viewMode = 'histogram';
         syncViewMode();
@@ -424,6 +515,9 @@ async function init() {
       rootEl: $('article-histogram-panel'),
       library,
       wasm: decoder.wasm,
+      getCustomCodec: () => workshopCtrl?.getCustomCodec() ?? null,
+      getArchiveCodecs,
+      loadArchiveCodec,
       getParetoTopIds: (limit) => paretoCtrl.getParetoTopIds(limit),
     });
     const b = $('wasm-badge');
@@ -497,6 +591,24 @@ async function init() {
   $('btn-view-histogram').addEventListener('click', () => {
     viewMode = 'histogram';
     syncViewMode();
+  });
+
+  $('btn-article-basket').addEventListener('click', () => {
+    if (!currentArticle || !workshopCtrl) return;
+    const added = workshopCtrl.toggleArticle(currentArticle);
+    toast(
+      added
+        ? `Added "${currentArticle.title}" to codec shopping list`
+        : `Removed "${currentArticle.title}" from shopping list`,
+      2000
+    );
+  });
+
+  $('btn-custom-codec').addEventListener('click', () => {
+    showWorkshop(!workshopOpen);
+  });
+  $('btn-sidebar-workshop').addEventListener('click', () => {
+    showWorkshop(true);
   });
 
   // In-app wikilink hash navigation

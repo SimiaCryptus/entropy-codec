@@ -5,9 +5,9 @@ import path from "node:path";
 import { DemoReport } from "../demoReport";
 import { DemoNarrator } from "../narrator";
 import { createSplashHelpers } from "./splash";
-import { demoClick, demoSelect, demoType, installDemoCursor } from "./uiMotion";
+import { demoClick, demoFill, demoSelect, demoType, installDemoCursor } from "./uiMotion";
 
-export { demoClick, demoSelect, demoType, installDemoCursor };
+export { demoClick, demoFill, demoSelect, demoType, installDemoCursor };
 
 const PROJECT_NAME = "entropy-codec";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");

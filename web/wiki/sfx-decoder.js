@@ -97,6 +97,10 @@ export class WasmSfxDecoder {
     this.loadingPromises.clear();
   }
 
+  async loadArchiveCodec(source, codecPath) {
+    return this._ensureCodec(source, codecPath);
+  }
+
   async _ensureCodec(source, codecPath) {
     const norm = codecPath.replace(/^\.\//, '');
     if (this.codecHandles.has(norm)) {

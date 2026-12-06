@@ -179,6 +179,28 @@ export async function demoType(
 }
 
 /**
+ * Glides to an input/textarea, focuses it, and fills it immediately (for larger
+ * payloads where character-by-character typing would take too long).
+ */
+export async function demoFill(
+  page: Page,
+  locator: Locator,
+  text: string,
+  enabled: boolean,
+  postPauseMs = 300,
+): Promise<void> {
+  if (!enabled) {
+    await locator.fill(text);
+    return;
+  }
+  await demoClick(page, locator, true, 120);
+  await locator.fill(text);
+  if (postPauseMs > 0) {
+    await page.waitForTimeout(postPauseMs);
+  }
+}
+
+/**
  * Glides to a `<select>` element, selects the option, and pauses briefly.
  */
 export async function demoSelect(

@@ -33,6 +33,7 @@
       <button class="btn" id="btn-back" disabled title="Back">&larr;</button>
       <button class="btn" id="btn-fwd" disabled title="Forward">&rarr;</button>
       <button class="btn" id="btn-random" disabled>Random</button>
+      <button class="btn" id="btn-custom-codec" disabled title="Train a custom codec from selected articles">Custom Codec <span id="topbar-basket-badge" class="mini-badge">0</span></button>
       <button class="btn" id="btn-source-modal">Open Source&hellip;</button>
     </div>
   </header>
@@ -46,6 +47,17 @@
           <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
           <button class="btn primary small" id="btn-open-tar">Open Local .ecar / .tar</button>
           <button class="btn small" id="btn-open-url">Load URL</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-title">
+          <span>Custom Codec</span>
+          <span id="sidebar-codec-status" class="muted">Idle</span>
+        </div>
+        <div id="sidebar-basket-summary" class="source-meta">0 articles in shopping list.</div>
+        <div class="btn-row">
+          <button class="btn small primary" id="btn-sidebar-workshop" disabled>Open Workshop</button>
         </div>
       </div>
 
@@ -101,6 +113,7 @@
             <button class="btn small" id="btn-view-raw" role="tab" aria-selected="false">Raw Source</button>
             <button class="btn small" id="btn-view-pareto" role="tab" aria-selected="false">Pareto Plot</button>
             <button class="btn small" id="btn-view-histogram" role="tab" aria-selected="false">Token Histogram</button>
+            <button class="btn small" id="btn-article-basket" title="Add or remove this article from the custom codec shopping list">+ Basket</button>
           </div>
         </div>
 
@@ -118,6 +131,8 @@
         <section id="article-pareto-panel" class="analysis-panel" hidden></section>
         <section id="article-histogram-panel" class="analysis-panel" hidden></section>
       </article>
+
+      <section id="custom-codec-view" class="article-shell workshop-shell" hidden></section>
     </main>
   </div>
 
