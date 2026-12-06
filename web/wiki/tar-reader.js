@@ -257,3 +257,165 @@ export class ExplodedUrlSource {
     return this.titleMap.get(normalizeTitleKey(title)) || null;
   }
 }
+
+function decodeVarintU64(bytes, start) {
+  let val = 0;
+  let mul = 1;
+  for (let i = start; i < Math.min(bytes.length, start + 10); i++) {
+    const b = bytes[i];
+    val += (b & 0x7f) * mul;
+    if ((b & 0x80) === 0) {
+      return { val, next: i + 1 };
+    }
+    mul *= 128;
+  }
+  throw new Error('Truncated or overflowed ECAR varint');
+}
+
+/**
+ * Random-access `.ecar` (Entropy-Coded Archive) reader backed by a local `File` / `Blob`
+ * via `Blob.slice()` and `ecdc.wasm` filename decoding. Zero 512-byte padding, handles
+ * multi-gigabyte archives without loading payloads into RAM.
+ */
+export class EcarBlobSource {
+  constructor(file, wasmBackend) {
+    this.kind = 'ecar';
+    this.label = file.name || 'local.ecar';
+    this.file = file;
+    this.wasm = wasmBackend;
+    this.entries = new Map(); // normalized path -> { name, offset, size, exec }
+    this.articles = [];
+    this.titleMap = new Map();
+    this.manifest = null;
+  }
+
+  async open(onProgress = null) {
+    const totalSize = this.file.size;
+    if (totalSize < 10) {
+      throw new Error('File too small to be an ECAR archive');
+    }
+    const prefixBuf = new Uint8Array(await this.file.slice(0, 10).arrayBuffer());
+    if (
+      prefixBuf[0] !== 0x45 ||
+      prefixBuf[1] !== 0x43 ||
+      prefixBuf[2] !== 0x41 ||
+      prefixBuf[3] !== 0x52
+    ) {
+      throw new Error('Not an ECAR archive (bad magic)');
+    }
+    const dv = new DataView(prefixBuf.buffer, prefixBuf.byteOffset, prefixBuf.byteLength);
+    const nameCodecLen = dv.getUint32(6, true);
+    const headerLen = 10 + nameCodecLen;
+    const headerBuf = new Uint8Array(await this.file.slice(0, headerLen).arrayBuffer());
+    const hdrInfo = this.wasm.ecarParseHeader(headerBuf);
+    const nameCodecHandle = hdrInfo.codec_handle;
+
+    let offset = hdrInfo.records_offset;
+    let count = 0;
+    let lastReport = 0;
+
+    try {
+      while (offset < totalSize) {
+        // Read enough bytes for the record header (flags + varint + encoded name + varint)
+        const peekLen = Math.min(totalSize - offset, 2048);
+        let peek = new Uint8Array(await this.file.slice(offset, offset + peekLen).arrayBuffer());
+        const flags = peek[0];
+        const v1 = decodeVarintU64(peek, 1);
+        const encNameLen = v1.val;
+        const encNameEnd = v1.next + encNameLen;
+
+        if (encNameEnd + 10 > peek.length && offset + encNameEnd + 10 <= totalSize) {
+          const need = Math.min(totalSize - offset, encNameEnd + 16);
+          peek = new Uint8Array(await this.file.slice(offset, offset + need).arrayBuffer());
+        }
+
+        const encName = peek.subarray(v1.next, encNameEnd);
+        const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
+        const v2 = decodeVarintU64(peek, encNameEnd);
+        const dataLen = v2.val;
+        const dataOffset = offset + v2.next;
+        offset = dataOffset + dataLen;
+
+        this.entries.set(name, {
+          name,
+          offset: dataOffset,
+          size: dataLen,
+          exec: (flags & 1) !== 0,
+        });
+        count++;
+        const now = performance.now();
+        if (onProgress && (count % 1000 === 0 || now - lastReport > 120)) {
+          lastReport = now;
+          onProgress({ scanned: count, offset, totalSize });
+        }
+      }
+    } finally {
+      this.wasm.ecarFreeCodec(nameCodecHandle);
+    }
+
+    if (onProgress) onProgress({ scanned: count, offset: totalSize, totalSize });
+
+    if (this.entries.has('manifest.json')) {
+      try {
+        const mBytes = await this.readBytes('manifest.json');
+        this.manifest = JSON.parse(textDecoder.decode(mBytes));
+      } catch {
+        this.manifest = null;
+      }
+    }
+
+    if (this.entries.has('index.json')) {
+      const idxBytes = await this.readBytes('index.json');
+      const rows = JSON.parse(textDecoder.decode(idxBytes));
+      for (const row of rows) {
+        const [title, path, rawBytes, sfxBytes, codecId] = row;
+        const normPath = String(path).replace(/^\.\//, '');
+        const art = { title, path: normPath, rawBytes, sfxBytes, codecId };
+        this.articles.push(art);
+        this.titleMap.set(normalizeTitleKey(title), art);
+      }
+    } else {
+      for (const [name, entry] of this.entries.entries()) {
+        if (name.endsWith('.sfx')) {
+          const title = titleFromPath(name);
+          const art = { title, path: name, rawBytes: null, sfxBytes: entry.size, codecId: null };
+          this.articles.push(art);
+          this.titleMap.set(normalizeTitleKey(title), art);
+        }
+      }
+    }
+
+    return {
+      articleCount: this.articles.length,
+      codecCount: [...this.entries.keys()].filter((k) => k.startsWith('codecs/') && k.endsWith('.ecdc')).length,
+      manifest: this.manifest,
+    };
+  }
+
+  async readBytes(path) {
+    const clean = String(path).replace(/^\.\//, '');
+    const entry = this.entries.get(clean);
+    if (!entry) {
+      throw new Error(`Entry not found in .ecar archive: ${clean}`);
+    }
+    const buf = await this.file.slice(entry.offset, entry.offset + entry.size).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  findByTitle(title) {
+    return this.titleMap.get(normalizeTitleKey(title)) || null;
+  }
+}
+
+/**
+ * Auto-detects `.ecar` (magic `"ECAR"`) vs `.tar` for a local browser `File`/`Blob`.
+ */
+export async function createLocalArchiveSource(file, wasmBackend) {
+  if (file.size >= 4) {
+    const magic = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (magic[0] === 0x45 && magic[1] === 0x43 && magic[2] === 0x41 && magic[3] === 0x52) {
+      return new EcarBlobSource(file, wasmBackend);
+    }
+  }
+  return new TarBlobSource(file);
+}

@@ -1,4 +1,5 @@
 import { connectBackend } from './backend.js';
+import { WasmBackend } from './wasm-bridge.js';
 
 const PRESETS = {
   english:
@@ -846,6 +847,9 @@ async function boot() {
 
   $('btn-lab-classify').addEventListener('click', () => handleLabClassify(false));
   $('btn-lab-retrain').addEventListener('click', () => handleLabClassify(true));
+
+  // Tab 8: Archive (.ecar)
+  initEcarTab();
   $('lab-strategy').addEventListener('change', () => {
     if (labModels) handleLabClassify(false);
   });
@@ -982,6 +986,172 @@ async function boot() {
     badge.textContent = 'Backend Unavailable';
     toast(err.message, true);
   }
+}
+
+let ecarWasmInstance = null;
+let ecarQueuedEntries = []; // [{ name, data: Uint8Array, exec: false }]
+let ecarLoadedArchive = null; // { bytes: Uint8Array, info }
+
+async function getEcarWasm() {
+  if (backend && backend.mode === 'wasm' && typeof backend.ecarPack === 'function') {
+    return backend;
+  }
+  if (!ecarWasmInstance) {
+    ecarWasmInstance = await WasmBackend.init('./ecdc.wasm');
+  }
+  return ecarWasmInstance;
+}
+
+function fmtBytes(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)} MB`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)} KB`;
+  return `${n} B`;
+}
+
+function renderEcarEntriesTable(archiveBytes, info) {
+  const tbody = $('ecar-entries-body');
+  const entries = info.entries || [];
+  const totalPayload = entries.reduce((s, e) => s + e.data_len, 0);
+  const totalRawNames = entries.reduce((s, e) => s + e.name.length, 0);
+  const totalEncNames = entries.reduce((s, e) => s + e.enc_name_len, 0);
+  const overhead = archiveBytes.length - totalPayload;
+  const equivTar = totalPayload + entries.length * 768;
+  const saved = Math.max(0, equivTar - archiveBytes.length);
+
+  $('ecar-open-metrics').innerHTML =
+    `<div class="metric"><div class="label">Files</div><div class="val">${entries.length.toLocaleString()}</div></div>` +
+    `<div class="metric"><div class="label">Archive Size</div><div class="val">${fmtBytes(archiveBytes.length)}</div></div>` +
+    `<div class="metric"><div class="label">Name Codec</div><div class="val">${fmtBytes(info.name_codec_len)}</div></div>` +
+    `<div class="metric"><div class="label">Name Ratio</div><div class="val">${totalEncNames > 0 ? (totalRawNames / totalEncNames).toFixed(2) : '1.00'}&times;</div></div>` +
+    `<div class="metric"><div class="label">Overhead / File</div><div class="val">${entries.length ? (overhead / entries.length).toFixed(1) : '0'} B</div></div>` +
+    `<div class="metric"><div class="label">Est. Saved vs tar</div><div class="val">${fmtBytes(saved)}</div></div>`;
+
+  const slice = entries.slice(0, 500);
+  tbody.innerHTML = slice
+    .map(
+      (e, idx) =>
+        `<tr>` +
+        `<td><code>${escapeHtml(e.name)}</code></td>` +
+        `<td><code>${e.exec ? '-rwxr-xr-x' : '-rw-r--r--'}</code></td>` +
+        `<td>${e.enc_name_len} B <span style="color:var(--muted)">(${e.name.length} B raw)</span></td>` +
+        `<td>${fmtBytes(e.data_len)}</td>` +
+        `<td><button class="btn" data-ecar-dl="${idx}" style="padding:3px 9px;font-size:0.78rem">Extract</button></td>` +
+        `</tr>`
+    )
+    .join('');
+
+  if (entries.length > slice.length) {
+    tbody.innerHTML += `<tr><td colspan="5" style="color:var(--muted)">Showing first ${slice.length} of ${entries.length.toLocaleString()} entries.</td></tr>`;
+  }
+
+  tbody.querySelectorAll('[data-ecar-dl]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const e = entries[Number(btn.dataset.ecarDl)];
+      if (!e || !ecarLoadedArchive) return;
+      const chunk = ecarLoadedArchive.bytes.subarray(e.data_offset, e.data_offset + e.data_len);
+      const blob = new Blob([chunk], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = e.name.split('/').pop() || 'file';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    });
+  });
+}
+
+function initEcarTab() {
+  const addFilesInput = $('ecar-pack-files');
+  const addFolderInput = $('ecar-pack-folder');
+  const openInput = $('ecar-open-input');
+  if (!addFilesInput) return;
+
+  async function queueFileList(fileList) {
+    for (const file of Array.from(fileList || [])) {
+      const name = (file.webkitRelativePath || file.name).replace(/^\/+/, '');
+      const data = new Uint8Array(await file.arrayBuffer());
+      ecarQueuedEntries.push({ name, data, exec: false });
+    }
+    const total = ecarQueuedEntries.reduce((s, e) => s + e.data.length, 0);
+    $('ecar-pack-status').textContent =
+      ecarQueuedEntries.length > 0
+        ? `${ecarQueuedEntries.length.toLocaleString()} files queued (${fmtBytes(total)} payload).`
+        : 'No files queued yet.';
+    $('btn-ecar-pack').disabled = ecarQueuedEntries.length === 0;
+  }
+
+  $('btn-ecar-add-files').addEventListener('click', () => addFilesInput.click());
+  $('btn-ecar-add-folder').addEventListener('click', () => addFolderInput.click());
+  addFilesInput.addEventListener('change', async (e) => {
+    await queueFileList(e.target.files);
+    e.target.value = '';
+  });
+  addFolderInput.addEventListener('change', async (e) => {
+    await queueFileList(e.target.files);
+    e.target.value = '';
+  });
+
+  $('btn-ecar-clear').addEventListener('click', () => {
+    ecarQueuedEntries = [];
+    $('ecar-pack-status').textContent = 'No files queued yet.';
+    $('ecar-pack-metrics').innerHTML = '';
+    $('btn-ecar-pack').disabled = true;
+  });
+
+  $('btn-ecar-pack').addEventListener('click', async () => {
+    if (!ecarQueuedEntries.length) return;
+    try {
+      const wasm = await getEcarWasm();
+      const order = Number($('ecar-order').value) || 2;
+      const maxStates = Number($('ecar-max-states').value) || 256;
+      const strategy = $('ecar-strategy').value || 'huffman';
+      const outName = ($('ecar-out-name').value || 'archive.ecar').trim();
+
+      const t0 = performance.now();
+      const archiveBytes = wasm.ecarPack(ecarQueuedEntries, { order, maxStates, strategy });
+      const ms = performance.now() - t0;
+      const info = wasm.ecarList(archiveBytes);
+      ecarLoadedArchive = { bytes: archiveBytes, info };
+
+      const totalPayload = ecarQueuedEntries.reduce((s, e) => s + e.data.length, 0);
+      const equivTar = totalPayload + ecarQueuedEntries.length * 768;
+      $('ecar-pack-metrics').innerHTML =
+        `<div class="metric"><div class="label">Packed Size</div><div class="val">${fmtBytes(archiveBytes.length)}</div></div>` +
+        `<div class="metric"><div class="label">Est. tar Size</div><div class="val">${fmtBytes(equivTar)}</div></div>` +
+        `<div class="metric"><div class="label">Name Codec</div><div class="val">${fmtBytes(info.name_codec_len)}</div></div>` +
+        `<div class="metric"><div class="label">Pack Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
+
+      $('ecar-open-status').textContent = `Packed ${outName} (${fmtBytes(archiveBytes.length)})`;
+      renderEcarEntriesTable(archiveBytes, info);
+
+      const blob = new Blob([archiveBytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = outName.endsWith('.ecar') ? outName : `${outName}.ecar`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast(`Packed ${ecarQueuedEntries.length} files into ${outName}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-ecar-open').addEventListener('click', () => openInput.click());
+  openInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const wasm = await getEcarWasm();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const info = wasm.ecarList(bytes);
+      ecarLoadedArchive = { bytes, info };
+      $('ecar-open-status').textContent = `${file.name} (${fmtBytes(bytes.length)})`;
+      renderEcarEntriesTable(bytes, info);
+      toast(`Loaded ${file.name} (${info.entries.length.toLocaleString()} entries)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
 }
 
 boot();

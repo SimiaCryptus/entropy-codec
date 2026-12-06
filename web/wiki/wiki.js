@@ -1,6 +1,6 @@
 // ecdc Wiki Reader — WebAssembly Wikipedia & .ecdc.tar Browser
 
-import { ExplodedUrlSource, TarBlobSource } from './tar-reader.js';
+import { ExplodedUrlSource, createLocalArchiveSource } from './tar-reader.js';
 import { WasmSfxDecoder } from './sfx-decoder.js';
 import { wikitextToMarkdown } from './wikitext.js';
 
@@ -339,11 +339,16 @@ async function pickLocalTar() {
   if (window.showOpenFilePicker) {
     try {
       const [fh] = await window.showOpenFilePicker({
-        types: [{ description: 'ecdc tar archive', accept: { 'application/x-tar': ['.tar'] } }],
+        types: [
+          {
+            description: 'ecdc archive (.ecar / .tar)',
+            accept: { 'application/octet-stream': ['.ecar', '.tar'] },
+          },
+        ],
         multiple: false,
       });
       const file = await fh.getFile();
-      await activateSource(new TarBlobSource(file));
+      await activateSource(await createLocalArchiveSource(file, decoder.wasm));
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -380,7 +385,7 @@ async function init() {
 
   $('tar-file-input').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
-    if (file) await activateSource(new TarBlobSource(file));
+    if (file) await activateSource(await createLocalArchiveSource(file, decoder.wasm));
     e.target.value = '';
   });
 
@@ -448,7 +453,7 @@ async function init() {
     e.preventDefault();
     dz.classList.remove('drag-over');
     const file = e.dataTransfer?.files?.[0];
-    if (file) await activateSource(new TarBlobSource(file));
+    if (file) await activateSource(await createLocalArchiveSource(file, decoder.wasm));
   });
 
   // Auto-load ?src=<url> if provided, otherwise load the default deployed exploded archive (./data)

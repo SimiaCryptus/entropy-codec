@@ -9,10 +9,11 @@ use std::slice;
 use std::sync::Mutex;
 
 use entropy_codec::{
-    evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, trace_surprisal,
-    trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec,
-    Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer, NeuralActivation,
-    NeuralConfig, Tokenizer, WordDictionary,
+    evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, list_archive_entries,
+    pack_archive_entries, parse_archive_header, trace_surprisal, trace_word_surprisal,
+    AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec, Framing,
+    HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig,
+    Tokenizer, WordDictionary, ECAR_FLAG_EXECUTABLE,
 };
 
 #[derive(Clone)]
@@ -1191,6 +1192,172 @@ fn escape_json(s: &str) -> String {
         }
     }
     out
+}
+
+/// Parses an `.ecar` header buffer, registers its embedded filename codec in the WASM codec
+/// registry, and returns JSON `{codec_handle, records_offset, version, flags, name_codec_len}`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_ecar_parse_header(ptr: *const u8, len: usize) -> i32 {
+    let bytes = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        slice::from_raw_parts(ptr, len)
+    };
+    let (hdr, records_offset) = match parse_archive_header(bytes) {
+        Ok(v) => v,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let handle = {
+        let mut st = STATE.lock().unwrap();
+        let h = st.next_handle;
+        st.next_handle += 1;
+        st.codecs.insert(
+            h,
+            CodecEntry {
+                codec: hdr.name_codec,
+                bpe: None,
+            },
+        );
+        h
+    };
+    let json = format!(
+        "{{\"codec_handle\":{},\"records_offset\":{},\"version\":{},\"flags\":{},\"name_codec_len\":{}}}",
+        handle, records_offset, hdr.version, hdr.flags, hdr.name_codec_len
+    );
+    set_result(json.into_bytes())
+}
+
+/// Decodes a single EOS-delimited encoded filename using a filename codec handle from
+/// `ecdc_wasm_ecar_parse_header`. Writes UTF-8 filename bytes into the result buffer.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_ecar_decode_name(
+    codec_handle: i32,
+    ptr: *const u8,
+    len: usize,
+) -> i32 {
+    let enc = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        slice::from_raw_parts(ptr, len)
+    };
+    let codec = {
+        let st = STATE.lock().unwrap();
+        match st.codecs.get(&codec_handle) {
+            Some(entry) => entry.codec.clone(),
+            None => return set_error("Invalid ECAR filename codec handle"),
+        }
+    };
+    match codec.decode_bytes_eos(enc) {
+        Ok(raw) => set_result(raw),
+        Err(e) => set_error(e.to_string()),
+    }
+}
+
+/// Packs a binary batch of entries into a complete `.ecar` archive.
+///
+/// Input wire layout:
+///   u32 LE count
+///   repeated `count` times:
+///     u32 LE name_len | [u8; name_len] UTF-8 name | u8 flags | u32 LE data_len | [u8; data_len]
+///
+/// `strategy_id`: 0 = CanonicalHuffman, 1 = GilbertMoore, 2 = GarsiaWachs, 3 = Arithmetic, 4 = Range.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_ecar_pack(
+    ptr: *const u8,
+    len: usize,
+    order: usize,
+    max_states: usize,
+    strategy_id: u32,
+) -> i32 {
+    let buf = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        slice::from_raw_parts(ptr, len)
+    };
+    if buf.len() < 4 {
+        return set_error("ECAR pack buffer too short");
+    }
+    let count = u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
+    let mut pos = 4usize;
+    let mut entries: Vec<(&str, &[u8], bool)> = Vec::with_capacity(count);
+
+    for _ in 0..count {
+        if pos + 4 > buf.len() {
+            return set_error("Truncated ECAR pack entry name_len");
+        }
+        let name_len =
+            u32::from_le_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]]) as usize;
+        pos += 4;
+        if pos + name_len + 5 > buf.len() {
+            return set_error("Truncated ECAR pack entry");
+        }
+        let name = match std::str::from_utf8(&buf[pos..pos + name_len]) {
+            Ok(s) => s,
+            Err(_) => return set_error("ECAR entry filename is not valid UTF-8"),
+        };
+        pos += name_len;
+        let flags = buf[pos];
+        pos += 1;
+        let data_len =
+            u32::from_le_bytes([buf[pos], buf[pos + 1], buf[pos + 2], buf[pos + 3]]) as usize;
+        pos += 4;
+        if pos + data_len > buf.len() {
+            return set_error("Truncated ECAR pack entry payload");
+        }
+        let data = &buf[pos..pos + data_len];
+        pos += data_len;
+        entries.push((name, data, (flags & ECAR_FLAG_EXECUTABLE) != 0));
+    }
+
+    let strategy = match strategy_id {
+        1 => CodeStrategy::GilbertMoore,
+        2 => CodeStrategy::GarsiaWachs,
+        3 => CodeStrategy::Arithmetic,
+        4 => CodeStrategy::Range,
+        _ => CodeStrategy::CanonicalHuffman,
+    };
+
+    match pack_archive_entries(&entries, order, max_states, strategy) {
+        Ok(archive) => set_result(archive),
+        Err(e) => set_error(e.to_string()),
+    }
+}
+
+/// Parses an in-memory `.ecar` archive and returns JSON metadata + entry offsets.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_ecar_list(ptr: *const u8, len: usize) -> i32 {
+    let bytes = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        slice::from_raw_parts(ptr, len)
+    };
+    let (hdr, entries) = match list_archive_entries(bytes) {
+        Ok(v) => v,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let mut json = String::with_capacity(128 + entries.len() * 64);
+    let _ = write!(
+        json,
+        "{{\"version\":{},\"flags\":{},\"name_codec_len\":{},\"entries\":[",
+        hdr.version, hdr.flags, hdr.name_codec_len
+    );
+    for (i, e) in entries.iter().enumerate() {
+        if i > 0 {
+            json.push(',');
+        }
+        let _ = write!(
+            json,
+            "{{\"name\":\"{}\",\"exec\":{},\"enc_name_len\":{},\"data_offset\":{},\"data_len\":{}}}",
+            escape_json(&e.name),
+            e.is_executable(),
+            e.enc_name_len,
+            e.data_offset,
+            e.data_len
+        );
+    }
+    json.push_str("]}");
+    set_result(json.into_bytes())
 }
 
 #[cfg(test)]

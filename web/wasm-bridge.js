@@ -298,4 +298,91 @@ export class WasmBackend {
     data.elapsedMs = elapsedMs;
     return data;
   }
+
+  // --- ECAR (.ecar) entropy-coded archive helpers ---
+
+  ecarParseHeader(headerBytes) {
+    if (!this.exp.ecdc_wasm_ecar_parse_header) {
+      throw new Error('WASM binary does not export ecdc_wasm_ecar_parse_header; rebuild web/ecdc.wasm');
+    }
+    const rc = this._withInputBytes(headerBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_ecar_parse_header(ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  ecarDecodeName(codecHandle, encNameBytes) {
+    const rc = this._withInputBytes(encNameBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_ecar_decode_name(codecHandle, ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return decoder.decode(this._readResultBytes());
+  }
+
+  ecarFreeCodec(codecHandle) {
+    if (codecHandle > 0 && this.exp.ecdc_wasm_free_codec) {
+      this.exp.ecdc_wasm_free_codec(codecHandle);
+    }
+  }
+
+  /**
+   * Packs `entries` (`[{ name: string, data: Uint8Array, exec?: boolean }]`) into an `.ecar` Uint8Array.
+   */
+  ecarPack(entries, { order = 2, maxStates = 256, strategy = 'huffman' } = {}) {
+    if (!this.exp.ecdc_wasm_ecar_pack) {
+      throw new Error('WASM binary does not export ecdc_wasm_ecar_pack; rebuild web/ecdc.wasm');
+    }
+    const stratId =
+      strategy === 'gilbert_moore'
+        ? 1
+        : strategy === 'garsia_wachs'
+        ? 2
+        : strategy === 'arithmetic'
+        ? 3
+        : strategy === 'range'
+        ? 4
+        : 0;
+
+    const encodedNames = entries.map((e) => encoder.encode(e.name));
+    let totalLen = 4;
+    for (let i = 0; i < entries.length; i++) {
+      totalLen += 4 + encodedNames[i].length + 1 + 4 + entries[i].data.length;
+    }
+    const wire = new Uint8Array(totalLen);
+    const dv = new DataView(wire.buffer);
+    let pos = 0;
+    dv.setUint32(pos, entries.length, true);
+    pos += 4;
+    for (let i = 0; i < entries.length; i++) {
+      const nb = encodedNames[i];
+      const db = entries[i].data;
+      dv.setUint32(pos, nb.length, true);
+      pos += 4;
+      wire.set(nb, pos);
+      pos += nb.length;
+      wire[pos++] = entries[i].exec ? 1 : 0;
+      dv.setUint32(pos, db.length, true);
+      pos += 4;
+      wire.set(db, pos);
+      pos += db.length;
+    }
+
+    const rc = this._withInputBytes(wire, (ptr, len) =>
+      this.exp.ecdc_wasm_ecar_pack(ptr, len, order, maxStates, stratId)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return this._readResultBytes();
+  }
+
+  ecarList(archiveBytes) {
+    if (!this.exp.ecdc_wasm_ecar_list) {
+      throw new Error('WASM binary does not export ecdc_wasm_ecar_list; rebuild web/ecdc.wasm');
+    }
+    const rc = this._withInputBytes(archiveBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_ecar_list(ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
 }

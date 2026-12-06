@@ -17,6 +17,7 @@ extern crate alloc;
 pub mod adaptive;
 pub mod alphabet;
 pub mod analysis;
+pub mod archive;
 pub mod arith;
 pub mod bits;
 pub mod code;
@@ -40,6 +41,12 @@ pub use analysis::{
     evaluate_codec_words, kl_divergence_bytes, trace_surprisal, trace_word_surprisal,
     CodecMetrics, CorpusStats, SurprisalEntry, SurprisalTrace, WordSurprisalEntry,
     WordSurprisalTrace,
+};
+pub use archive::{
+    decode_varint, encode_archive_header, encode_archive_record, encode_archive_record_header,
+    encode_varint, list_archive_entries, pack_archive_entries, parse_archive_header,
+    read_record_meta, train_filename_codec, ArchiveHeader, ArchiveRecordMeta,
+    ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN, ECAR_MAGIC, ECAR_VERSION,
 };
 pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};

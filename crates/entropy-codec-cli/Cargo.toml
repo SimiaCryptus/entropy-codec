@@ -9,5 +9,9 @@ description = "CLI for entropy-codec (ecdc)"
 name = "ecdc"
 path = "src/main.rs"
 
+[[bin]]
+name = "ecar"
+path = "src/bin/ecar.rs"
+
 [dependencies]
 entropy-codec = { path = "../entropy-codec" }

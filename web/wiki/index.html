@@ -43,8 +43,8 @@
         <div class="sidebar-title">Active Archive</div>
         <div id="source-info" class="source-meta">No archive loaded.</div>
         <div class="btn-row">
-          <input type="file" id="tar-file-input" accept=".tar,.ecdc.tar" hidden />
-          <button class="btn primary small" id="btn-open-tar">Open Local .ecdc.tar</button>
+          <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
+          <button class="btn primary small" id="btn-open-tar">Open Local .ecar / .tar</button>
           <button class="btn small" id="btn-open-url">Load URL</button>
         </div>
       </div>
@@ -70,9 +70,9 @@
 
         <div class="source-cards">
           <div class="source-card">
-            <h3>1. Local <code>.ecdc.tar</code> File (PWA Blob API)</h3>
-            <p>Drop a local <code>enwiki.ecdc.tar</code> anywhere on this page or pick one from disk. Only 512-byte tar headers are scanned; articles and codecs are read on demand via <code>File.slice()</code>.</p>
-            <button class="btn primary" id="welcome-pick-tar">Choose Local .ecdc.tar&hellip;</button>
+            <h3>1. Local <code>.ecar</code> or <code>.ecdc.tar</code> File (PWA Blob API)</h3>
+            <p>Drop a local <code>enwik9.ecar</code> or <code>enwiki.ecdc.tar</code> anywhere on this page or pick one from disk. Only compact record headers are scanned; articles and codecs are read on demand via <code>File.slice()</code>.</p>
+            <button class="btn primary" id="welcome-pick-tar">Choose Local .ecar / .tar&hellip;</button>
           </div>
           <div class="source-card">
             <h3>2. Exploded Tar via URL (Static Hosting)</h3>
@@ -127,7 +127,7 @@
       </label>
       <div class="btn-row">
         <button type="button" class="btn primary" id="modal-load-url">Load from URL</button>
-        <button type="button" class="btn" id="modal-pick-tar">Choose Local .ecdc.tar&hellip;</button>
+        <button type="button" class="btn" id="modal-pick-tar">Choose Local .ecar / .tar&hellip;</button>
         <button type="submit" class="btn">Close</button>
       </div>
     </form>

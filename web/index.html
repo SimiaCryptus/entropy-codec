@@ -41,6 +41,7 @@
       <button class="tab-btn" data-tab="bench">5. Benchmark</button>
       <button class="tab-btn" data-tab="generate">6. Generate</button>
       <button class="tab-btn" data-tab="classify">7. Language Lab</button>
+      <button class="tab-btn" data-tab="archive">8. Archive (.ecar)</button>
     </nav>
 
     <!-- Tab 1: Train & Inspect -->
@@ -511,6 +512,85 @@ zebra</textarea>
           <div id="lab-hist-runnerup" class="histogram-box">
             <span style="color:var(--muted)">Runner-up language histogram will appear here.</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 8: Archive (.ecar) -->
+    <section id="tab-archive" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Pack Files &rarr; <code>.ecar</code> Archive</h2>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
+            Trains a compact Markov filename codec on all paths, embeds it once in the header, and writes length-delimited records with zero 512-byte tar padding.
+          </p>
+          <div class="form-grid" style="margin-bottom:12px">
+            <label>
+              Filename Markov Order
+              <input id="ecar-order" type="number" min="0" max="4" value="2" />
+            </label>
+            <label>
+              Max States
+              <input id="ecar-max-states" type="number" min="16" max="2048" value="256" />
+            </label>
+            <label>
+              Filename Strategy
+              <select id="ecar-strategy">
+                <option value="huffman" selected>Canonical Huffman (Fast)</option>
+                <option value="range">Range Coder (Max Ratio)</option>
+                <option value="arithmetic">Arithmetic Coder</option>
+              </select>
+            </label>
+            <label>
+              Archive Name
+              <input id="ecar-out-name" type="text" value="archive.ecar" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <input type="file" id="ecar-pack-files" multiple hidden />
+            <input type="file" id="ecar-pack-folder" webkitdirectory multiple hidden />
+            <button class="btn" id="btn-ecar-add-files">Select Files&hellip;</button>
+            <button class="btn" id="btn-ecar-add-folder">Select Folder&hellip;</button>
+            <button class="btn" id="btn-ecar-clear">Clear</button>
+            <button class="btn primary" id="btn-ecar-pack" disabled>Pack &amp; Download .ecar</button>
+          </div>
+          <div id="ecar-pack-status" style="font-size:0.84rem;color:var(--muted);margin-top:10px">
+            No files queued yet.
+          </div>
+          <div id="ecar-pack-metrics" class="metrics-grid" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <h2>Inspect &amp; Unpack <code>.ecar</code> Archive</h2>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
+            Open any <code>.ecar</code> archive (from CLI <code>ecar pack</code> or packed here) to inspect its filename codec overhead and extract individual files directly in WebAssembly.
+          </p>
+          <div class="btn-row">
+            <input type="file" id="ecar-open-input" accept=".ecar,application/octet-stream" hidden />
+            <button class="btn primary" id="btn-ecar-open">Open .ecar Archive&hellip;</button>
+            <span id="ecar-open-status" style="font-size:0.84rem;color:var(--muted)">No archive loaded.</span>
+          </div>
+          <div id="ecar-open-metrics" class="metrics-grid" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Archive Entries</h2>
+        <div style="overflow-x:auto;max-height:420px">
+          <table>
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Mode</th>
+                <th>Enc. Name</th>
+                <th>Payload Size</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="ecar-entries-body">
+              <tr><td colspan="5" style="color:var(--muted)">Open or pack an <code>.ecar</code> archive to view entries.</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
