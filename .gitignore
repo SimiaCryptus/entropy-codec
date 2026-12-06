@@ -6,3 +6,4 @@ library/.cache/
 experiments/wikipedia-encoder/.cache/
 library
 *.mp*
+*.tar

@@ -1,46 +1,58 @@
 #!/usr/bin/env python3
 """Streaming archive rewriter: `.tar.bz2` or Wikipedia `.xml.bz2(.part)` -> `.ecdc.tar`
-containing a shared `codecs/*.ecdc` bank + executable self-extracting (`#!`) `.sfx` files.
+containing archive-specific `codecs/*.ecdc` + executable self-extracting (`#!`) `.sfx` files.
 
-Uses `target/release/libentropy_codec.so` (C-ABI FFI via ctypes) for zero-subprocess,
-multi-threaded in-process encoding across all CPU cores with bounded memory.
+Two-stage single-pass streaming workflow (enabled by default; disable with `--no-retrain`):
+  1. Buffers a bootstrap sample from the stream (`--sample-size`, default 400 files / 32 MB cap).
+  2. Encodes the sample with the seed codec bank (`--codecs-dir`) via `libentropy_codec.so`
+     and sorts/groups sampled files by their winning seed codec.
+  3. Retrains higher-order archive-specific `.ecdc` codecs (`--retrain-order 3`,
+     `--retrain-max-states 2048` by default) on each populated cluster + the full sample,
+     capturing archive-specific syntax (e.g. Wikipedia `{{cite web|`, `[[Category:`, `<ref>`).
+  4. Packages ONLY the archive-specific `.ecdc` codecs into `codecs/` inside `.ecdc.tar`,
+     encodes the buffered sample + streams the rest of the archive in parallel across all
+     CPU cores, writing executable `#!` `.sfx` files and a final `manifest.json`.
+
+Untarring and executing any `.sfx` file decompresses the exact original file to stdout.
 
 Examples:
-  # Quick test on first 200 Wikipedia articles (with lossless verification):
+  # Quick test with archive-specific retraining + lossless verification:
   python3 experiments/wikipedia-encoder/rewrite_archive.py \\
     /home/andrew/code/enwiki-latest-pages-articles-multistream.xml.bz2.part \\
-    -o /tmp/enwiki-sample.ecdc.tar --limit 200 --verify
+    -o /tmp/enwiki-retrained.ecdc.tar --limit 300 --sample-size 150 --verify
 
-  # Full unlimited streaming run on a Wikipedia dump:
+  # Full unlimited streaming run (high-ratio order-4 / 4096-state archive-specific codecs):
   python3 experiments/wikipedia-encoder/rewrite_archive.py \\
     /home/andrew/code/enwiki-latest-pages-articles-multistream.xml.bz2.part \\
-    -o enwiki.ecdc.tar
-
-  # Rewrite any generic .tar.bz2 archive into a .ecdc.tar of executable .sfx files:
-  python3 experiments/wikipedia-encoder/rewrite_archive.py \\
-    backup.tar.bz2 -o backup.ecdc.tar --codecs-dir experiments/wikipedia-encoder/.cache/codecs
+    -o enwiki.ecdc.tar \\
+    --sample-size 600 --retrain-order 4 --retrain-max-states 4096 \\
+    --workers $(nproc) --progress-every 1000
 """
 
 import argparse
 import bz2
+import concurrent.futures
 import ctypes
 import html
 import io
 import json
 import os
 import queue
+import random
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_CODECS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "codecs")
+ECDC_BIN = os.path.join(ROOT_DIR, "target", "release", "ecdc")
 
-# Default high-ROI byte-alphabet codec subset (fast, covers redirects/stubs + medium/large prose + tables)
-DEFAULT_WIKI_CODECS = [
+DEFAULT_SEED_CODECS = [
     "cluster-redirects-range",
     "markov-o2-huff-lz77-fast",
     "markov-o2-huff-lz77",
@@ -49,7 +61,6 @@ DEFAULT_WIKI_CODECS = [
     "cluster-prose-large-lz77",
 ]
 
-# Status codes from entropy_codec.h
 ECDC_OK = 0
 ECDC_BUFFER_TOO_SMALL = -2
 
@@ -155,14 +166,29 @@ def find_ffi_lib(override: str | None) -> str:
 
 
 def parse_ecdc_header_flags(ecdc_bytes: bytes):
-    """Inspect .ecdc binary header (offset 5 = flags) for alphabet and LZ77 bit."""
     if len(ecdc_bytes) < 28 or ecdc_bytes[:4] != b"ECDC":
         raise ValueError("Invalid .ecdc file")
     flags = ecdc_bytes[5]
     eos_delimited = (flags & 1) != 0
-    alpha_id = (flags >> 3) & 0x03  # 0=Bytes, 1=Utf8, 2=Tokens, 3=Words
+    alpha_id = (flags >> 3) & 0x03
     has_lz77 = (flags & 0x20) != 0
     return eos_delimited, alpha_id, has_lz77
+
+
+def load_codec_entry(ffi: EcdcFFI, cid: str, path: str):
+    with open(path, "rb") as f:
+        raw = f.read()
+    eos_delimited, alpha_id, has_lz77 = parse_ecdc_header_flags(raw)
+    if alpha_id != 0 or not eos_delimited:
+        return None
+    handle = ffi.load_codec(raw)
+    return {
+        "id": cid,
+        "path": path,
+        "raw_ecdc": raw,
+        "handle": handle,
+        "has_lz77": has_lz77,
+    }
 
 
 def load_codec_bank(ffi: EcdcFFI, codecs_dir: str, codec_list: list[str] | None, use_all: bool):
@@ -172,8 +198,7 @@ def load_codec_bank(ffi: EcdcFFI, codecs_dir: str, codec_list: list[str] | None,
     available = {}
     for fname in sorted(os.listdir(codecs_dir)):
         if fname.endswith(".ecdc"):
-            cid = fname[:-5]
-            available[cid] = os.path.join(codecs_dir, fname)
+            available[fname[:-5]] = os.path.join(codecs_dir, fname)
 
     if not available:
         raise SystemExit(f"No .ecdc files found in {codecs_dir}")
@@ -183,36 +208,25 @@ def load_codec_bank(ffi: EcdcFFI, codecs_dir: str, codec_list: list[str] | None,
         missing = [cid for cid in codec_list if cid not in available]
         if missing:
             raise SystemExit(f"Requested codec(s) not found in {codecs_dir}: {missing}")
-    elif not use_all and any(cid in available for cid in DEFAULT_WIKI_CODECS):
-        selected_ids = [cid for cid in DEFAULT_WIKI_CODECS if cid in available]
+    elif not use_all and any(cid in available for cid in DEFAULT_SEED_CODECS):
+        selected_ids = [cid for cid in DEFAULT_SEED_CODECS if cid in available]
     else:
         selected_ids = list(available.keys())
 
     bank = []
     for cid in selected_ids:
-        path = available[cid]
-        with open(path, "rb") as f:
-            raw = f.read()
-        eos_delimited, alpha_id, has_lz77 = parse_ecdc_header_flags(raw)
-        if alpha_id != 0 or not eos_delimited:
-            # FFI ecdc_encode_eos operates on Bytes + EOS-delimited codecs
-            continue
-        handle = ffi.load_codec(raw)
-        bank.append(
-            {
-                "id": cid,
-                "path": path,
-                "raw_ecdc": raw,
-                "handle": handle,
-                "has_lz77": has_lz77,
-            }
-        )
+        entry = load_codec_entry(ffi, cid, available[cid])
+        if entry is not None:
+            bank.append(entry)
 
     if not bank:
-        raise SystemExit(
-            f"No EOS-delimited byte-alphabet .ecdc codecs found in {codecs_dir}."
-        )
+        raise SystemExit(f"No EOS-delimited byte-alphabet .ecdc codecs found in {codecs_dir}.")
     return bank
+
+
+def free_bank(ffi: EcdcFFI, bank: list[dict]):
+    for c in bank:
+        ffi.free_codec(c["handle"])
 
 
 def sanitize_article_path(page_id: int, title: str) -> str:
@@ -227,9 +241,6 @@ def sanitize_article_path(page_id: int, title: str) -> str:
 
 
 def iter_tar_bz2(path: str):
-    """Stream entries from a .tar.bz2 archive.
-    Yields ('file', tarinfo, raw_bytes) or ('other', tarinfo, None).
-    """
     with tarfile.open(path, mode="r|bz2") as tf:
         for member in tf:
             if member.isfile():
@@ -241,9 +252,6 @@ def iter_tar_bz2(path: str):
 
 
 def iter_wiki_xml_bz2(path: str):
-    """Stream main-namespace articles from a Wikipedia multistream .xml.bz2(.part) dump.
-    Yields ('wiki', (page_id, title), raw_utf8_bytes).
-    """
     decompressor = bz2.BZ2Decompressor()
     buf = ""
     chunk_size = 256 * 1024
@@ -265,7 +273,6 @@ def iter_wiki_xml_bz2(path: str):
                     else:
                         break
                 except OSError:
-                    # Truncated tail of .part file
                     return
                 if out:
                     buf += out.decode("utf-8", errors="replace")
@@ -309,7 +316,6 @@ def detect_input_mode(path: str, requested: str) -> str:
         return "tar-bz2"
     if ".xml.bz2" in lower:
         return "wiki-xml-bz2"
-    # Probe first decompressed bytes: XML starts with '<mediawiki' or '<?xml'
     try:
         dec = bz2.BZ2Decompressor()
         with open(path, "rb") as f:
@@ -332,6 +338,201 @@ def make_shebang(interpreter: str, codec_ref_prefix: str, codec_id: str) -> byte
     return f"#!{interpreter} decode --skip-shebang --codec {quote_shebang(codec_ref)}\n".encode("utf-8")
 
 
+def encode_best_in_bank(ffi: EcdcFFI, bank: list[dict], data: bytes):
+    best_cid = None
+    best_enc = None
+    best_handle = None
+    data_len = len(data)
+    has_non_lz = any(not c["has_lz77"] for c in bank)
+
+    for c in bank:
+        if data_len < 128 and c["has_lz77"] and has_non_lz:
+            continue
+        enc = ffi.encode_eos(c["handle"], data)
+        if best_enc is None or len(enc) < len(best_enc):
+            best_enc = enc
+            best_cid = c["id"]
+            best_handle = c["handle"]
+    return best_cid, best_enc, best_handle
+
+
+def retrain_archive_codecs(
+    ffi: EcdcFFI,
+    seed_bank: list[dict],
+    sample_file_items: list[tuple],
+    order: int,
+    max_states: int,
+    min_cluster_files: int,
+    workers: int,
+    seed: int,
+    ecdc_bin: str,
+):
+    """Classify a random population of sampled items by winning seed codec,
+    then retrain archive-specific high-order `.ecdc` codecs per cluster + overall.
+    """
+    t0 = time.perf_counter()
+    # Shuffle deterministically if we subsample or cap per-cluster training bytes
+    rng = random.Random(seed)
+    indices = list(range(len(sample_file_items)))
+    rng.shuffle(indices)
+
+    seed_by_id = {c["id"]: c for c in seed_bank}
+
+    # 1. Encode sample with seed bank in parallel & group by winning seed codec
+    def classify_one(idx):
+        data = sample_file_items[idx][2]
+        cid, enc, _ = encode_best_in_bank(ffi, seed_bank, data)
+        return idx, cid, len(enc)
+
+    clusters: dict[str, list[bytes]] = defaultdict(list)
+    seed_total_raw = 0
+    seed_total_enc = 0
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for idx, cid, enc_len in pool.map(classify_one, indices):
+            data = sample_file_items[idx][2]
+            clusters[cid].append(data)
+            seed_total_raw += len(data)
+            seed_total_enc += enc_len
+
+    seed_ratio = seed_total_raw / max(1, seed_total_enc)
+    print(
+        f"  Bootstrap sample ({len(sample_file_items)} files, {seed_total_raw/1e6:.2f} MB): "
+        f"seed bank ratio = {seed_ratio:.3f}x",
+        file=sys.stderr,
+        flush=True,
+    )
+    for cid, blobs in sorted(clusters.items(), key=lambda kv: -len(kv[1])):
+        print(
+            f"    seed cluster {cid:<28} {len(blobs):>4} files ({sum(len(b) for b in blobs)/1e6:.2f} MB)",
+            file=sys.stderr,
+            flush=True,
+        )
+
+    # 2. Build retraining jobs: one per qualifying cluster + one archive-wide general LZ77 codec
+    jobs = []
+    max_train_bytes_per_codec = 12 * 1024 * 1024  # cap at 12 MB per codec for fast training
+
+    # Always include an archive-wide general high-order Range+LZ77 codec
+    all_blobs = [sample_file_items[i][2] for i in indices]
+    jobs.append(
+        (
+            f"archive-general-o{order}-range-lz77",
+            all_blobs,
+            [
+                "--order", str(order),
+                "--max-states", str(max_states),
+                "--range",
+                "--lz77", "--lz77-window", "65536", "--lz77-max-match", "512",
+            ],
+        )
+    )
+
+    for seed_cid, blobs in sorted(clusters.items(), key=lambda kv: -len(kv[1])):
+        total_b = sum(len(b) for b in blobs)
+        if len(blobs) < min_cluster_files or total_b < 2048:
+            continue
+        is_lz = seed_by_id[seed_cid]["has_lz77"]
+        short_name = re.sub(r"[^a-z0-9-]+", "-", seed_cid.lower()).strip("-")
+        if not is_lz:
+            # Small/redirect/stub cluster: high-order pure Range (zero LZ77 overhead)
+            new_id = f"archive-{short_name}-o{order}"
+            train_args = [
+                "--order", str(order),
+                "--max-states", str(min(max_states, 2048)),
+                "--range",
+            ]
+        else:
+            new_id = f"archive-{short_name}-o{order}"
+            win = "65536" if ("64k" in short_name or "large" in short_name) else "32768"
+            train_args = [
+                "--order", str(order),
+                "--max-states", str(max_states),
+                "--range",
+                "--lz77", "--lz77-window", win, "--lz77-max-match", "512",
+            ]
+        jobs.append((new_id, blobs, train_args))
+
+    # 3. Train archive-specific codecs in parallel inside a temp dir, then load into memory
+    new_bank = []
+    with tempfile.TemporaryDirectory() as td:
+        def run_train(job):
+            cid, blobs, train_args = job
+            corpus_p = os.path.join(td, f"{cid}.corpus")
+            ecdc_p = os.path.join(td, f"{cid}.ecdc")
+            written = 0
+            with open(corpus_p, "wb") as f:
+                for b in blobs:
+                    if written + len(b) > max_train_bytes_per_codec and written > 0:
+                        break
+                    f.write(b)
+                    f.write(b"\n")
+                    written += len(b) + 1
+            t_tr = time.perf_counter()
+            subprocess.run(
+                [ecdc_bin, "train", corpus_p, "-o", ecdc_p] + train_args,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            ms = (time.perf_counter() - t_tr) * 1000.0
+            entry = load_codec_entry(ffi, cid, ecdc_p)
+            return entry, ms, len(blobs), written
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
+            for entry, ms, nfiles, nbytes in pool.map(run_train, jobs):
+                if entry is not None:
+                    new_bank.append(entry)
+                    print(
+                        f"    retrained {entry['id']:<34} {len(entry['raw_ecdc'])/1024:7.1f} KB "
+                        f"({nfiles} files, {nbytes/1e6:.2f} MB, {ms:.0f} ms)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
+    # 4. Measure new archive-specific bank ratio on the same bootstrap sample
+    def eval_new(idx):
+        data = sample_file_items[idx][2]
+        cid, enc, _ = encode_best_in_bank(ffi, new_bank, data)
+        return cid, len(enc)
+
+    new_total_enc = 0
+    new_wins = Counter()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        for cid, enc_len in pool.map(eval_new, indices):
+            new_total_enc += enc_len
+            new_wins[cid] += 1
+
+    new_ratio = seed_total_raw / max(1, new_total_enc)
+    retrain_sec = time.perf_counter() - t0
+    print(
+        f"  Archive-specific bank ready in {retrain_sec:.1f}s: sample ratio "
+        f"{seed_ratio:.3f}x -> {new_ratio:.3f}x ({((seed_total_enc - new_total_enc)/max(1, seed_total_enc))*100:+.1f}% smaller)",
+        file=sys.stderr,
+        flush=True,
+    )
+
+    # Prune any archive codec that won 0 files on the sample (keep at least 1)
+    active_bank = [c for c in new_bank if new_wins[c["id"]] > 0]
+    if active_bank:
+        for c in new_bank:
+            if new_wins[c["id"]] == 0:
+                ffi.free_codec(c["handle"])
+        new_bank = active_bank
+
+    retrain_stats = {
+        "sample_files": len(sample_file_items),
+        "sample_raw_bytes": seed_total_raw,
+        "seed_sample_ratio": round(seed_ratio, 4),
+        "retrained_sample_ratio": round(new_ratio, 4),
+        "retrain_seconds": round(retrain_sec, 2),
+        "retrain_order": order,
+        "retrain_max_states": max_states,
+        "seed_cluster_counts": {k: len(v) for k, v in clusters.items()},
+    }
+    return new_bank, retrain_stats
+
+
 def main():
     ap = argparse.ArgumentParser(
         description="Stream-rewrite a .tar.bz2 or Wikipedia .xml.bz2(.part) archive into a .ecdc.tar of self-extracting .sfx files."
@@ -344,15 +545,23 @@ def main():
         default="auto",
         help="Input archive type (default: auto-detect)",
     )
-    ap.add_argument("--codecs-dir", default=DEFAULT_CODECS_DIR, help="Directory containing trained .ecdc codecs")
-    ap.add_argument("--codecs", default=None, help="Comma-separated list of codec IDs to use from --codecs-dir")
+    ap.add_argument("--codecs-dir", default=DEFAULT_CODECS_DIR, help="Directory containing seed .ecdc codecs")
+    ap.add_argument("--codecs", default=None, help="Comma-separated list of seed codec IDs from --codecs-dir")
     ap.add_argument("--all-codecs", action="store_true", help="Use all byte-alphabet .ecdc codecs in --codecs-dir")
+    ap.add_argument("--no-retrain", action="store_true", help="Skip bootstrap sample & archive-specific codec retraining")
+    ap.add_argument("--sample-size", type=int, default=400, help="Bootstrap sample file count for archive-specific retraining (default: 400)")
+    ap.add_argument("--sample-max-mb", type=float, default=32.0, help="Max uncompressed MB buffered for bootstrap sample (default: 32)")
+    ap.add_argument("--retrain-order", type=int, default=3, help="Markov order for archive-specific retrained codecs (default: 3)")
+    ap.add_argument("--retrain-max-states", type=int, default=2048, help="Max Markov states for archive-specific codecs (default: 2048)")
+    ap.add_argument("--min-cluster-files", type=int, default=15, help="Min sample files in a seed cluster to train a dedicated codec (default: 15)")
+    ap.add_argument("--seed", type=int, default=42, help="Deterministic PRNG seed for bootstrap sampling (default: 42)")
     ap.add_argument("--limit", type=int, default=None, help="Optional maximum number of files/articles to rewrite (default: unlimited)")
-    ap.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 4), help="Worker threads for parallel encoding")
+    ap.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 4), help="Worker threads for parallel encoding")
     ap.add_argument("--verify", action="store_true", help="Verify lossless round-trip decode on every winning encoding")
     ap.add_argument("--interpreter", default="/usr/bin/env -S ecdc", help="Shebang interpreter for .sfx entries")
     ap.add_argument("--codec-ref-prefix", default="codecs", help="Codec path prefix written into .sfx #! headers (default: codecs)")
     ap.add_argument("--ffi-lib", default=None, help="Override path to libentropy_codec.{so,dylib,dll}")
+    ap.add_argument("--ecdc-bin", default=ECDC_BIN, help="Path to ecdc CLI binary for archive-specific retraining")
     ap.add_argument("--progress-every", type=int, default=250, help="Print progress stats every N files")
     args = ap.parse_args()
 
@@ -371,98 +580,135 @@ def main():
 
     codec_list = [s.strip() for s in args.codecs.split(",") if s.strip()] if args.codecs else None
     bank = load_codec_bank(ffi, args.codecs_dir, codec_list, args.all_codecs)
-    shebangs = {c["id"]: make_shebang(args.interpreter, args.codec_ref_prefix, c["id"]) for c in bank}
 
     print(
         f"Streaming rewrite: {args.input} ({mode}) -> {out_path}\n"
-        f"  Codecs ({len(bank)}): {', '.join(c['id'] for c in bank)}\n"
-        f"  Workers: {args.workers} | Limit: {args.limit if args.limit is not None else 'unlimited'} | Verify: {args.verify}",
+        f"  Seed codecs ({len(bank)}): {', '.join(c['id'] for c in bank)}\n"
+        f"  Retrain: {not args.no_retrain} (sample={args.sample_size}, order={args.retrain_order}, states={args.retrain_max_states}) | "
+        f"Workers: {args.workers} | Limit: {args.limit if args.limit is not None else 'unlimited'} | Verify: {args.verify}",
         file=sys.stderr,
         flush=True,
     )
 
-    in_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
-    out_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
-    SENTINEL = object()
-    worker_error: list[BaseException] = []
-    stop_event = threading.Event()
-
-    def encode_best(data: bytes):
-        best_cid = None
-        best_enc = None
-        best_handle = None
-        data_len = len(data)
-        has_non_lz = any(not c["has_lz77"] for c in bank)
-
-        for c in bank:
-            # Skip LZ77 codecs on tiny <128B blobs when a non-LZ77 codec is available
-            if data_len < 128 and c["has_lz77"] and has_non_lz:
-                continue
-            enc = ffi.encode_eos(c["handle"], data)
-            if best_enc is None or len(enc) < len(best_enc):
-                best_enc = enc
-                best_cid = c["id"]
-                best_handle = c["handle"]
-
-        if args.verify and best_handle is not None and best_enc is not None:
-            dec = ffi.decode_eos(best_handle, best_enc, data_len)
-            if dec != data:
-                raise RuntimeError(f"Lossless verification failed for codec {best_cid} (len={data_len})")
-
-        return best_cid, shebangs[best_cid] + best_enc
-
-    def worker_fn():
-        try:
-            while not stop_event.is_set():
-                item = in_q.get()
-                if item is SENTINEL:
-                    in_q.task_done()
-                    break
-                kind, meta, data = item
-                if kind == "other":
-                    out_q.put(("other", meta, None, None, 0))
-                else:
-                    cid, sfx_bytes = encode_best(data)
-                    out_q.put((kind, meta, cid, sfx_bytes, len(data)))
-                in_q.task_done()
-        except BaseException as exc:
-            worker_error.append(exc)
-            stop_event.set()
-        finally:
-            out_q.put(SENTINEL)
-
-    def reader_fn():
-        count = 0
-        try:
-            source = iter_tar_bz2(args.input) if mode == "tar-bz2" else iter_wiki_xml_bz2(args.input)
-            for item in source:
-                if stop_event.is_set():
-                    break
-                kind = item[0]
-                if kind in ("file", "wiki"):
-                    if args.limit is not None and count >= args.limit:
-                        break
-                    count += 1
-                in_q.put(item)
-        except BaseException as exc:
-            worker_error.append(exc)
-            stop_event.set()
-        finally:
-            for _ in range(args.workers):
-                in_q.put(SENTINEL)
-
-    t_start = time.perf_counter()
-    files_written = 0
-    total_raw = 0
-    total_sfx = 0
-    win_counts = Counter()
-
-    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
-    now_ts = int(time.time())
+    source_iter = iter_tar_bz2(args.input) if mode == "tar-bz2" else iter_wiki_xml_bz2(args.input)
+    bootstrap_all = []
+    bootstrap_files = []
+    retrain_stats = None
+    stream_file_count = 0
 
     try:
+        # Phase 1: Buffer bootstrap sample and retrain archive-specific codecs
+        if not args.no_retrain:
+            if not os.path.isfile(args.ecdc_bin):
+                raise SystemExit(
+                    f"ecdc CLI not found at {args.ecdc_bin}. Build with: cargo build --release -p entropy-codec-cli"
+                )
+            sample_cap_bytes = int(args.sample_max_mb * 1024 * 1024)
+            sample_bytes = 0
+            target_sample = args.sample_size
+            if args.limit is not None:
+                target_sample = min(target_sample, args.limit)
+
+            for item in source_iter:
+                kind = item[0]
+                if kind in ("file", "wiki"):
+                    if args.limit is not None and stream_file_count >= args.limit:
+                        break
+                    stream_file_count += 1
+                    bootstrap_files.append(item)
+                    sample_bytes += len(item[2])
+                bootstrap_all.append(item)
+                if len(bootstrap_files) >= target_sample or sample_bytes >= sample_cap_bytes:
+                    break
+
+            if bootstrap_files:
+                seed_bank = bank
+                bank, retrain_stats = retrain_archive_codecs(
+                    ffi=ffi,
+                    seed_bank=seed_bank,
+                    sample_file_items=bootstrap_files,
+                    order=args.retrain_order,
+                    max_states=args.retrain_max_states,
+                    min_cluster_files=args.min_cluster_files,
+                    workers=args.workers,
+                    seed=args.seed,
+                    ecdc_bin=args.ecdc_bin,
+                )
+                free_bank(ffi, seed_bank)
+
+        shebangs = {c["id"]: make_shebang(args.interpreter, args.codec_ref_prefix, c["id"]) for c in bank}
+
+        in_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
+        out_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
+        SENTINEL = object()
+        worker_error: list[BaseException] = []
+        stop_event = threading.Event()
+
+        def worker_fn():
+            try:
+                while not stop_event.is_set():
+                    item = in_q.get()
+                    if item is SENTINEL:
+                        in_q.task_done()
+                        break
+                    kind, meta, data = item
+                    if kind == "other":
+                        out_q.put(("other", meta, None, None, 0))
+                    else:
+                        cid, enc, handle = encode_best_in_bank(ffi, bank, data)
+                        if args.verify:
+                            dec = ffi.decode_eos(handle, enc, len(data))
+                            if dec != data:
+                                raise RuntimeError(
+                                    f"Lossless verification failed for codec {cid} (len={len(data)})"
+                                )
+                        out_q.put((kind, meta, cid, shebangs[cid] + enc, len(data)))
+                    in_q.task_done()
+            except BaseException as exc:
+                worker_error.append(exc)
+                stop_event.set()
+            finally:
+                out_q.put(SENTINEL)
+
+        def reader_fn():
+            nonlocal stream_file_count
+            try:
+                # Emit buffered bootstrap items first, then release memory
+                for item in bootstrap_all:
+                    if stop_event.is_set():
+                        return
+                    in_q.put(item)
+                bootstrap_all.clear()
+                bootstrap_files.clear()
+
+                # Continue streaming the remainder of the archive
+                for item in source_iter:
+                    if stop_event.is_set():
+                        break
+                    kind = item[0]
+                    if kind in ("file", "wiki"):
+                        if args.limit is not None and stream_file_count >= args.limit:
+                            break
+                        stream_file_count += 1
+                    in_q.put(item)
+            except BaseException as exc:
+                worker_error.append(exc)
+                stop_event.set()
+            finally:
+                for _ in range(args.workers):
+                    in_q.put(SENTINEL)
+
+        t_start = time.perf_counter()
+        files_written = 0
+        total_raw = 0
+        total_sfx = 0
+        win_counts = Counter()
+
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        now_ts = int(time.time())
+
         with tarfile.open(out_path, mode="w|") as out_tar:
-            # 1. Embed the shared codec bank at the start of the tar archive
+            # 1. Embed the archive-specific codec bank at the start of the tar archive
             for c in bank:
                 ti = tarfile.TarInfo(name=f"codecs/{c['id']}.ecdc")
                 ti.size = len(c["raw_ecdc"])
@@ -470,11 +716,11 @@ def main():
                 ti.mtime = now_ts
                 out_tar.addfile(ti, io.BytesIO(c["raw_ecdc"]))
 
-            # 2. Launch streaming reader + parallel worker pool
+            # 2. Stream buffered sample + remaining archive through worker pool
             reader_t = threading.Thread(target=reader_fn, daemon=True)
-            workers = [threading.Thread(target=worker_fn, daemon=True) for _ in range(args.workers)]
+            workers_t = [threading.Thread(target=worker_fn, daemon=True) for _ in range(args.workers)]
             reader_t.start()
-            for w in workers:
+            for w in workers_t:
                 w.start()
 
             finished_workers = 0
@@ -485,7 +731,6 @@ def main():
                     continue
                 kind, meta, cid, sfx_bytes, raw_len = res
                 if kind == "other":
-                    # Preserve non-regular entries (dirs, symlinks) from .tar.bz2
                     out_tar.addfile(meta)
                     continue
 
@@ -521,22 +766,25 @@ def main():
                     )
 
             reader_t.join()
-            for w in workers:
+            for w in workers_t:
                 w.join()
 
             if worker_error:
                 raise worker_error[0]
 
-            # 3. Write summary manifest.json at the end of the tar archive
+            # 3. Append manifest.json at the end of the tar
             elapsed = max(1e-6, time.perf_counter() - t_start)
             manifest = {
                 "source": args.input,
                 "input_mode": mode,
+                "retrained": not args.no_retrain,
+                "retrain_stats": retrain_stats,
                 "files_written": files_written,
                 "total_raw_bytes": total_raw,
                 "total_sfx_bytes": total_sfx,
                 "payload_ratio": round(total_raw / max(1, total_sfx), 4),
                 "codec_bank_bytes": sum(len(c["raw_ecdc"]) for c in bank),
+                "codecs": [c["id"] for c in bank],
                 "elapsed_seconds": round(elapsed, 2),
                 "throughput_mb_s": round((total_raw / (1024 * 1024)) / elapsed, 2),
                 "verified": args.verify,
@@ -554,8 +802,7 @@ def main():
         manifest["overall_tar_ratio"] = round(total_raw / max(1, out_tar_bytes), 4)
         print(json.dumps(manifest, indent=2))
     finally:
-        for c in bank:
-            ffi.free_codec(c["handle"])
+        free_bank(ffi, bank)
 
 
 if __name__ == "__main__":
