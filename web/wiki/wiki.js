@@ -4,6 +4,8 @@ import { ExplodedUrlSource, TarBlobSource } from './tar-reader.js';
 import { WasmSfxDecoder } from './sfx-decoder.js';
 import { wikitextToMarkdown } from './wikitext.js';
 
+const DEFAULT_ARCHIVE_URL = './data';
+
 const $ = (id) => document.getElementById(id);
 
 let decoder = null;
@@ -87,7 +89,7 @@ function renderSidebarList(limit = 200) {
   });
 }
 
-async function activateSource(newSource) {
+async function activateSource(newSource, { silentOnMissing = false } = {}) {
   try {
     showProgress(`Opening ${newSource.label}…`, 0.05);
     const info = await newSource.open(({ scanned, offset, totalSize }) => {
@@ -131,6 +133,9 @@ async function activateSource(newSource) {
     }
   } catch (err) {
     hideProgress();
+    if (silentOnMissing && (err.status === 404 || err.status === 403)) {
+      return;
+    }
     toast(`Error: ${err.message}`, 5000);
     console.error(err);
   }
@@ -446,12 +451,16 @@ async function init() {
     if (file) await activateSource(new TarBlobSource(file));
   });
 
-  // Auto-load ?src=<url> if provided in query string
+  // Auto-load ?src=<url> if provided, otherwise load the default deployed exploded archive (./data)
   const srcParam = new URLSearchParams(window.location.search).get('src');
   if (srcParam) {
     $('url-input').value = srcParam;
     $('modal-url-input').value = srcParam;
     await activateSource(new ExplodedUrlSource(srcParam));
+  } else {
+    $('url-input').value = DEFAULT_ARCHIVE_URL;
+    $('modal-url-input').value = DEFAULT_ARCHIVE_URL;
+    await activateSource(new ExplodedUrlSource(DEFAULT_ARCHIVE_URL), { silentOnMissing: true });
   }
 }
 

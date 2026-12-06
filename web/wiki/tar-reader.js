@@ -222,7 +222,9 @@ export class ExplodedUrlSource {
 
     const idxRes = await fetch(`${this.baseUrl}/index.json`, { cache: 'no-cache' });
     if (!idxRes.ok) {
-      throw new Error(`Failed to fetch ${this.baseUrl}/index.json (HTTP ${idxRes.status})`);
+      const err = new Error(`Failed to fetch ${this.baseUrl}/index.json (HTTP ${idxRes.status})`);
+      err.status = idxRes.status;
+      throw err;
     }
     const rows = await idxRes.json();
     for (const row of rows) {

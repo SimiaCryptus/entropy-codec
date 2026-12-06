@@ -2,27 +2,35 @@
 # Build the Entropy Codec WebAssembly Studio UI and deploy it to S3 + CloudFront.
 #
 # Usage:
-#   ./deploy.sh                  # check, build wasm, deploy web/ + library/
+#   ./deploy.sh                  # check, build wasm, deploy web/ + library/ + wiki/data/
 #   ./deploy.sh --build-library  # also rebuild prebuilt codec library before deploying
+#   ./deploy.sh --force-wiki-data # force re-untar & sync of enwik9.ecdc.tar even if unchanged
+#   ./deploy.sh --skip-wiki-data # skip untarring & syncing enwik9.ecdc.tar
 #   ./deploy.sh --infra          # also run terraform before deploying
 #   SKIP_CHECK=1 ./deploy.sh     # skip cargo test / no_std check
 #
 # Overridable via environment:
 #   BUCKET           (default: ecdc.cognotik.com)
 #   DISTRIBUTION_ID  (default: auto-detected from terraform output or CloudFront alias)
+#   WIKI_TAR         (default: ./enwik9.ecdc.tar)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 BUCKET="${BUCKET:-ecdc.cognotik.com}"
 DISTRIBUTION_ID="${DISTRIBUTION_ID:-}"
+WIKI_TAR="${WIKI_TAR:-./enwik9.ecdc.tar}"
 RUN_INFRA=0
 BUILD_LIBRARY=0
+SKIP_WIKI_DATA=0
+FORCE_WIKI_DATA=0
 
 for arg in "$@"; do
   case "$arg" in
     --infra) RUN_INFRA=1 ;;
     --build-library) BUILD_LIBRARY=1 ;;
+    --skip-wiki-data) SKIP_WIKI_DATA=1 ;;
+    --force-wiki-data) FORCE_WIKI_DATA=1 ;;
     -h|--help) sed -n '2,/^set -/{/^set -/!p;}' "$0"; exit 0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
@@ -121,7 +129,7 @@ deploy() {
 
   # 2. Sync remaining static Studio UI assets (HTML, ES6 modules, CSS).
   #    Exclude build-wasm.sh, ecdc.wasm (uploaded above), install.sh (uploaded below),
-  #    error.html (managed by Terraform), and library/* (synced separately below).
+  #    error.html (managed by Terraform), library/* and wiki/data/* (synced separately below).
   aws s3 sync ./web/ "s3://${BUCKET}/" \
     --delete \
     --exclude "build-wasm.sh" \
@@ -129,6 +137,7 @@ deploy() {
     --exclude "install.sh" \
     --exclude "error.html" \
     --exclude "library/*" \
+    --exclude "wiki/data/*" \
     --cache-control "no-cache" \
     || die "Failed to sync web/ to s3://${BUCKET}/"
 
@@ -164,6 +173,10 @@ deploy() {
     --cache-control "no-cache" \
     || die "Failed to sync library/ fetch scripts to s3://${BUCKET}/library/"
 
+  # 4. Explode default Wikipedia archive (enwik9.ecdc.tar) -> s3://${BUCKET}/wiki/data/
+  #    so https://${BUCKET}/wiki/ views it by default via ExplodedUrlSource (./data).
+  deploy_wiki_data
+
   resolve_distribution_id
   log "Invalidating CloudFront distribution ${DISTRIBUTION_ID}"
   aws cloudfront create-invalidation \
@@ -171,6 +184,83 @@ deploy() {
     --paths "/*" \
     --query 'Invalidation.Id' --output text \
     || die "CloudFront invalidation failed"
+}
+
+deploy_wiki_data() {
+  if [[ "$SKIP_WIKI_DATA" == "1" ]]; then
+    log "Skipping wiki archive deploy (--skip-wiki-data)"
+    return
+  fi
+  if [[ ! -f "$WIKI_TAR" ]]; then
+    log "Wiki archive not found at ${WIKI_TAR}; skipping wiki/data/ deploy"
+    return
+  fi
+
+  require tar
+  require gzip
+
+  local stamp_key="wiki/data/.source-stamp.txt"
+  local local_size local_mtime local_stamp remote_stamp
+  local_size="$(stat -c%s "$WIKI_TAR" 2>/dev/null || stat -f%z "$WIKI_TAR")"
+  local_mtime="$(stat -c%Y "$WIKI_TAR" 2>/dev/null || stat -f%m "$WIKI_TAR")"
+  local_stamp="${local_size}:${local_mtime}"
+
+  remote_stamp="$(aws s3 cp "s3://${BUCKET}/${stamp_key}" - 2>/dev/null || true)"
+  if [[ "$FORCE_WIKI_DATA" != "1" && "$remote_stamp" == "$local_stamp" ]]; then
+    log "Wiki archive s3://${BUCKET}/wiki/data/ unchanged (${local_stamp}); skipping untar & sync"
+    return
+  fi
+
+  local tmp_dir
+  tmp_dir="$(mktemp -d /tmp/ecdc-wiki-deploy.XXXXXX)"
+  trap 'rm -rf "$tmp_dir"' RETURN
+
+  log "Untarring ${WIKI_TAR} -> ${tmp_dir}"
+  tar -xf "$WIKI_TAR" -C "$tmp_dir" || die "Failed to extract ${WIKI_TAR}"
+
+  if [[ -d "${tmp_dir}/codecs" ]]; then
+    log "Syncing wiki codecs -> s3://${BUCKET}/wiki/data/codecs/"
+    aws s3 sync "${tmp_dir}/codecs/" "s3://${BUCKET}/wiki/data/codecs/" \
+      --delete \
+      --size-only \
+      --content-type "application/octet-stream" \
+      --cache-control "public, max-age=86400" \
+      || die "Failed to sync wiki codecs"
+  fi
+
+  if [[ -d "${tmp_dir}/articles" ]]; then
+    log "Syncing exploded wiki articles -> s3://${BUCKET}/wiki/data/articles/"
+    aws s3 sync "${tmp_dir}/articles/" "s3://${BUCKET}/wiki/data/articles/" \
+      --delete \
+      --size-only \
+      --content-type "application/octet-stream" \
+      --cache-control "public, max-age=86400" \
+      || die "Failed to sync wiki articles"
+  fi
+
+  if [[ -f "${tmp_dir}/index.json" ]]; then
+    log "Uploading gzipped index.json -> s3://${BUCKET}/wiki/data/index.json"
+    gzip -6 -c "${tmp_dir}/index.json" > "${tmp_dir}/index.json.gz" \
+      || die "Failed to gzip index.json"
+    aws s3 cp "${tmp_dir}/index.json.gz" "s3://${BUCKET}/wiki/data/index.json" \
+      --content-type "application/json; charset=utf-8" \
+      --content-encoding "gzip" \
+      --cache-control "no-cache" \
+      || die "Failed to upload wiki/data/index.json"
+  fi
+
+  if [[ -f "${tmp_dir}/manifest.json" ]]; then
+    log "Uploading manifest.json -> s3://${BUCKET}/wiki/data/manifest.json"
+    aws s3 cp "${tmp_dir}/manifest.json" "s3://${BUCKET}/wiki/data/manifest.json" \
+      --content-type "application/json; charset=utf-8" \
+      --cache-control "no-cache" \
+      || die "Failed to upload wiki/data/manifest.json"
+  fi
+
+  printf '%s' "$local_stamp" | aws s3 cp - "s3://${BUCKET}/${stamp_key}" \
+    --content-type "text/plain; charset=utf-8" \
+    --cache-control "no-cache" \
+    || die "Failed to upload ${stamp_key}"
 }
 
 main() {
@@ -182,7 +272,7 @@ main() {
     infra
   fi
   deploy
-  log "Deployed to https://${BUCKET}/ (Studio UI + https://${BUCKET}/library/)"
+  log "Deployed to https://${BUCKET}/ (Studio UI + https://${BUCKET}/library/ + https://${BUCKET}/wiki/)"
 }
 
 main

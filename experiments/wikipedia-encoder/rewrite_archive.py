@@ -46,6 +46,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import zipfile
 from collections import Counter, defaultdict
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -70,6 +71,13 @@ NS_RE = re.compile(r"<ns>(\d+)</ns>")
 ID_RE = re.compile(r"<id>(\d+)</id>")
 TEXT_RE = re.compile(r"<text[^>]*>(.*?)</text>", re.DOTALL)
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+NON_MAIN_NS_PREFIXES = (
+    "Talk:", "User:", "User talk:", "Wikipedia:", "Wikipedia talk:",
+    "Image:", "Image talk:", "File:", "File talk:",
+    "MediaWiki:", "MediaWiki talk:", "Template:", "Template talk:",
+    "Help:", "Help talk:", "Category:", "Category talk:",
+    "Portal:", "Portal talk:", "Special:", "Media:",
+)
 
 
 class EcdcFFI:
@@ -251,11 +259,46 @@ def iter_tar_bz2(path: str):
                 yield ("other", member, None)
 
 
-def iter_wiki_xml_bz2(path: str):
-    decompressor = bz2.BZ2Decompressor()
+def iter_wiki_xml_chunks(chunk_iter, all_namespaces: bool = False):
+    """Parse MediaWiki XML (both v0.3 like enwik9 without <ns> and v0.10+ with <ns>)
+    from any byte-chunk iterator.
+    Yields ('wiki', (page_id, title), raw_utf8_bytes).
+    """
     buf = ""
-    chunk_size = 256 * 1024
+    for out in chunk_iter:
+        if not out:
+            continue
+        buf += out.decode("utf-8", errors="replace")
+        last_end = 0
+        for m in PAGE_RE.finditer(buf):
+            last_end = m.end()
+            page_xml = m.group(1)
+            t_m = TITLE_RE.search(page_xml)
+            id_m = ID_RE.search(page_xml)
+            tx_m = TEXT_RE.search(page_xml)
+            if not (t_m and id_m and tx_m):
+                continue
+            title = html.unescape(t_m.group(1))
+            if not all_namespaces:
+                ns_m = NS_RE.search(page_xml)
+                if ns_m:
+                    if ns_m.group(1) != "0":
+                        continue
+                elif title.startswith(NON_MAIN_NS_PREFIXES):
+                    continue
+            text = html.unescape(tx_m.group(1))
+            if not text:
+                continue
+            yield ("wiki", (int(id_m.group(1)), title), text.encode("utf-8"))
+        if last_end > 0:
+            buf = buf[last_end:]
+        elif len(buf) > 16 * 1024 * 1024:
+            idx = buf.rfind("<page>")
+            buf = buf[idx:] if idx >= 0 else ""
 
+
+def _bz2_chunks(path: str, chunk_size: int = 256 * 1024):
+    decompressor = bz2.BZ2Decompressor()
     with open(path, "rb") as f:
         while True:
             raw = f.read(chunk_size)
@@ -275,29 +318,7 @@ def iter_wiki_xml_bz2(path: str):
                 except OSError:
                     return
                 if out:
-                    buf += out.decode("utf-8", errors="replace")
-                    last_end = 0
-                    for m in PAGE_RE.finditer(buf):
-                        last_end = m.end()
-                        page_xml = m.group(1)
-                        ns_m = NS_RE.search(page_xml)
-                        if not ns_m or ns_m.group(1) != "0":
-                            continue
-                        t_m = TITLE_RE.search(page_xml)
-                        id_m = ID_RE.search(page_xml)
-                        tx_m = TEXT_RE.search(page_xml)
-                        if not (t_m and id_m and tx_m):
-                            continue
-                        title = html.unescape(t_m.group(1))
-                        text = html.unescape(tx_m.group(1))
-                        if not text:
-                            continue
-                        yield ("wiki", (int(id_m.group(1)), title), text.encode("utf-8"))
-                    if last_end > 0:
-                        buf = buf[last_end:]
-                    elif len(buf) > 16 * 1024 * 1024:
-                        idx = buf.rfind("<page>")
-                        buf = buf[idx:] if idx >= 0 else ""
+                    yield out
                 if decompressor.eof:
                     unused = decompressor.unused_data
                     decompressor = bz2.BZ2Decompressor()
@@ -308,20 +329,81 @@ def iter_wiki_xml_bz2(path: str):
                 break
 
 
+def iter_wiki_xml_bz2(path: str, all_namespaces: bool = False):
+    yield from iter_wiki_xml_chunks(_bz2_chunks(path), all_namespaces=all_namespaces)
+
+
+def iter_wiki_xml_zip(path: str, all_namespaces: bool = False):
+    with zipfile.ZipFile(path, "r") as zf:
+        # Stream the largest XML entry (e.g., 'enwik9' inside enwik9.zip)
+        members = [i for i in zf.infolist() if not i.is_dir()]
+        members.sort(key=lambda i: -i.file_size)
+        if not members:
+            return
+        with zf.open(members[0], "r") as f:
+            def _chunks():
+                while True:
+                    c = f.read(256 * 1024)
+                    if not c:
+                        break
+                    yield c
+            yield from iter_wiki_xml_chunks(_chunks(), all_namespaces=all_namespaces)
+
+
+def iter_wiki_xml_plain(path: str, all_namespaces: bool = False):
+    with open(path, "rb") as f:
+        def _chunks():
+            while True:
+                c = f.read(256 * 1024)
+                if not c:
+                    break
+                yield c
+        yield from iter_wiki_xml_chunks(_chunks(), all_namespaces=all_namespaces)
+
+
+def iter_generic_zip(path: str):
+    """Stream regular files from any generic multi-file .zip archive."""
+    now_ts = int(time.time())
+    with zipfile.ZipFile(path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            with zf.open(info, "r") as f:
+                data = f.read()
+            ti = tarfile.TarInfo(name=info.filename)
+            ti.mode = 0o755
+            ti.mtime = now_ts
+            yield ("file", ti, data)
+
+
 def detect_input_mode(path: str, requested: str) -> str:
     if requested != "auto":
         return requested
     lower = path.lower()
     if lower.endswith(".tar.bz2") or lower.endswith(".tbz2") or lower.endswith(".tbz"):
         return "tar-bz2"
+    if lower.endswith(".zip") or zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path, "r") as zf:
+            files = [i for i in zf.infolist() if not i.is_dir()]
+            if len(files) == 1:
+                with zf.open(files[0], "r") as f:
+                    head = f.read(512)
+                if b"<mediawiki" in head or b"<?xml" in head:
+                    return "wiki-xml-zip"
+        return "zip"
     if ".xml.bz2" in lower:
         return "wiki-xml-bz2"
     try:
-        dec = bz2.BZ2Decompressor()
         with open(path, "rb") as f:
-            head = dec.decompress(f.read(65536))[:512]
-        if b"<mediawiki" in head or b"<?xml" in head:
-            return "wiki-xml-bz2"
+            raw_head = f.read(512)
+        if b"<mediawiki" in raw_head or b"<?xml" in raw_head:
+            return "wiki-xml"
+        if raw_head.startswith(b"BZh"):
+            dec = bz2.BZ2Decompressor()
+            with open(path, "rb") as f:
+                head = dec.decompress(f.read(65536))[:512]
+            if b"<mediawiki" in head or b"<?xml" in head:
+                return "wiki-xml-bz2"
     except Exception:
         pass
     return "tar-bz2"
@@ -567,9 +649,14 @@ def main():
     ap.add_argument("-o", "--output", default=None, help="Output .ecdc.tar path (default: <input>.ecdc.tar)")
     ap.add_argument(
         "--input-mode",
-        choices=["auto", "tar-bz2", "wiki-xml-bz2"],
+        choices=["auto", "tar-bz2", "zip", "wiki-xml-bz2", "wiki-xml-zip", "wiki-xml"],
         default="auto",
         help="Input archive type (default: auto-detect)",
+    )
+    ap.add_argument(
+        "--all-namespaces",
+        action="store_true",
+        help="Include all Wikipedia namespaces (default: main article namespace only)",
     )
     ap.add_argument("--codecs-dir", default=DEFAULT_CODECS_DIR, help="Directory containing seed .ecdc codecs")
     ap.add_argument("--codecs", default=None, help="Comma-separated list of seed codec IDs from --codecs-dir")
@@ -595,7 +682,7 @@ def main():
     out_path = args.output
     if not out_path:
         base = args.input
-        for suf in (".tar.bz2", ".tbz2", ".xml.bz2.part", ".xml.bz2", ".bz2"):
+        for suf in (".tar.bz2", ".tbz2", ".xml.bz2.part", ".xml.bz2", ".bz2", ".zip", ".xml"):
             if base.endswith(suf):
                 base = base[: -len(suf)]
                 break
@@ -617,7 +704,16 @@ def main():
         flush=True,
     )
 
-    source_iter = iter_tar_bz2(args.input) if mode == "tar-bz2" else iter_wiki_xml_bz2(args.input)
+    if mode == "tar-bz2":
+        source_iter = iter_tar_bz2(args.input)
+    elif mode == "zip":
+        source_iter = iter_generic_zip(args.input)
+    elif mode == "wiki-xml-zip":
+        source_iter = iter_wiki_xml_zip(args.input, all_namespaces=args.all_namespaces)
+    elif mode == "wiki-xml":
+        source_iter = iter_wiki_xml_plain(args.input, all_namespaces=args.all_namespaces)
+    else:
+        source_iter = iter_wiki_xml_bz2(args.input, all_namespaces=args.all_namespaces)
     bootstrap_all = []
     bootstrap_files = []
     retrain_stats = None

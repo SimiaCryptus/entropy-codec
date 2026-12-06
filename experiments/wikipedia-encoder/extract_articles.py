@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stream-extract stratified train and held-out test Wikipedia articles from a
-multistream `.xml.bz2` (or partial `.xml.bz2.part`) dump.
+multistream `.xml.bz2` (or `.xml.bz2.part`), `.zip` (e.g. `enwik9.zip`), or
+plain `.xml` MediaWiki dump (supports both XML export-0.3 and export-0.10+).
 
 Outputs into `experiments/wikipedia-encoder/.cache/`:
   - `train_all.txt`            (combined training wikitext)
@@ -18,6 +19,7 @@ import json
 import os
 import re
 import sys
+import zipfile
 from collections import Counter
 
 DEFAULT_DUMP = "/home/andrew/code/enwiki-latest-pages-articles-multistream.xml.bz2.part"
@@ -36,6 +38,31 @@ TITLE_RE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 NS_RE = re.compile(r"<ns>(\d+)</ns>")
 ID_RE = re.compile(r"<id>(\d+)</id>")
 TEXT_RE = re.compile(r"<text[^>]*>(.*?)</text>", re.DOTALL)
+
+# MediaWiki XML export-0.3 (e.g. enwik9) omits <ns>; filter non-main namespaces by title prefix.
+NON_MAIN_NS_PREFIXES = (
+    "Talk:",
+    "User:",
+    "User talk:",
+    "Wikipedia:",
+    "Wikipedia talk:",
+    "Image:",
+    "Image talk:",
+    "File:",
+    "File talk:",
+    "MediaWiki:",
+    "MediaWiki talk:",
+    "Template:",
+    "Template talk:",
+    "Help:",
+    "Help talk:",
+    "Category:",
+    "Category talk:",
+    "Portal:",
+    "Portal talk:",
+    "Special:",
+    "Media:",
+)
 
 
 def bucket_for(nbytes: int) -> str:
@@ -63,12 +90,8 @@ def classify_article(text: str) -> str:
     return "prose"
 
 
-def iter_articles(dump_path: str):
-    """Stream-decompress multistream/partial bz2 XML and yield (page_id, title, text)."""
+def _iter_xml_chunks_bz2(dump_path: str, chunk_size: int = 256 * 1024):
     decompressor = bz2.BZ2Decompressor()
-    buf = ""
-    chunk_size = 256 * 1024
-
     with open(dump_path, "rb") as f:
         while True:
             raw = f.read(chunk_size)
@@ -79,7 +102,6 @@ def iter_articles(dump_path: str):
                 try:
                     out = decompressor.decompress(raw[pos:])
                 except EOFError:
-                    # Multistream bz2 concatenated stream boundary: start new decompressor
                     unused = decompressor.unused_data
                     decompressor = bz2.BZ2Decompressor()
                     if unused:
@@ -87,34 +109,9 @@ def iter_articles(dump_path: str):
                     else:
                         break
                 except OSError:
-                    # Truncated tail of .part file
                     return
                 if out:
-                    buf += out.decode("utf-8", errors="replace")
-                    # Extract complete <page>...</page> elements
-                    last_end = 0
-                    for m in PAGE_RE.finditer(buf):
-                        last_end = m.end()
-                        page_xml = m.group(1)
-                        ns_m = NS_RE.search(page_xml)
-                        if not ns_m or ns_m.group(1) != "0":
-                            continue  # Main article namespace only
-                        t_m = TITLE_RE.search(page_xml)
-                        id_m = ID_RE.search(page_xml)
-                        tx_m = TEXT_RE.search(page_xml)
-                        if not (t_m and id_m and tx_m):
-                            continue
-                        title = html.unescape(t_m.group(1))
-                        text = html.unescape(tx_m.group(1))
-                        if not text:
-                            continue
-                        yield int(id_m.group(1)), title, text
-                    if last_end > 0:
-                        buf = buf[last_end:]
-                    elif len(buf) > 16 * 1024 * 1024:
-                        # Prevent unbounded buffer growth on malformed tail
-                        idx = buf.rfind("<page>")
-                        buf = buf[idx:] if idx >= 0 else ""
+                    yield out
                 if decompressor.eof:
                     unused = decompressor.unused_data
                     decompressor = bz2.BZ2Decompressor()
@@ -125,13 +122,80 @@ def iter_articles(dump_path: str):
                 break
 
 
+def _iter_xml_chunks_zip(dump_path: str, chunk_size: int = 512 * 1024):
+    with zipfile.ZipFile(dump_path, "r") as zf:
+        members = [i for i in zf.infolist() if not i.is_dir()]
+        if not members:
+            return
+        with zf.open(members[0], "r") as f:
+            while True:
+                chunk = f.read(chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+
+
+def _iter_xml_chunks_plain(dump_path: str, chunk_size: int = 512 * 1024):
+    with open(dump_path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            yield chunk
+
+
+def iter_articles(dump_path: str, all_namespaces: bool = False):
+    """Stream-parse MediaWiki XML (.xml.bz2, .zip like enwik9.zip, or plain .xml)
+    and yield (page_id, title, text)."""
+    if zipfile.is_zipfile(dump_path):
+        chunk_iter = _iter_xml_chunks_zip(dump_path)
+    else:
+        with open(dump_path, "rb") as f:
+            magic = f.read(4)
+        if magic.startswith(b"BZh"):
+            chunk_iter = _iter_xml_chunks_bz2(dump_path)
+        else:
+            chunk_iter = _iter_xml_chunks_plain(dump_path)
+
+    buf = ""
+    for out in chunk_iter:
+        buf += out.decode("utf-8", errors="replace")
+        last_end = 0
+        for m in PAGE_RE.finditer(buf):
+            last_end = m.end()
+            page_xml = m.group(1)
+            t_m = TITLE_RE.search(page_xml)
+            id_m = ID_RE.search(page_xml)
+            tx_m = TEXT_RE.search(page_xml)
+            if not (t_m and id_m and tx_m):
+                continue
+            title = html.unescape(t_m.group(1))
+            if not all_namespaces:
+                ns_m = NS_RE.search(page_xml)
+                if ns_m is not None:
+                    if ns_m.group(1) != "0":
+                        continue
+                elif title.startswith(NON_MAIN_NS_PREFIXES):
+                    continue
+            text = html.unescape(tx_m.group(1))
+            if not text:
+                continue
+            yield int(id_m.group(1)), title, text
+        if last_end > 0:
+            buf = buf[last_end:]
+        elif len(buf) > 16 * 1024 * 1024:
+            idx = buf.rfind("<page>")
+            buf = buf[idx:] if idx >= 0 else ""
+
+
 def main():
     ap = argparse.ArgumentParser(description="Extract stratified Wikipedia train/test articles.")
-    ap.add_argument("--dump", default=DEFAULT_DUMP, help="Path to Wikipedia .xml.bz2(.part) dump")
+    ap.add_argument("--dump", default=DEFAULT_DUMP, help="Path to Wikipedia .xml.bz2(.part), .zip (enwik9.zip), or .xml dump")
     ap.add_argument("--out-dir", default="experiments/wikipedia-encoder/.cache", help="Output cache dir")
     ap.add_argument("--train-target-mb", type=float, default=8.0, help="Target total training corpus MB")
     ap.add_argument("--test-per-bucket", type=int, default=60, help="Target held-out test articles per size bucket")
     ap.add_argument("--max-articles-scan", type=int, default=25000, help="Max articles to scan from dump")
+    ap.add_argument("--all-namespaces", action="store_true", help="Include non-main namespaces (Talk:, Template:, etc.)")
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
@@ -151,7 +215,7 @@ def main():
     scanned = 0
 
     print(f"Streaming articles from {args.dump} ...", flush=True)
-    for page_id, title, text in iter_articles(args.dump):
+    for page_id, title, text in iter_articles(args.dump, all_namespaces=args.all_namespaces):
         scanned += 1
         raw_bytes = text.encode("utf-8")
         nbytes = len(raw_bytes)

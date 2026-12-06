@@ -1,5 +1,5 @@
 // Minimal offline-shell Service Worker for ecdc Wiki Reader PWA
-const CACHE_NAME = 'ecdc-wiki-v1';
+const CACHE_NAME = 'ecdc-wiki-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Let browser handle HTTP Range requests directly (e.g. remote .ecdc.tar streaming)
+  if (event.request.headers.has('range')) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
