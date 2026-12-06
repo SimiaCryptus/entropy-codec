@@ -44,6 +44,8 @@ entropy-codec/
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/acharneski/entropy-codec/main/install.sh | sh
+# or from the hosted Studio site:
+curl -fsSL https://ecdc.cognotik.com/install.sh | sh
 ```
 
 The installer detects your OS and CPU architecture, downloads the latest GitHub release, verifies its SHA-256 checksum, and installs `ecdc` into `~/.local/bin` (override with `ENTROPY_CODEC_INSTALL_DIR` or `--install-dir`, pin a release with `ENTROPY_CODEC_VERSION=v0.1.0` or `--version`, and control shell profile updates with `ENTROPY_CODEC_MODIFY_PATH=1|0` or `--modify-path`/`--no-modify-path`).

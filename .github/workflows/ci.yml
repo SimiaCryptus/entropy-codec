@@ -28,9 +28,18 @@ jobs:
       - name: Smoke-test CLI binary
         shell: bash
         run: |
+          set -euo pipefail
           EXT=""
           if [[ "${{ matrix.os }}" == windows-* ]]; then EXT=".exe"; fi
-          ./target/release/ecdc${EXT} --help
+          BIN="./target/release/ecdc${EXT}"
+          "$BIN" --help
+          if [[ "${{ matrix.os }}" != windows-* ]]; then
+            "$BIN" train README.md -o /tmp/ci-smoke.ecdc --order 1 --lz77
+            "$BIN" sfx --codec /tmp/ci-smoke.ecdc README.md -o /tmp/ci-smoke.sfx
+            /tmp/ci-smoke.sfx > /tmp/ci-smoke.out
+            cmp README.md /tmp/ci-smoke.out
+            rm -f /tmp/ci-smoke.ecdc /tmp/ci-smoke.sfx /tmp/ci-smoke.out
+          fi
 
   wasm-ffi-installer:
     name: WASM, C-ABI FFI & Installer

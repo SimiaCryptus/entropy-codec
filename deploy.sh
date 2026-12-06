@@ -120,16 +120,23 @@ deploy() {
     || die "Failed to upload web/ecdc.wasm"
 
   # 2. Sync remaining static Studio UI assets (HTML, ES6 modules, CSS).
-  #    Exclude build-wasm.sh, ecdc.wasm (uploaded above), error.html (managed by Terraform),
-  #    and library/* (synced separately below).
+  #    Exclude build-wasm.sh, ecdc.wasm (uploaded above), install.sh (uploaded below),
+  #    error.html (managed by Terraform), and library/* (synced separately below).
   aws s3 sync ./web/ "s3://${BUCKET}/" \
     --delete \
     --exclude "build-wasm.sh" \
     --exclude "ecdc.wasm" \
+    --exclude "install.sh" \
     --exclude "error.html" \
     --exclude "library/*" \
     --cache-control "no-cache" \
     || die "Failed to sync web/ to s3://${BUCKET}/"
+
+  # 2b. Upload curl-to-shell installer script at https://${BUCKET}/install.sh
+  aws s3 cp ./install.sh "s3://${BUCKET}/install.sh" \
+    --content-type "text/plain; charset=utf-8" \
+    --cache-control "no-cache" \
+    || die "Failed to upload install.sh"
 
   # 3. Publish prebuilt codec library (.ecdc files, metadata.json, fetch.sh scripts, catalog.json, index.html).
   log "Uploading library/ -> s3://${BUCKET}/library/"
