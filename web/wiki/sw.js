@@ -1,5 +1,5 @@
 // Minimal offline-shell Service Worker for ecdc Wiki Reader PWA
-const CACHE_NAME = 'ecdc-wiki-v2';
+const CACHE_NAME = 'ecdc-wiki-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,9 @@ const SHELL_ASSETS = [
   './tar-reader.js',
   './sfx-decoder.js',
   './wikitext.js',
+  './codec-library.js',
+  './article-pareto.js',
+  './article-histogram.js',
   './manifest.webmanifest',
   '../wasm-bridge.js',
   '../ecdc.wasm',

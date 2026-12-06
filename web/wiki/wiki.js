@@ -3,17 +3,23 @@
 import { ExplodedUrlSource, createLocalArchiveSource } from './tar-reader.js';
 import { WasmSfxDecoder } from './sfx-decoder.js';
 import { wikitextToMarkdown } from './wikitext.js';
+import { CodecLibraryManager } from './codec-library.js';
+import { ArticleParetoController } from './article-pareto.js';
+import { ArticleHistogramController } from './article-histogram.js';
 
 const DEFAULT_ARCHIVE_URL = './data';
 
 const $ = (id) => document.getElementById(id);
 
 let decoder = null;
+let library = null;
+let paretoCtrl = null;
+let histogramCtrl = null;
 let source = null;
 let currentArticle = null;
 let navHistory = [];
 let navIndex = -1;
-let viewMode = 'rendered'; // 'rendered' | 'raw'
+let viewMode = 'rendered'; // 'rendered' | 'raw' | 'pareto' | 'histogram'
 
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -229,6 +235,22 @@ async function openArticle(article, pushHistory = true) {
       catEl.hidden = true;
     }
 
+    const articleCtx = {
+      key: `${source.label}|${article.path}|${res.rawBytes}`,
+      title: article.title,
+      bytes: res.bytes,
+      archiveCodec: res.codecHandle
+        ? {
+            id: res.codecId,
+            handle: res.codecHandle,
+            info: res.codecInfo,
+            ecdcBytesLen: res.codecEcdcBytesLen,
+          }
+        : null,
+    };
+    paretoCtrl?.setArticle(articleCtx);
+    histogramCtrl?.setArticle(articleCtx);
+
     syncViewMode();
     $('drop-zone').scrollTop = 0;
   } catch (err) {
@@ -238,11 +260,34 @@ async function openArticle(article, pushHistory = true) {
 }
 
 function syncViewMode() {
+  const isRendered = viewMode === 'rendered';
   const isRaw = viewMode === 'raw';
-  $('article-body').hidden = isRaw;
+  const isPareto = viewMode === 'pareto';
+  const isHistogram = viewMode === 'histogram';
+
+  $('article-content-grid').hidden = isPareto || isHistogram;
+  $('article-body').hidden = !isRendered;
   $('article-raw').hidden = !isRaw;
-  $('btn-view-rendered').classList.toggle('active', !isRaw);
-  $('btn-view-raw').classList.toggle('active', isRaw);
+  $('article-pareto-panel').hidden = !isPareto;
+  $('article-histogram-panel').hidden = !isHistogram;
+
+  const tabs = [
+    ['btn-view-rendered', isRendered],
+    ['btn-view-raw', isRaw],
+    ['btn-view-pareto', isPareto],
+    ['btn-view-histogram', isHistogram],
+  ];
+  for (const [id, active] of tabs) {
+    const el = $(id);
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-selected', active ? 'true' : 'false');
+  }
+
+  if (isPareto) {
+    paretoCtrl?.onShow();
+  } else if (isHistogram) {
+    histogramCtrl?.onShow();
+  }
 }
 
 function setupSearch() {
@@ -364,6 +409,23 @@ async function init() {
 
   try {
     decoder = await WasmSfxDecoder.init('../ecdc.wasm');
+    library = new CodecLibraryManager(decoder.wasm);
+    paretoCtrl = new ArticleParetoController({
+      rootEl: $('article-pareto-panel'),
+      library,
+      wasm: decoder.wasm,
+      onInspectHistogram: (codecIds) => {
+        viewMode = 'histogram';
+        syncViewMode();
+        histogramCtrl.selectCodecIds(codecIds);
+      },
+    });
+    histogramCtrl = new ArticleHistogramController({
+      rootEl: $('article-histogram-panel'),
+      library,
+      wasm: decoder.wasm,
+      getParetoTopIds: (limit) => paretoCtrl.getParetoTopIds(limit),
+    });
     const b = $('wasm-badge');
     b.textContent = 'ecdc.wasm Ready';
     b.classList.add('ready');
@@ -426,6 +488,14 @@ async function init() {
   });
   $('btn-view-raw').addEventListener('click', () => {
     viewMode = 'raw';
+    syncViewMode();
+  });
+  $('btn-view-pareto').addEventListener('click', () => {
+    viewMode = 'pareto';
+    syncViewMode();
+  });
+  $('btn-view-histogram').addEventListener('click', () => {
+    viewMode = 'histogram';
     syncViewMode();
   });
 

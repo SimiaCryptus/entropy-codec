@@ -96,15 +96,17 @@
             <h1 id="article-title"></h1>
             <div id="article-telemetry" class="telemetry"></div>
           </div>
-          <div class="view-toggle">
-            <button class="btn small active" id="btn-view-rendered">Rendered</button>
-            <button class="btn small" id="btn-view-raw">Raw Source</button>
+          <div class="view-toggle" role="tablist" aria-label="Article view tabs">
+            <button class="btn small active" id="btn-view-rendered" role="tab" aria-selected="true">Rendered</button>
+            <button class="btn small" id="btn-view-raw" role="tab" aria-selected="false">Raw Source</button>
+            <button class="btn small" id="btn-view-pareto" role="tab" aria-selected="false">Pareto Plot</button>
+            <button class="btn small" id="btn-view-histogram" role="tab" aria-selected="false">Token Histogram</button>
           </div>
         </div>
 
         <div id="redirect-banner" class="redirect-banner" hidden></div>
 
-        <div class="article-grid">
+        <div id="article-content-grid" class="article-grid">
           <div class="article-main">
             <div id="article-body" class="wiki-body"></div>
             <pre id="article-raw" class="raw-box" hidden></pre>
@@ -112,6 +114,9 @@
           </div>
           <aside id="article-infobox" class="infobox" hidden></aside>
         </div>
+
+        <section id="article-pareto-panel" class="analysis-panel" hidden></section>
+        <section id="article-histogram-panel" class="analysis-panel" hidden></section>
       </article>
     </main>
   </div>

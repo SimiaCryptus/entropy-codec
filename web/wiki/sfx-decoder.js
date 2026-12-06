@@ -152,9 +152,12 @@ export class WasmSfxDecoder {
       const text = textDecoder.decode(sfxBytes);
       return {
         text,
+        bytes: sfxBytes,
         rawBytes: sfxBytes.length,
         sfxBytes: sfxBytes.length,
         codecId: 'raw',
+        codecHandle: null,
+        codecEcdcBytesLen: 0,
         fetchMs,
         decodeMs: 0,
       };
@@ -175,10 +178,13 @@ export class WasmSfxDecoder {
 
     return {
       text,
+      bytes: res.bytes,
       rawBytes: res.bytes.length,
       sfxBytes: sfxBytes.length,
       codecId,
+      codecHandle: codecEntry.handle,
       codecInfo: codecEntry.info,
+      codecEcdcBytesLen: codecEntry.ecdcBytesLen,
       fetchMs,
       decodeMs,
     };
