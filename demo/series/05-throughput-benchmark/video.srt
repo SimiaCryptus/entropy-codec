@@ -1,16 +1,16 @@
 1
-00:00:02,589 --> 00:00:08,029
+00:00:02,585 --> 00:00:08,025
 Finally, let's benchmark the table-driven 64-bit codec on the native Rust backend.
 
 2
-00:00:08,502 --> 00:00:15,702
+00:00:08,493 --> 00:00:15,693
 Running five hundred iterations over the English corpus measures both encode and decode throughput in megabytes per second.
 
 3
-00:00:16,273 --> 00:00:23,313
+00:00:16,286 --> 00:00:23,326
 Structured logs compress even further. Let's retrain on the JSON preset with Canonical Huffman and benchmark again.
 
 4
-00:00:23,787 --> 00:00:31,547
+00:00:23,800 --> 00:00:31,560
 Higher compression ratios shrink the encoded payload dramatically while sustaining fast table-driven encode and decode speeds.
 

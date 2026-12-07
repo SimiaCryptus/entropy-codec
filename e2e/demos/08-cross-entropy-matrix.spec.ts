@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   demoClick,
@@ -8,6 +10,25 @@ import {
   showOutroSplash,
   type EpisodeContext,
 } from "../fixtures/demoHarness";
+
+const CROSS_ENTROPY_REPORT = JSON.parse(
+  readFileSync(path.resolve(import.meta.dirname, "..", "..", "library", "cross-entropy.json"), "utf8"),
+) as {
+  corpora: unknown[];
+  models: unknown[];
+  summary?: {
+    corpus_count?: number;
+    model_count?: number;
+    evaluations?: number;
+  };
+};
+
+const CORPUS_COUNT =
+  CROSS_ENTROPY_REPORT.summary?.corpus_count ?? CROSS_ENTROPY_REPORT.corpora.length;
+const MODEL_COUNT =
+  CROSS_ENTROPY_REPORT.summary?.model_count ?? CROSS_ENTROPY_REPORT.models.length;
+const EVALUATION_COUNT =
+  CROSS_ENTROPY_REPORT.summary?.evaluations ?? MODEL_COUNT * CORPUS_COUNT;
 
 const NARRATION = {
   openMatrix:
@@ -65,8 +86,8 @@ test("Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap
     badge: "Episode 8",
     title: "Model Cross-Entropy Matrix",
     subtitle:
-      "Inspect 2,158 cross-corpus evaluations H(Corpus, Model) across all 166 codecs and 13 domains.",
-    commands: ["166 × 13 Matrix", "100% Domain ID", "KL Excess Bits", "Leaderboard"],
+      `Inspect ${EVALUATION_COUNT.toLocaleString("en-US")} cross-corpus evaluations H(Corpus, Model) across all ${MODEL_COUNT} codecs and ${CORPUS_COUNT} domains.`,
+    commands: [`${MODEL_COUNT} × ${CORPUS_COUNT} Matrix`, "100% Domain ID", "KL Excess Bits", "Leaderboard"],
   });
 
   await page.goto(`${appUrl}/library/cross-entropy.html`);
@@ -87,11 +108,11 @@ test("Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap
     await demoClick(page, page.locator("#ce-matrix-tbody tr").first(), paced, 400);
   });
   await expect(page.locator("#ce-inspector")).toBeVisible();
-  await expect(page.locator("#ce-insp-bars .ce-bar-card")).toHaveCount(13);
+  await expect(page.locator("#ce-insp-bars .ce-bar-card")).toHaveCount(CORPUS_COUNT);
   await demo.capture(
     page,
     "02-model-profile-inspector",
-    "Per-model cross-corpus profile inspector showing bits/byte across all 13 domains.",
+    `Per-model cross-corpus profile inspector showing bits/byte across all ${CORPUS_COUNT} domains.`,
   );
 
   await narrator.speakDuring(page, NARRATION.switchMetric, async () => {
@@ -111,11 +132,11 @@ test("Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap
     await demoClick(page, page.locator('button[data-view="domain"]'), paced, 400);
   });
   await expect(page.locator("#view-domain")).toBeVisible();
-  await expect(page.locator("#ce-domain-tbody tr")).toHaveCount(13);
+  await expect(page.locator("#ce-domain-tbody tr")).toHaveCount(CORPUS_COUNT);
   await demo.capture(
     page,
     "04-domain-domain-matrix",
-    "13 × 13 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.",
+    `${CORPUS_COUNT} × ${CORPUS_COUNT} Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.`,
   );
 
   await narrator.speakDuring(page, NARRATION.leaderboard, async () => {

@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 8 — Model Cross-Entropy Matrix</title>
+  <meta name="demo-duration" content="60.3s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="5" />
   <link rel="stylesheet" href="../../demo.css" />
 </head>
 <body>
@@ -15,18 +18,43 @@
       </div>
       <h1>Episode 8 — Model Cross-Entropy Matrix</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-06T22:09:59.982Z</li>
-        <li><strong>Tests:</strong> 0/1 passed, 1 failed</li>
-        <li><strong>Screenshots:</strong> 1</li>
+        <li><strong>Generated:</strong> 2026-12-07T00:37:01.810Z</li>
+        <li><strong>Tests:</strong> 1/1 passed</li>
+        <li><strong>Screenshots:</strong> 5</li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (60.3s, 5 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
   </header>
   <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
     <section class="report-section">
-      <h2>1. Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard) <span class="status-badge failed">FAIL (53.9s)</span></h2>
+      <h2>1. Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard) <span class="status-badge passed">PASS (59.9s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs.</figcaption>
           <img src="screenshots/01-01-model-corpus-matrix.png" alt="Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Per-model cross-corpus profile inspector showing bits/byte across all 15 domains.</figcaption>
+          <img src="screenshots/02-02-model-profile-inspector.png" alt="Per-model cross-corpus profile inspector showing bits/byte across all 15 domains." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs.</figcaption>
+          <img src="screenshots/03-03-excess-bits-bpe.png" alt="Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.</figcaption>
+          <img src="screenshots/04-04-domain-domain-matrix.png" alt="15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Corpus Leaderboard ranking all models on Rust source code by cross-entropy.</figcaption>
+          <img src="screenshots/05-05-corpus-leaderboard.png" alt="Corpus Leaderboard ranking all models on Rust source code by cross-entropy." loading="lazy" />
         </figure>
     </section>
   </main>

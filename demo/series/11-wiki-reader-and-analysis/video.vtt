@@ -1,26 +1,26 @@
 WEBVTT
 
 1
-00:00:02.787 --> 00:00:15.267
+00:00:02.982 --> 00:00:15.462
 The WebAssembly Wiki Reader decodes compressed self-extracting Wikipedia articles directly in the browser using ecdc.wasm, displaying live compression telemetry, infoboxes, and wikilinks.
 
 2
-00:00:15.856 --> 00:00:27.536
+00:00:16.061 --> 00:00:27.741
 Clicking any wikilink or searching the index decodes the target article on demand. Switching to Raw Source reveals the underlying wikitext restored bit-for-bit from the compressed stream.
 
 3
-00:00:28.117 --> 00:00:38.997
+00:00:28.325 --> 00:00:39.205
 Opening the Pareto Plot tab runs a live cross-product benchmark in the browser, encoding and decoding this exact article across the Codec Library plus the archive's own codec.
 
 4
-00:00:39.603 --> 00:00:53.603
+00:00:39.815 --> 00:00:53.815
 As results stream in, the interactive chart traces the live Pareto frontier between compression ratio and throughput. Clicking any codec inspects its dominance metrics and lets us compare axes like Bits per Byte versus Decode Speed.
 
 5
-00:00:54.202 --> 00:01:04.442
+00:00:54.422 --> 00:01:04.662
 One click sends the Pareto-optimal codecs straight into the Token Histogram tab, plotting each codec's encoded token bit-length distribution with vertical dashed mean-bit markers.
 
 6
-00:01:05.062 --> 00:01:17.302
+00:01:05.285 --> 00:01:17.525
 Switching to the Tokenizers preset compares Bytes, BPE, and Words codecs side by side across Overlay, Grouped Bars, and native ecdc.wasm SVG histogram cards.
 
