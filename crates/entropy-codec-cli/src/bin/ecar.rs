@@ -50,16 +50,25 @@ OPTIONS (pack / convert-tar):
 
 OPTIONS (optimize / em-refine):
   -o, --output <path>        Compacted refined .ecar output path (omit to atomically replace input)
-  --iters <N>                Max EM refinement iterations (default: 3)
-  --order <k>                Markov order for successor codecs (default: 3)
-  --max-states <n>           Max Markov states for successor codecs (default: 2048)
-  --strategy <name>          Successor codec strategy: range (default), huffman, arith
-  --lz77 / --no-lz77         Enable/disable LZ77 on successor codecs (default: --lz77)
+  --num-seeds <N>            Additional outlier codecs to seed from largest least-compressed files (default: 10)
+  --seed-pool <N>            Random pool size scanned for outlier seeding (default: 2000)
+  --generations, --iters <G> Expanding-sample EM generations (default: 8)
+  --sample-start <N>         Initial EM random sample size in generation 1 (default: 2000)
+  --sample-end <N>           Final EM random sample size in generation G (default: 50000)
+  --order <k>                Markov context length for seed & grown codecs (default: 6)
+  --max-states <n>           Max Markov states for grown codecs (default: 4096)
+  --max-k <K>                Max cyclic codecs K for PCA-guided multi-way discovery (default: 4)
+  --strategy <name>          Codec strategy: range (default), huffman, arith
+  --lz77 / --no-lz77         Enable/disable LZ77 on grown codecs (default: --lz77)
   --interleave / --no-interleave
                              Enable/disable symbol-level Hard EM .ecic bundle (default: enabled)
-  --sample-bytes <N>         Max plaintext bytes per cluster per iteration (default: 4194304)
-  --min-gain-bytes <N>       Early-stop threshold in saved bytes per iteration (default: 1)
+  --max-train-bytes <N>      Max plaintext bytes per cluster per generation (default: 8388608)
+  --min-cluster-files <N>    Min winning files to keep a grown codec (default: 25)
+  --workers, -j <N>          Parallel worker threads (default: CPU count, max 16)
+  --seed <U64>               Deterministic PRNG seed (default: 42)
   --verify                   Verify lossless round-trip on every in-place overwrite
+  --prune-only               Skip seeding/EM and run Global MDL backward-elimination pruning only
+  --no-mdl-gate              Keep new codecs even if payload savings <= model byte size
   -q, --quiet                Suppress progress summary
 
 OPTIONS (list):

@@ -223,7 +223,10 @@ ecdc interleave-train --codecs a.ecdc,b.ecdc --train train.txt --val val.txt \
   --out-dir ./successors -o evolved.ecic
 
 # In-place monotonic-shrink EM optimization + final compaction of an existing .ecar archive
-# (omit -o to atomically replace archive.ecar in place)
+# Seeds 10 new codecs from largest least-compressed outliers and reinforces over 8 expanding
+# random-sample EM generations (2k -> 50k articles), then applies in-place & compacts.
+# (Omit -o to atomically replace archive.ecar in place.)
 ecar optimize archive.ecar [-o archive-refined.ecar] \
-  --iters 3 --order 3 --max-states 2048 --strategy range --lz77 --interleave --verify
+  --num-seeds 10 --generations 8 --sample-start 2000 --sample-end 50000 \
+  --order 6 --max-states 2048 --strategy range --lz77 --interleave --verify
 ```

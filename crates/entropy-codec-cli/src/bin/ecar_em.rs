@@ -1,30 +1,46 @@
-//! In-place monotonic-shrink `.ecar` EM-training refinement + final compaction (`ecar em-refine`).
+//! In-place monotonic-shrink `.ecar` EM-training optimization + Global MDL pruning (`ecar optimize`).
 //!
-//! Algorithm:
-//! 1. **Copy once:** Copy `<input.ecar>` to a single working scratch file `<output>.em-work`.
-//! 2. **Seek-scan index:** Record `(data_offset, current_len, allocated_capacity)` for every
-//!    `.sfx` entry, load existing `codecs/*.{ecdc,ecic}` and alias wrappers (`0`, `1`, ...).
-//! 3. **Iterative EM Refinement:**
-//!    - Decode `.sfx` entries from the working file to gather per-codec plaintext clusters.
-//!    - Retrain successor `.ecdc` codecs per cluster + optional symbol-level Hard EM
-//!      interleaved `.ecic` (with orthogonal LZ77).
-//!    - For each `.sfx` entry, test new successor codecs; **whenever `new_sfx.len() < current_len`**
-//!      (mathematically guaranteed `<= allocated_capacity`), seek to `data_offset` and
-//!      **overwrite the slot in-place** in the working file!
-//! 4. **Final Compaction:** Prune unreferenced codecs/aliases and stream-copy only
-//!    `[data_offset .. data_offset + current_len]` of each entry into the compacted output `.ecar`.
+//! Pipeline:
+//! 1. **Copy once & fast seek-scan:** Copy `<input.ecar>` to a single working scratch file
+//!    `<output>.em-work` and index every `.sfx` entry's `(data_offset, current_len, allocated_capacity)`
+//!    probing only the first 256 bytes of each `.sfx` header, then print the Initial Codec Bank Table.
+//! 2. **Worst-Compressed Outlier Seeding (`--num-seeds`, default 10):**
+//!    - Decode a random pool (`--seed-pool`, default 2000) and train a fast order-6 base model.
+//!    - Iteratively pick the **largest, least-compressed** outlier (`score = enc * (enc / raw)`),
+//!      train a lightweight non-LZ77 order-6 seed model on it, and re-score the pool via fast
+//!      `Lockstep` `symbol_surprisal` so every seed targets a distinct regime.
+//! 3. **Fast Surprisal-Clustered Expanding-Sample EM (`--generations`, default 8, `2k -> 50k`):**
+//!    - Geometrically expand the random sample each generation.
+//!    - **E-step (parallel fast surprisal):** Assign every sampled article to its lowest-surprisal
+//!      cluster codec among the EM bank (so immature seeds actually grow into large, homogeneous
+//!      domain clusters instead of starving against a 4096-state existing codec!).
+//!    - **Cross-codec PCA:** Log `eff_dim_95` and merge/prune near-duplicate clusters (`cos > 0.97`).
+//!    - **M-step (parallel):** Retrain each cluster at `--order 6` on its attributed articles.
+//! 4. **Mature Compilation + PCA-Guided Interleaved Discovery:**
+//!    - Compile every surviving EM cluster as a full `--order 6`, `--max-states` (default 4096)
+//!      codec with 64 KiB / 512-match LZ77 (matching/beating existing archive codecs).
+//!    - Also run `InterleavedOptimizer` over the non-LZ77 continuous cluster models to build a
+//!      PCA-discovered multi-way `.ecic` (with 64 KiB orthogonal LZ77) for mixed-regime articles.
+//! 5. **Fast Pre-Screened Full-Archive In-Place Overwrite (`[apply]`):**
+//!    - Pre-screen all candidates per article via fast `symbol_surprisal` (top-2 candidates) and
+//!      run full encoding only on the top-2, overwriting in-place whenever `new_sfx < current_len`.
+//! 6. **Global MDL Backward-Elimination Pruning & Compaction:**
+//!    - Prune ANY codec (new or existing) whose `model_bytes > migration_payload_delta`, print
+//!      the Final Codec Bank Table, and stream-compact into `<output.ecar>`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Instant;
 
 use entropy_codec::{
     decode_varint, encode_archive_header, encode_archive_record_header, parse_archive_header,
-    train_filename_codec, train_successor_codecs_bytes, CodeStrategy, CodecConfig, CompiledCodec,
-    EmMode, EmTrainConfig, Framing, InterleaveContextPolicy, InterleavedCodec, Lz77Config,
-    MarkovConfig, MarkovTrainer, ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN,
+    train_filename_codec, CodeStrategy, CodecConfig, CompiledCodec, CostTable, Framing,
+    InterleaveContextPolicy, InterleavedCodec, InterleavedOptimizer, Lz77Config, MarkovConfig,
+    MarkovTrainer, OptimizedScheme, OptimizerConfig, PcaConfig, PcaPreprocess,
+    ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN,
 };
 
 struct TempFileGuard(PathBuf);
@@ -32,6 +48,39 @@ struct TempFileGuard(PathBuf);
 impl Drop for TempFileGuard {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Deterministic zero-dependency xorshift64* PRNG.
+struct Rng64(u64);
+
+impl Rng64 {
+    fn new(seed: u64) -> Self {
+        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+    }
+
+    #[inline]
+    fn next_u64(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    fn sample_indices_sorted(&mut self, n: usize, k: usize) -> Vec<usize> {
+        if k >= n {
+            return (0..n).collect();
+        }
+        let mut chosen = BTreeSet::new();
+        for j in (n - k)..n {
+            let t = (self.next_u64() as usize) % (j + 1);
+            if !chosen.insert(t) {
+                chosen.insert(j);
+            }
+        }
+        chosen.into_iter().collect()
     }
 }
 
@@ -88,9 +137,18 @@ struct SfxSlot {
     data_offset: u64,
     current_len: usize,
     allocated_capacity: usize,
+    orig_codec_id: String,
     codec_id: String,
     compact_shebang: bool,
     interpreter: String,
+    migrated_bytes: Option<Vec<u8>>,
+}
+
+/// High-compression LZ77 config (64 KiB window, 512 max match, matching rewrite_archive.py).
+fn high_ratio_lz77() -> Lz77Config {
+    Lz77Config::default()
+        .with_window_size(65_536)
+        .with_max_match(512)
 }
 
 fn read_varint_from_reader<R: Read>(r: &mut R) -> Result<Option<u64>, String> {
@@ -121,7 +179,7 @@ fn read_varint_from_reader<R: Read>(r: &mut R) -> Result<Option<u64>, String> {
     }
 }
 
-fn scan_ecar_records(path: &Path) -> Result<(CompiledCodec, Vec<RawRecord>), String> {
+fn scan_ecar_records(path: &Path, quiet: bool) -> Result<(CompiledCodec, Vec<RawRecord>), String> {
     let mut f = File::open(path).map_err(|e| format!("Failed to open {:?}: {e}", path))?;
     let mut prefix = [0u8; ECAR_HEADER_PREFIX_LEN];
     f.read_exact(&mut prefix)
@@ -134,7 +192,8 @@ fn scan_ecar_records(path: &Path) -> Result<(CompiledCodec, Vec<RawRecord>), Str
     let (hdr, _) = parse_archive_header(&hdr_buf).map_err(|e| e.to_string())?;
 
     let mut records = Vec::new();
-    let mut reader = BufReader::with_capacity(64 * 1024, f);
+    let mut reader = BufReader::with_capacity(128 * 1024, f);
+    let t0 = Instant::now();
     loop {
         let mut flag_b = [0u8; 1];
         match reader.read(&mut flag_b) {
@@ -171,6 +230,13 @@ fn scan_ecar_records(path: &Path) -> Result<(CompiledCodec, Vec<RawRecord>), Str
             data_offset,
             data_len,
         });
+        if !quiet && records.len() % 50_000 == 0 {
+            eprintln!(
+                "  [scan] indexed {} records ({:.1}s)...",
+                records.len(),
+                t0.elapsed().as_secs_f64()
+            );
+        }
     }
 
     Ok((hdr.name_codec, records))
@@ -196,7 +262,6 @@ fn parse_sfx_header<'a>(
     let line = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
     let payload = &raw[nl + 1..];
 
-    // Check compact alias header like `#!../../0` or `#!./0`
     if !line.contains(' ') {
         let alias = line.rsplit('/').next()?;
         if let Some(cid) = alias_to_codec.get(alias) {
@@ -205,7 +270,6 @@ fn parse_sfx_header<'a>(
         return None;
     }
 
-    // Full shebang header: `#!<interp> decode|interleave-decode --skip-shebang --codec <path>`
     let tokens: Vec<&str> = line.split_whitespace().collect();
     for (idx, &tok) in tokens.iter().enumerate() {
         if (tok == "--codec" || tok == "-c") && idx + 1 < tokens.len() {
@@ -286,18 +350,89 @@ fn parse_strategy(s: &str) -> Result<CodeStrategy, String> {
     }
 }
 
+/// Fast total surprisal in bits for a byte slice under a compiled codec (no LZ77 or range coding).
+#[inline]
+fn fast_surprisal_bits(codec: &CompiledCodec, plain: &[u8]) -> f64 {
+    let mut state = 0u32;
+    let mut total = 0.0f64;
+    for &b in plain {
+        if let Ok((bits, next_s)) = codec.symbol_surprisal(state, b as u32) {
+            total += bits;
+            state = next_s;
+        } else {
+            total += 8.0;
+        }
+    }
+    total
+}
+
+fn train_model_and_compile(
+    docs: &[&[u8]],
+    order: usize,
+    max_states: usize,
+    strategy: CodeStrategy,
+    lz77: Option<Lz77Config>,
+    min_context_count: u64,
+) -> Result<CompiledCodec, String> {
+    let mut mk_cfg = MarkovConfig::bytes(order);
+    mk_cfg.max_states = max_states;
+    mk_cfg.min_context_count = min_context_count;
+    let mut trainer = MarkovTrainer::new(mk_cfg).map_err(|e| e.to_string())?;
+    for d in docs {
+        trainer.feed_bytes(d);
+    }
+    let model = trainer.build().map_err(|e| e.to_string())?;
+    let mut ccfg = CodecConfig::huffman()
+        .with_strategy(strategy)
+        .with_framing(Framing::EosDelimited);
+    if let Some(lz) = lz77 {
+        ccfg = ccfg.with_lz77(lz);
+    }
+    CompiledCodec::compile(&model, ccfg).map_err(|e| e.to_string())
+}
+
+fn expanding_sample_size(
+    g: usize,
+    total_gens: usize,
+    start_n: usize,
+    end_n: usize,
+    max_avail: usize,
+) -> usize {
+    let s0 = start_n.min(max_avail).max(1);
+    let s1 = end_n.min(max_avail).max(s0);
+    if total_gens <= 1 || s0 == s1 {
+        return s1;
+    }
+    let frac = (g - 1) as f64 / (total_gens - 1) as f64;
+    let ratio = (s1 as f64) / (s0 as f64);
+    let val = (s0 as f64) * ratio.powf(frac);
+    (val.round() as usize).clamp(s0, s1)
+}
+
 pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     let mut input_path: Option<PathBuf> = None;
     let mut output_path: Option<PathBuf> = None;
-    let mut max_iters: usize = 3;
-    let mut order: usize = 3;
-    let mut max_states: usize = 2048;
+    let mut generations: usize = 8;
+    let mut num_seeds: usize = 10;
+    let mut seed_pool_size: usize = 2000;
+    let mut sample_start: usize = 2000;
+    let mut sample_end: usize = 50_000;
+    let mut order: usize = 6;
+    let mut max_states: usize = 4096;
+    let mut max_k: usize = 4;
     let mut strategy = CodeStrategy::Range;
     let mut use_lz77 = true;
     let mut enable_interleave = true;
-    let mut sample_bytes_per_cluster: usize = 4 * 1024 * 1024;
-    let mut min_gain_bytes: usize = 1;
+    let mut max_train_bytes: usize = 8 * 1024 * 1024;
+    let mut min_cluster_files: usize = 25;
+    let mut prng_seed: u64 = 42;
+    let mut workers: usize = thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(16);
     let mut verify = false;
+    let mut mdl_gate = true;
+    let mut prune_only = false;
     let mut quiet = false;
 
     let mut i = 0;
@@ -307,13 +442,45 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 i += 1;
                 output_path = Some(PathBuf::from(args.get(i).ok_or("Missing value for -o")?));
             }
-            "--iters" => {
+            "--generations" | "--iters" => {
                 i += 1;
-                max_iters = args
+                generations = args
                     .get(i)
-                    .ok_or("Missing value for --iters")?
+                    .ok_or("Missing value for --generations/--iters")?
                     .parse()
-                    .map_err(|_| "Invalid --iters")?;
+                    .map_err(|_| "Invalid --generations/--iters")?;
+            }
+            "--num-seeds" | "--seeds" => {
+                i += 1;
+                num_seeds = args
+                    .get(i)
+                    .ok_or("Missing value for --num-seeds")?
+                    .parse()
+                    .map_err(|_| "Invalid --num-seeds")?;
+            }
+            "--seed-pool" => {
+                i += 1;
+                seed_pool_size = args
+                    .get(i)
+                    .ok_or("Missing value for --seed-pool")?
+                    .parse()
+                    .map_err(|_| "Invalid --seed-pool")?;
+            }
+            "--sample-start" => {
+                i += 1;
+                sample_start = args
+                    .get(i)
+                    .ok_or("Missing value for --sample-start")?
+                    .parse()
+                    .map_err(|_| "Invalid --sample-start")?;
+            }
+            "--sample-end" => {
+                i += 1;
+                sample_end = args
+                    .get(i)
+                    .ok_or("Missing value for --sample-end")?
+                    .parse()
+                    .map_err(|_| "Invalid --sample-end")?;
             }
             "--order" => {
                 i += 1;
@@ -331,6 +498,15 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "Invalid --max-states")?;
             }
+            "--max-k" => {
+                i += 1;
+                max_k = args
+                    .get(i)
+                    .ok_or("Missing value for --max-k")?
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid --max-k")?
+                    .clamp(2, 8);
+            }
             "--strategy" => {
                 i += 1;
                 strategy = parse_strategy(args.get(i).ok_or("Missing value for --strategy")?)?;
@@ -339,23 +515,55 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             "--no-lz77" => use_lz77 = false,
             "--interleave" => enable_interleave = true,
             "--no-interleave" => enable_interleave = false,
-            "--sample-bytes" => {
+            "--sample-bytes" | "--max-train-bytes" => {
                 i += 1;
-                sample_bytes_per_cluster = args
+                max_train_bytes = args
                     .get(i)
-                    .ok_or("Missing value for --sample-bytes")?
+                    .ok_or("Missing value for --max-train-bytes")?
                     .parse()
-                    .map_err(|_| "Invalid --sample-bytes")?;
+                    .map_err(|_| "Invalid --max-train-bytes")?;
+            }
+            "--min-cluster-files" => {
+                i += 1;
+                min_cluster_files = args
+                    .get(i)
+                    .ok_or("Missing value for --min-cluster-files")?
+                    .parse()
+                    .map_err(|_| "Invalid --min-cluster-files")?;
+            }
+            "--seed" => {
+                i += 1;
+                prng_seed = args
+                    .get(i)
+                    .ok_or("Missing value for --seed")?
+                    .parse()
+                    .map_err(|_| "Invalid --seed")?;
+            }
+            "--workers" | "-j" => {
+                i += 1;
+                workers = args
+                    .get(i)
+                    .ok_or("Missing value for --workers")?
+                    .parse::<usize>()
+                    .map_err(|_| "Invalid --workers")?
+                    .max(1);
             }
             "--min-gain-bytes" => {
                 i += 1;
-                min_gain_bytes = args
+                let _: usize = args
                     .get(i)
                     .ok_or("Missing value for --min-gain-bytes")?
                     .parse()
                     .map_err(|_| "Invalid --min-gain-bytes")?;
             }
             "--verify" => verify = true,
+            "--no-mdl-gate" => mdl_gate = false,
+            "--mdl-gate" => mdl_gate = true,
+            "--prune-only" => {
+                prune_only = true;
+                num_seeds = 0;
+                generations = 0;
+            }
             "-q" | "--quiet" => quiet = true,
             other if other.starts_with('-') => return Err(format!("Unknown flag: {other}")),
             p => input_path = Some(PathBuf::from(p)),
@@ -372,6 +580,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         final_output_path.clone()
     };
     let t0 = Instant::now();
+    let mut rng = Rng64::new(prng_seed);
 
     let input_size = fs::metadata(&input_path)
         .map_err(|e| format!("Failed to stat {:?}: {e}", input_path))?
@@ -385,12 +594,19 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("Failed to create directory {:?}: {e}", parent))?;
         }
     }
+    if !quiet {
+        eprintln!(
+            "[init] copying {} ({:.2} MB) to working scratch file...",
+            input_path.display(),
+            input_size as f64 / 1e6
+        );
+    }
     fs::copy(&input_path, &work_path)
         .map_err(|e| format!("Failed to copy {:?} -> {:?}: {e}", input_path, work_path))?;
     let _work_guard = TempFileGuard(work_path.clone());
 
-    // 2. Seek-scan index of the working file
-    let (_orig_name_codec, records) = scan_ecar_records(&work_path)?;
+    // 2. Fast seek-scan index of the working file
+    let (_orig_name_codec, records) = scan_ecar_records(&work_path, quiet)?;
     let mut work_file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -402,7 +618,6 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     let mut codec_to_alias: BTreeMap<String, String> = BTreeMap::new();
     let mut next_alias_num: usize = 0;
 
-    // First pass over scanned metadata: load embedded codecs and alias wrappers
     for rec in &records {
         if let Some(rest) = rec.name.strip_prefix("codecs/") {
             if let Some(cid) = rest.strip_suffix(".ecdc") {
@@ -430,7 +645,16 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         return Err("No codecs/*.ecdc or codecs/*.ecic found inside archive".into());
     }
 
-    // Classify .sfx slots vs passthrough records
+    let original_codec_ids: BTreeSet<String> = codecs.keys().cloned().collect();
+    let mut run_num: usize = 1;
+    while original_codec_ids
+        .iter()
+        .any(|k| k.starts_with(&format!("opt-r{run_num}-")))
+    {
+        run_num += 1;
+    }
+    let run_prefix = format!("opt-r{run_num}");
+
     let mut sfx_slots: Vec<SfxSlot> = Vec::new();
     let mut passthrough: Vec<RawRecord> = Vec::new();
     let mut uses_compact_aliases = !alias_to_codec.is_empty();
@@ -440,10 +664,9 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             continue;
         }
         if rec.name.ends_with(".sfx") && rec.data_len > 0 {
-            let raw = read_slice_at(&mut work_file, rec.data_offset, rec.data_len as usize)?;
-            if let Some((cid, is_compact, interp, _payload)) =
-                parse_sfx_header(&raw, &alias_to_codec)
-            {
+            let hdr_probe_len = (rec.data_len as usize).min(256);
+            let probe = read_slice_at(&mut work_file, rec.data_offset, hdr_probe_len)?;
+            if let Some((cid, is_compact, interp, _)) = parse_sfx_header(&probe, &alias_to_codec) {
                 if codecs.contains_key(&cid) {
                     if is_compact {
                         uses_compact_aliases = true;
@@ -454,9 +677,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                         data_offset: rec.data_offset,
                         current_len: rec.data_len as usize,
                         allocated_capacity: rec.data_len as usize,
+                        orig_codec_id: cid.clone(),
                         codec_id: cid,
                         compact_shebang: is_compact,
                         interpreter: interp,
+                        migrated_bytes: None,
                     });
                     continue;
                 }
@@ -472,233 +697,807 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     let initial_sfx_bytes: usize = sfx_slots.iter().map(|s| s.current_len).sum();
     if !quiet {
         eprintln!(
-            "ecar em-refine: {} ({} .sfx entries, {} initial codecs, {:.2} MB sfx payload)",
+            "ecar optimize: {} ({} .sfx entries, {} initial codecs, {:.2} MB sfx payload) | order={}, states={}, seeds={}, gens={}, sample={}->{}, workers={} ({:.1}s init)",
             input_path.display(),
             sfx_slots.len(),
             codecs.len(),
-            initial_sfx_bytes as f64 / 1e6
+            initial_sfx_bytes as f64 / 1e6,
+            order,
+            max_states,
+            num_seeds,
+            generations,
+            sample_start.min(sfx_slots.len()),
+            sample_end.min(sfx_slots.len()),
+            workers,
+            t0.elapsed().as_secs_f64()
         );
+        print_codec_bank_table("Initial Codec Bank Analysis", &sfx_slots, &codecs);
     }
 
-    // 3. Iterative EM Refinement with in-place monotonic-shrink overwrites
-    let mut total_saved_bytes: usize = 0;
-    let mut total_overwrites: usize = 0;
-    let mut completed_iters: usize = 0;
-
-    for iter in 1..=max_iters {
-        completed_iters = iter;
-        // E-step: decode current working blobs and gather per-cluster training samples
-        let mut cluster_samples: BTreeMap<String, Vec<Vec<u8>>> = BTreeMap::new();
-        let mut cluster_bytes: BTreeMap<String, usize> = BTreeMap::new();
-        let mut mixed_sample: Vec<u8> = Vec::new();
-
-        for slot in &sfx_slots {
-            let raw = read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?;
-            let Some((cid, _, _, payload)) = parse_sfx_header(&raw, &alias_to_codec) else {
+    let decode_slots = |work_file: &mut File,
+                        indices: &[usize],
+                        sfx_slots: &[SfxSlot],
+                        codecs: &BTreeMap<String, CodecSlot>,
+                        alias_to_codec: &BTreeMap<String, String>|
+     -> Result<Vec<(usize, Vec<u8>, usize)>, String> {
+        let mut out = Vec::with_capacity(indices.len());
+        for &idx in indices {
+            let slot = &sfx_slots[idx];
+            let raw = read_slice_at(work_file, slot.data_offset, slot.current_len)?;
+            let Some((cid, _, _, payload)) = parse_sfx_header(&raw, alias_to_codec) else {
                 continue;
             };
             let Some(cslot) = codecs.get(&cid) else {
                 continue;
             };
-            let plain = cslot.decode_eos(payload)?;
-
-            let cur_b = cluster_bytes.entry(cid.clone()).or_insert(0);
-            if *cur_b < sample_bytes_per_cluster {
-                *cur_b += plain.len();
-                cluster_samples.entry(cid).or_default().push(plain.clone());
-            }
-            if mixed_sample.len() < 512 * 1024 {
-                mixed_sample.extend_from_slice(&plain);
-            }
-        }
-
-        // M-step: retrain successor codecs for each populated cluster (+ optional interleaved .ecic)
-        let mut new_candidate_ids: Vec<String> = Vec::new();
-        let mut non_lz_seeds: Vec<CompiledCodec> = Vec::new();
-
-        let mut mk_cfg = MarkovConfig::bytes(order);
-        mk_cfg.max_states = max_states;
-        let mut base_codec_cfg = CodecConfig::huffman()
-            .with_strategy(strategy)
-            .with_framing(Framing::EosDelimited);
-        if use_lz77 {
-            base_codec_cfg = base_codec_cfg.with_lz77(Lz77Config::default());
-        }
-
-        for (cid, docs) in &cluster_samples {
-            let total_b: usize = docs.iter().map(|d| d.len()).sum();
-            if total_b < 128 {
-                continue;
-            }
-            let mut trainer = MarkovTrainer::new(mk_cfg.clone()).map_err(|e| e.to_string())?;
-            for d in docs {
-                trainer.feed_bytes(d);
-            }
-            let model = trainer.build().map_err(|e| e.to_string())?;
-            let compiled =
-                CompiledCodec::compile(&model, base_codec_cfg.clone()).map_err(|e| e.to_string())?;
-
-            let new_cid = format!("em-r{iter}-{cid}");
-            if uses_compact_aliases {
-                let alias = next_alias_num.to_string();
-                next_alias_num += 1;
-                alias_to_codec.insert(alias.clone(), new_cid.clone());
-                codec_to_alias.insert(new_cid.clone(), alias);
-            }
-            codecs.insert(new_cid.clone(), CodecSlot::Single(compiled));
-            new_candidate_ids.push(new_cid);
-
-            // Also keep up to 3 non-LZ77 Range seeds for symbol-level interleaved EM
-            if enable_interleave && non_lz_seeds.len() < 3 {
-                let seed_cfg = CodecConfig::range().with_framing(Framing::EosDelimited);
-                if let Ok(sc) = CompiledCodec::compile(&model, seed_cfg) {
-                    non_lz_seeds.push(sc);
+            if let Ok(plain) = cslot.decode_eos(payload) {
+                if !plain.is_empty() {
+                    out.push((idx, plain, slot.current_len));
                 }
             }
         }
+        Ok(out)
+    };
 
-        // Optional symbol-level Hard EM interleaved + orthogonal LZ77 successor bundle
-        if enable_interleave && non_lz_seeds.len() >= 2 && mixed_sample.len() >= 256 {
-            let mut il_mk = MarkovConfig::bytes(order.min(3));
-            il_mk.max_states = max_states.min(1024);
-            let em_cfg = EmTrainConfig {
-                mode: EmMode::Hard,
-                max_iterations: 2,
-                context_policy: InterleaveContextPolicy::Lockstep,
-                framing: Framing::EosDelimited,
-                lz77: if use_lz77 {
-                    Some(Lz77Config::default())
-                } else {
-                    None
-                },
-                markov_config: il_mk,
-                codec_config: CodecConfig::range().with_framing(Framing::EosDelimited),
-                ..EmTrainConfig::default()
+    // 3. Stage A: Fast Outlier Seeding (continuous order-6 models, fast surprisal re-scoring!)
+    let mut cluster_models: Vec<(String, CompiledCodec)> = Vec::new();
+    let mut pool_docs: Vec<(usize, Vec<u8>, usize)> = Vec::new();
+    let effective_seeds = if prune_only || num_seeds == 0 {
+        0
+    } else {
+        num_seeds.min(sfx_slots.len())
+    };
+
+    if effective_seeds > 0 {
+        let t_seed = Instant::now();
+        let pool_n = seed_pool_size
+            .min(sfx_slots.len())
+            .max(effective_seeds * 4)
+            .min(sfx_slots.len());
+        let pool_indices = rng.sample_indices_sorted(sfx_slots.len(), pool_n);
+        if !quiet {
+            eprintln!(
+                "[seed] decoding random pool of {} articles to seed general + {} outlier cluster codecs (order={})...",
+                pool_indices.len(),
+                effective_seeds,
+                order
+            );
+        }
+        pool_docs = decode_slots(
+            &mut work_file,
+            &pool_indices,
+            &sfx_slots,
+            &codecs,
+            &alias_to_codec,
+        )?;
+
+        // Seed 0: general archive-wide order-6 model on the pool
+        let mut gen_slices: Vec<&[u8]> = Vec::new();
+        let mut acc = 0usize;
+        for (_, plain, _) in &pool_docs {
+            if acc + plain.len() > max_train_bytes && acc > 0 {
+                break;
+            }
+            gen_slices.push(plain.as_slice());
+            acc += plain.len();
+        }
+        let general_em = train_model_and_compile(
+            &gen_slices,
+            order,
+            max_states.min(2048),
+            strategy,
+            None,
+            4,
+        )?;
+        cluster_models.push(("general".to_string(), general_em));
+
+        // Track best per-article surprisal across all seeded cluster models (fast, no LZ77!)
+        let mut best_bits: Vec<f64> = {
+            let n_docs = pool_docs.len();
+            let chunk_sz = (n_docs + workers - 1) / workers;
+            thread::scope(|s| {
+                let mut hs = Vec::new();
+                for chunk in pool_docs.chunks(chunk_sz.max(1)) {
+                    let g_ref = &cluster_models[0].1;
+                    hs.push(s.spawn(move || {
+                        chunk
+                            .iter()
+                            .map(|(_, plain, _)| fast_surprisal_bits(g_ref, plain))
+                            .collect::<Vec<f64>>()
+                    }));
+                }
+                let mut merged = Vec::with_capacity(n_docs);
+                for h in hs {
+                    merged.extend(h.join().unwrap_or_default());
+                }
+                merged
+            })
+        };
+
+        let mut picked: BTreeSet<usize> = BTreeSet::new();
+        for s_idx in 0..effective_seeds {
+            // Pick largest, highest-surprisal (least compressed) outlier remaining in pool
+            let mut best_pos: Option<usize> = None;
+            let mut best_score = -1.0f64;
+            for (p, (_, plain, _)) in pool_docs.iter().enumerate() {
+                if picked.contains(&p) || plain.len() < 128 {
+                    continue;
+                }
+                let b = best_bits[p];
+                let raw = plain.len() as f64;
+                let score = b * (b / (raw * 8.0));
+                if score > best_score {
+                    best_score = score;
+                    best_pos = Some(p);
+                }
+            }
+            let Some(pos) = best_pos else {
+                break;
             };
-            if let Ok(em_res) = train_successor_codecs_bytes(
-                &non_lz_seeds,
-                &[mixed_sample.as_slice()],
-                &[mixed_sample.as_slice()],
-                &em_cfg,
-            ) {
-                if let Some(ic) = em_res.interleaved {
-                    let new_cid = format!("em-r{iter}-interleaved");
-                    if uses_compact_aliases {
-                        let alias = next_alias_num.to_string();
-                        next_alias_num += 1;
-                        alias_to_codec.insert(alias.clone(), new_cid.clone());
-                        codec_to_alias.insert(new_cid.clone(), alias);
-                    }
-                    codecs.insert(new_cid.clone(), CodecSlot::Interleaved(ic));
-                    new_candidate_ids.push(new_cid);
-                }
-            }
-        }
-
-        if new_candidate_ids.is_empty() {
-            break;
-        }
-
-        // In-place monotonic-shrink overwrite pass over the working file!
-        let mut saved_iter: usize = 0;
-        let mut overwritten_iter: usize = 0;
-        let total_slots = sfx_slots.len();
-
-        for (slot_idx, slot) in sfx_slots.iter_mut().enumerate() {
-            let raw = read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?;
-            let Some((cur_cid, _, _, cur_payload)) = parse_sfx_header(&raw, &alias_to_codec) else {
-                continue;
-            };
-            let Some(cur_codec) = codecs.get(&cur_cid) else {
-                continue;
-            };
-            let plain = cur_codec.decode_eos(cur_payload)?;
-
-            let mut best_cid: Option<String> = None;
-            let mut best_sfx: Option<Vec<u8>> = None;
-            let mut best_payload: Option<Vec<u8>> = None;
-
-            for cand_id in &new_candidate_ids {
-                let cand_codec = &codecs[cand_id];
-                let enc = cand_codec.encode_eos(&plain)?;
-                let hdr = if slot.compact_shebang {
-                    let alias = &codec_to_alias[cand_id];
-                    make_compact_shebang(&slot.name, alias)
-                } else {
-                    make_full_shebang(&slot.interpreter, cand_id, cand_codec.is_interleaved())
-                };
-                let total_len = hdr.len() + enc.len();
-                let current_best_len = best_sfx.as_ref().map(|v| v.len()).unwrap_or(slot.current_len);
-                if total_len < current_best_len {
-                    let mut buf = Vec::with_capacity(total_len);
-                    buf.extend_from_slice(&hdr);
-                    buf.extend_from_slice(&enc);
-                    best_cid = Some(cand_id.clone());
-                    best_sfx = Some(buf);
-                    best_payload = Some(enc);
-                }
-            }
-
-            // Guaranteed-capacity in-place overwrite!
-            if let (Some(new_cid), Some(new_sfx), Some(new_payload)) =
-                (best_cid, best_sfx, best_payload)
-            {
-                debug_assert!(new_sfx.len() < slot.current_len);
-                debug_assert!(new_sfx.len() <= slot.allocated_capacity);
-
-                if verify {
-                    let dec = codecs[&new_cid].decode_eos(&new_payload)?;
-                    if dec != plain {
-                        return Err(format!(
-                            "Lossless verification failed for '{}' under '{}'",
-                            slot.name, new_cid
-                        ));
-                    }
-                }
-
-                work_file
-                    .seek(SeekFrom::Start(slot.data_offset))
-                    .map_err(|e| format!("In-place seek error: {e}"))?;
-                work_file
-                    .write_all(&new_sfx)
-                    .map_err(|e| format!("In-place overwrite error: {e}"))?;
-
-                saved_iter += slot.current_len - new_sfx.len();
-                slot.current_len = new_sfx.len();
-                slot.codec_id = new_cid;
-                overwritten_iter += 1;
-            }
-
-            if !quiet && total_slots >= 5000 && (slot_idx + 1) % 10_000 == 0 {
+            picked.insert(pos);
+            let (slot_idx, ref seed_plain, _) = pool_docs[pos];
+            let old_bpb = best_bits[pos] / (seed_plain.len() as f64);
+            let seed_m = train_model_and_compile(
+                &[seed_plain.as_slice()],
+                order,
+                max_states.min(1024),
+                strategy,
+                None,
+                2,
+            )?;
+            let new_bpb = fast_surprisal_bits(&seed_m, seed_plain) / (seed_plain.len() as f64);
+            if !quiet {
                 eprintln!(
-                    "  [iter {iter}] {}/{} entries checked ({overwritten_iter} improved, saved {:.2} MB so far)",
-                    slot_idx + 1,
-                    total_slots,
-                    saved_iter as f64 / 1e6
+                    "  [seed {}/{}] '{}' (raw={} B, surprisal {:.2} -> {:.2} bpb)",
+                    s_idx + 1,
+                    effective_seeds,
+                    sfx_slots[slot_idx].name,
+                    seed_plain.len(),
+                    old_bpb,
+                    new_bpb
                 );
             }
-        }
 
-        work_file.flush().map_err(|e| format!("Flush error: {e}"))?;
-        total_saved_bytes += saved_iter;
-        total_overwrites += overwritten_iter;
+            // Fast parallel surprisal re-scoring so next seed targets a different regime!
+            let n_docs = pool_docs.len();
+            let chunk_sz = (n_docs + workers - 1) / workers;
+            let new_bits: Vec<f64> = thread::scope(|s| {
+                let mut hs = Vec::new();
+                for chunk in pool_docs.chunks(chunk_sz.max(1)) {
+                    let m_ref = &seed_m;
+                    hs.push(s.spawn(move || {
+                        chunk
+                            .iter()
+                            .map(|(_, plain, _)| fast_surprisal_bits(m_ref, plain))
+                            .collect::<Vec<f64>>()
+                    }));
+                }
+                let mut merged = Vec::with_capacity(n_docs);
+                for h in hs {
+                    merged.extend(h.join().unwrap_or_default());
+                }
+                merged
+            });
+            for (p, &nb) in new_bits.iter().enumerate() {
+                if nb < best_bits[p] {
+                    best_bits[p] = nb;
+                }
+            }
+
+            cluster_models.push((format!("s{s_idx}"), seed_m));
+        }
 
         if !quiet {
             eprintln!(
-                "  iter {iter}: overwritten={overwritten_iter}/{} entries | saved {saved_iter} B in-place",
-                sfx_slots.len()
+                "[seed] initialized {} EM cluster models (1 general + {} outlier seeds) in {:.1}s",
+                cluster_models.len(),
+                cluster_models.len().saturating_sub(1),
+                t_seed.elapsed().as_secs_f64()
             );
-        }
-
-        if saved_iter < min_gain_bytes {
-            break;
         }
     }
 
-    // 4. Final Compaction / Rewrite Pass (pruning unreferenced codecs & removing slack bytes)
+    // 4. Stage B: Fast Surprisal-Clustered Expanding-Sample EM (`2k -> 50k`, 8 generations)
+    //    Partitioning the sample *among the EM clusters themselves* lets every outlier seed
+    //    attract thousands of matching articles and mature into a high-order domain specialist!
+    let mut final_cluster_docs: Vec<(String, Vec<Vec<u8>>)> = Vec::new();
+    for gen in 1..=generations {
+        if cluster_models.is_empty() {
+            break;
+        }
+        let t_gen = Instant::now();
+        let samp_n = expanding_sample_size(
+            gen,
+            generations,
+            sample_start,
+            sample_end,
+            sfx_slots.len(),
+        );
+        let samp_indices = rng.sample_indices_sorted(sfx_slots.len(), samp_n);
+        if !quiet {
+            eprintln!(
+                "[gen {}/{}] decoding {} sampled articles ({} EM clusters)...",
+                gen,
+                generations,
+                samp_indices.len(),
+                cluster_models.len()
+            );
+        }
+        let samp_docs = decode_slots(
+            &mut work_file,
+            &samp_indices,
+            &sfx_slots,
+            &codecs,
+            &alias_to_codec,
+        )?;
+        if samp_docs.is_empty() {
+            break;
+        }
+
+        // Parallel fast surprisal E-step across all EM cluster models (~10x faster than LZ77!)
+        let n_docs = samp_docs.len();
+        let chunk_sz = (n_docs + workers - 1) / workers;
+        let assign: Vec<(usize, f64, f64)> = thread::scope(|s| {
+            let mut hs = Vec::new();
+            for chunk in samp_docs.chunks(chunk_sz.max(1)) {
+                let cm_ref = &cluster_models;
+                hs.push(s.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    for (_, plain, _) in chunk {
+                        let base_b = fast_surprisal_bits(&cm_ref[0].1, plain);
+                        let mut best_k = 0usize;
+                        let mut best_b = base_b;
+                        for (k, (_, m)) in cm_ref.iter().enumerate().skip(1) {
+                            let b = fast_surprisal_bits(m, plain);
+                            if b < best_b {
+                                best_b = b;
+                                best_k = k;
+                            }
+                        }
+                        local.push((best_k, best_b, base_b));
+                    }
+                    local
+                }));
+            }
+            let mut merged = Vec::with_capacity(n_docs);
+            for h in hs {
+                merged.extend(h.join().unwrap_or_default());
+            }
+            merged
+        });
+
+        let k_cur = cluster_models.len();
+        let mut cluster_pos: Vec<Vec<usize>> = vec![Vec::new(); k_cur];
+        let mut total_raw = 0usize;
+        let mut total_base_bits = 0.0f64;
+        let mut total_best_bits = 0.0f64;
+        for (dp, &(wk, bb, base_b)) in assign.iter().enumerate() {
+            total_raw += samp_docs[dp].1.len();
+            total_base_bits += base_b;
+            total_best_bits += bb;
+            cluster_pos[wk].push(dp);
+        }
+
+        // Dynamic pruning threshold scaled to sample size
+        let dyn_min = min_cluster_files.min((n_docs / 100).max(5));
+        let mut train_jobs: Vec<(String, Vec<usize>)> = Vec::new();
+        let mut pruned = 0usize;
+        for (k, pos_list) in cluster_pos.into_iter().enumerate() {
+            if k > 0 && pos_list.len() < dyn_min {
+                pruned += 1;
+                continue;
+            }
+            if !pos_list.is_empty() {
+                train_jobs.push((cluster_models[k].0.clone(), pos_list));
+            }
+        }
+
+        // Parallel M-step: retrain each surviving cluster at full `order`
+        let em_states = if gen == generations {
+            max_states
+        } else {
+            max_states.min(2048)
+        };
+        let retrained: Vec<(String, Result<CompiledCodec, String>)> = thread::scope(|s| {
+            let mut hs = Vec::new();
+            for (tag, pos_list) in &train_jobs {
+                let samp_ref = &samp_docs;
+                hs.push(s.spawn(move || {
+                    let mut slices: Vec<&[u8]> = Vec::new();
+                    let mut acc = 0usize;
+                    for &dp in pos_list {
+                        let b = samp_ref[dp].1.as_slice();
+                        if acc + b.len() > max_train_bytes && acc > 0 {
+                            break;
+                        }
+                        slices.push(b);
+                        acc += b.len();
+                    }
+                    let res = train_model_and_compile(&slices, order, em_states, strategy, None, 3);
+                    (tag.clone(), res)
+                }));
+            }
+            hs.into_iter()
+                .map(|h| h.join().expect("EM M-step worker panicked"))
+                .collect()
+        });
+
+        let mut next_models: Vec<(String, CompiledCodec)> = Vec::new();
+        let mut next_job_positions: Vec<Vec<usize>> = Vec::new();
+        for ((tag, res), (_, pos_list)) in retrained.into_iter().zip(train_jobs.into_iter()) {
+            if let Ok(m) = res {
+                next_models.push((tag, m));
+                next_job_positions.push(pos_list);
+            }
+        }
+
+        // Cross-codec PCA redundancy check & deduplication (cos > 0.97 in PC loading space)
+        let mut pca_deduped = 0usize;
+        let mut pca_dim95 = 0usize;
+        let mut pc1_pct = 0.0f64;
+        let mut pc2_pct = 0.0f64;
+        if next_models.len() >= 2 {
+            let mut pca_sample = Vec::new();
+            for (_, plain, _) in samp_docs.iter().take(64) {
+                if pca_sample.len() + plain.len() > 64 * 1024 && !pca_sample.is_empty() {
+                    break;
+                }
+                pca_sample.extend_from_slice(plain);
+            }
+            if pca_sample.len() >= 256 {
+                let bank_vec: Vec<CompiledCodec> =
+                    next_models.iter().map(|(_, m)| m.clone()).collect();
+                if let Ok(table) = CostTable::from_bytes(&bank_vec, &pca_sample) {
+                    let pca = table.run_pca(&PcaConfig {
+                        preprocess: PcaPreprocess::RowCentered,
+                        window_size: 16,
+                        max_components: 6,
+                        compute_scores: false,
+                    });
+                    pca_dim95 = pca.effective_dimensions(0.95);
+                    pc1_pct = pca.explained_variance_ratio.first().copied().unwrap_or(0.0) * 100.0;
+                    pc2_pct = pca.explained_variance_ratio.get(1).copied().unwrap_or(0.0) * 100.0;
+                    let rank = pca.rank();
+                    if rank >= 1 {
+                        let mut keep = vec![true; next_models.len()];
+                        for a in 0..next_models.len() {
+                            if !keep[a] {
+                                continue;
+                            }
+                            let la = &pca.codec_loadings[a];
+                            let na: f64 = la.iter().map(|&v| v * v).sum::<f64>().sqrt();
+                            if na < 1e-9 {
+                                continue;
+                            }
+                            for b in (a + 1)..next_models.len() {
+                                if !keep[b] {
+                                    continue;
+                                }
+                                let lb = &pca.codec_loadings[b];
+                                let nb: f64 = lb.iter().map(|&v| v * v).sum::<f64>().sqrt();
+                                if nb < 1e-9 {
+                                    continue;
+                                }
+                                let dot: f64 = la.iter().zip(lb.iter()).map(|(&x, &y)| x * y).sum();
+                                if dot / (na * nb) > 0.975 {
+                                    keep[b] = false;
+                                    pca_deduped += 1;
+                                }
+                            }
+                        }
+                        if pca_deduped > 0 {
+                            let mut fm = Vec::new();
+                            let mut fp = Vec::new();
+                            for ((m, p), k_flag) in next_models
+                                .into_iter()
+                                .zip(next_job_positions.into_iter())
+                                .zip(keep.into_iter())
+                            {
+                                if k_flag {
+                                    fm.push(m);
+                                    fp.push(p);
+                                }
+                            }
+                            next_models = fm;
+                            next_job_positions = fp;
+                        }
+                    }
+                }
+            }
+        }
+
+        let base_bpb = total_base_bits / total_raw.max(1) as f64;
+        let best_bpb = total_best_bits / total_raw.max(1) as f64;
+        let gain_pct = 100.0 * (base_bpb - best_bpb) / base_bpb.max(1e-9);
+        if !quiet {
+            eprintln!(
+                "  [gen {}/{}] sample={} | surprisal {:.3} -> {:.3} bpb ({:+.2}% gain) | clusters={} (pruned {}, pca_dedup {}) | PCA dim95={} (PC1={:.1}% PC2={:.1}%) | {:.1}s",
+                gen,
+                generations,
+                n_docs,
+                base_bpb,
+                best_bpb,
+                gain_pct,
+                next_models.len(),
+                pruned,
+                pca_deduped,
+                pca_dim95,
+                pc1_pct,
+                pc2_pct,
+                t_gen.elapsed().as_secs_f64()
+            );
+            let mut parts = Vec::new();
+            for ((tag, _), pos_list) in next_models.iter().zip(next_job_positions.iter()) {
+                parts.push(format!("{tag}:{}", pos_list.len()));
+            }
+            eprintln!("    clusters: {}", parts.join(" | "));
+        }
+
+        if gen == generations {
+            // Save final cluster training docs (capped at max_train_bytes per cluster) for full LZ77 compilation
+            final_cluster_docs.clear();
+            for ((tag, _), pos_list) in next_models.iter().zip(next_job_positions.iter()) {
+                let mut docs_vec = Vec::new();
+                let mut acc = 0usize;
+                for &dp in pos_list {
+                    let d = &samp_docs[dp].1;
+                    if acc + d.len() > max_train_bytes && acc > 0 {
+                        break;
+                    }
+                    docs_vec.push(d.clone());
+                    acc += d.len();
+                }
+                final_cluster_docs.push((tag.clone(), docs_vec));
+            }
+        }
+
+        cluster_models = next_models;
+    }
+
+    // 4b. Compile mature order-6, max_states (4096) cluster codecs with 64K LZ77
+    //     + PCA-guided multi-way InterleavedCodec (.ecic) with 64K orthogonal LZ77!
+    let mut new_apply_candidates: Vec<(String, Option<CompiledCodec>)> = Vec::new();
+    let lz_cfg_opt = if use_lz77 { Some(high_ratio_lz77()) } else { None };
+
+    if !final_cluster_docs.is_empty() {
+        let t_comp = Instant::now();
+        if !quiet {
+            eprintln!(
+                "[compile] compiling {} mature order-{} ({} states, lz77={}) cluster codecs in parallel...",
+                final_cluster_docs.len(),
+                order,
+                max_states,
+                use_lz77
+            );
+        }
+        let compiled_clusters: Vec<(String, Result<CompiledCodec, String>)> = thread::scope(|s| {
+            let mut hs = Vec::new();
+            for (tag, docs_vec) in &final_cluster_docs {
+                hs.push(s.spawn(move || {
+                    let slices: Vec<&[u8]> = docs_vec.iter().map(|v| v.as_slice()).collect();
+                    let res = train_model_and_compile(
+                        &slices,
+                        order,
+                        max_states,
+                        strategy,
+                        lz_cfg_opt,
+                        3,
+                    );
+                    (tag.clone(), res)
+                }));
+            }
+            hs.into_iter()
+                .map(|h| h.join().expect("compile worker panicked"))
+                .collect()
+        });
+
+        for ((tag, res), (_, surp_model)) in
+            compiled_clusters.into_iter().zip(cluster_models.iter())
+        {
+            if let Ok(c) = res {
+                let cid = format!("{run_prefix}-o{order}-{tag}");
+                if uses_compact_aliases && !codec_to_alias.contains_key(&cid) {
+                    let alias = next_alias_num.to_string();
+                    next_alias_num += 1;
+                    alias_to_codec.insert(alias.clone(), cid.clone());
+                    codec_to_alias.insert(cid.clone(), alias);
+                }
+                codecs.insert(cid.clone(), CodecSlot::Single(c));
+                new_apply_candidates.push((cid, Some(surp_model.clone())));
+            }
+        }
+        if !quiet {
+            eprintln!(
+                "  [compile] ready {} cluster codecs in {:.1}s",
+                new_apply_candidates.len(),
+                t_comp.elapsed().as_secs_f64()
+            );
+        }
+    }
+
+    // PCA-guided multi-way InterleavedOptimizer discovery over continuous cluster models
+    let mut pca_multiway_ids: Vec<String> = Vec::new();
+    if enable_interleave && cluster_models.len() >= 2 && !pool_docs.is_empty() {
+        let t_pca = Instant::now();
+        let opt_bank: Vec<CompiledCodec> = cluster_models.iter().map(|(_, m)| m.clone()).collect();
+        let mut disc_sample = Vec::new();
+        for (_, plain, _) in pool_docs.iter().take(64) {
+            if disc_sample.len() + plain.len() > 128 * 1024 && !disc_sample.is_empty() {
+                break;
+            }
+            disc_sample.extend_from_slice(plain);
+        }
+        if disc_sample.len() >= 256 {
+            let opt_cfg = OptimizerConfig {
+                max_k: max_k.min(opt_bank.len()),
+                framing: Framing::EosDelimited,
+                context_policy: InterleaveContextPolicy::Lockstep,
+                lz77: lz_cfg_opt,
+                pca_config: PcaConfig {
+                    preprocess: PcaPreprocess::RowCentered,
+                    window_size: 16,
+                    max_components: 8,
+                    compute_scores: false,
+                },
+                ..OptimizerConfig::default()
+            };
+            if let Ok(opt_res) =
+                InterleavedOptimizer::optimize_bytes(&opt_bank, &disc_sample, &opt_cfg)
+            {
+                if let OptimizedScheme::Interleaved {
+                    codec_indices,
+                    codec,
+                } = opt_res.scheme
+                {
+                    let cid = format!("{run_prefix}-pca-k{}", codec_indices.len());
+                    if uses_compact_aliases && !codec_to_alias.contains_key(&cid) {
+                        let alias = next_alias_num.to_string();
+                        let _ = next_alias_num;
+                        alias_to_codec.insert(alias.clone(), cid.clone());
+                        codec_to_alias.insert(cid.clone(), alias);
+                    }
+                    if !quiet {
+                        eprintln!(
+                            "[pca-discover] built {} (K={}, golomb_k={}, lz77={}, eff_dim_95={}) | sample {} B -> {} B (saved {} B vs best single, {:.1}s)",
+                            cid,
+                            codec_indices.len(),
+                            codec.config().length_golomb_k,
+                            codec.config().lz77.is_some(),
+                            opt_res.pca.effective_dimensions(0.95),
+                            opt_res.best_single_bytes,
+                            opt_res.encoded_bytes,
+                            opt_res.net_savings_bytes,
+                            t_pca.elapsed().as_secs_f64()
+                        );
+                    }
+                    codecs.insert(cid.clone(), CodecSlot::Interleaved(codec));
+                    pca_multiway_ids.push(cid);
+                }
+            }
+        }
+    }
+
+    // 5. Stage C: Fast Surprisal-Pre-Screened Full-Archive In-Place Overwrite Pass
+    let mut total_saved_bytes: usize = 0;
+    let mut total_overwrites: usize = 0;
+    let total_slots = sfx_slots.len();
+    let t_apply = Instant::now();
+
+    if !new_apply_candidates.is_empty() || !pca_multiway_ids.is_empty() {
+        if !quiet {
+            eprintln!(
+                "[apply] evaluating {} cluster + {} PCA interleaved codecs across all {} entries (top-2 pre-screen, {} workers)...",
+                new_apply_candidates.len(),
+                pca_multiway_ids.len(),
+                total_slots,
+                workers
+            );
+        }
+
+        let batch_size = 1024usize;
+        let mut last_log = Instant::now();
+
+        for batch_start in (0..total_slots).step_by(batch_size) {
+            let batch_end = (batch_start + batch_size).min(total_slots);
+            let mut batch_raws: Vec<(usize, Vec<u8>)> = Vec::with_capacity(batch_end - batch_start);
+            for idx in batch_start..batch_end {
+                let slot = &sfx_slots[idx];
+                let raw = read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?;
+                batch_raws.push((idx, raw));
+            }
+
+            let b_len = batch_raws.len();
+            let chunk_sz = (b_len + workers - 1) / workers;
+            let winners: Vec<Result<Option<(usize, String, Vec<u8>)>, String>> = thread::scope(|s| {
+                let mut handles = Vec::new();
+                for chunk in batch_raws.chunks(chunk_sz.max(1)) {
+                    let slots_ref = &sfx_slots;
+                    let codecs_ref = &codecs;
+                    let cands_ref = &new_apply_candidates;
+                    let multi_ref = &pca_multiway_ids;
+                    let a2c_ref = &alias_to_codec;
+                    let c2a_ref = &codec_to_alias;
+                    handles.push(s.spawn(move || {
+                        let mut local = Vec::with_capacity(chunk.len());
+                        for (idx, raw) in chunk {
+                            let slot = &slots_ref[*idx];
+                            let Some((cur_cid, _, _, cur_payload)) =
+                                parse_sfx_header(raw, a2c_ref)
+                            else {
+                                local.push(Ok(None));
+                                continue;
+                            };
+                            let Some(cur_codec) = codecs_ref.get(&cur_cid) else {
+                                local.push(Ok(None));
+                                continue;
+                            };
+                            let plain = match cur_codec.decode_eos(cur_payload) {
+                                Ok(p) => p,
+                                Err(e) => {
+                                    local.push(Err(format!(
+                                        "decode failed for '{}' (codec='{}', sfx_len={}, payload_len={}): {}",
+                                        slot.name, cur_cid, raw.len(), cur_payload.len(), e
+                                    )));
+                                    continue;
+                                }
+                            };
+
+                            // Fast surprisal pre-screen to pick top-2 cluster codecs
+                            let mut scored: Vec<(usize, f64)> = Vec::with_capacity(cands_ref.len());
+                            for (ci, (_, surp_opt)) in cands_ref.iter().enumerate() {
+                                let b = if let Some(sm) = surp_opt {
+                                    fast_surprisal_bits(sm, &plain)
+                                } else {
+                                    0.0
+                                };
+                                scored.push((ci, b));
+                            }
+                            scored.sort_by(|a, b| a.1.total_cmp(&b.1));
+                            scored.truncate(2);
+
+                            let mut best_cid: Option<String> = None;
+                            let mut best_sfx: Option<Vec<u8>> = None;
+                            let mut best_payload: Option<Vec<u8>> = None;
+
+                            // Test top-2 cluster codecs + any PCA multi-way .ecic
+                            let try_ids = scored
+                                .into_iter()
+                                .map(|(ci, _)| cands_ref[ci].0.as_str())
+                                .chain(multi_ref.iter().map(|s| s.as_str()));
+
+                            for cid in try_ids {
+                                let cand_codec = &codecs_ref[cid];
+                                let Ok(enc) = cand_codec.encode_eos(&plain) else {
+                                    continue;
+                                };
+                                let hdr = if slot.compact_shebang {
+                                    make_compact_shebang(&slot.name, &c2a_ref[cid])
+                                } else {
+                                    make_full_shebang(
+                                        &slot.interpreter,
+                                        cid,
+                                        cand_codec.is_interleaved(),
+                                    )
+                                };
+                                let tot = hdr.len() + enc.len();
+                                let cur_best =
+                                    best_sfx.as_ref().map(|v| v.len()).unwrap_or(slot.current_len);
+                                if tot < cur_best {
+                                    let mut buf = Vec::with_capacity(tot);
+                                    buf.extend_from_slice(&hdr);
+                                    buf.extend_from_slice(&enc);
+                                    best_cid = Some(cid.to_string());
+                                    best_sfx = Some(buf);
+                                    best_payload = Some(enc);
+                                }
+                            }
+
+                            if let (Some(ncid), Some(nsfx), Some(npay)) =
+                                (best_cid, best_sfx, best_payload)
+                            {
+                                if verify {
+                                    match codecs_ref[&ncid].decode_eos(&npay) {
+                                        Ok(dec) if dec == plain => {}
+                                        Ok(_) => {
+                                            local.push(Err(format!(
+                                                "Lossless verification failed for '{}' under '{}'",
+                                                slot.name, ncid
+                                            )));
+                                            continue;
+                                        }
+                                        Err(e) => {
+                                            local.push(Err(e));
+                                            continue;
+                                        }
+                                    }
+                                }
+                                local.push(Ok(Some((*idx, ncid, nsfx))));
+                            } else {
+                                local.push(Ok(None));
+                            }
+                        }
+                        local
+                    }));
+                }
+                let mut merged = Vec::with_capacity(b_len);
+                for h in handles {
+                    merged.extend(h.join().expect("apply worker panicked"));
+                }
+                merged
+            });
+
+            for res in winners {
+                if let Some((idx, new_cid, new_sfx)) = res? {
+                    let slot = &mut sfx_slots[idx];
+                    debug_assert!(new_sfx.len() < slot.current_len);
+                    debug_assert!(new_sfx.len() <= slot.allocated_capacity);
+                    work_file
+                        .seek(SeekFrom::Start(slot.data_offset))
+                        .map_err(|e| format!("In-place seek error: {e}"))?;
+                    work_file
+                        .write_all(&new_sfx)
+                        .map_err(|e| format!("In-place overwrite error: {e}"))?;
+                    total_saved_bytes += slot.current_len - new_sfx.len();
+                    slot.current_len = new_sfx.len();
+                    slot.codec_id = new_cid;
+                    total_overwrites += 1;
+                }
+            }
+
+            let processed = batch_end;
+            if !quiet && (last_log.elapsed().as_secs_f64() >= 2.0 || processed == total_slots) {
+                let dt = t_apply.elapsed().as_secs_f64().max(1e-6);
+                let rate = processed as f64 / dt;
+                let eta = (total_slots - processed) as f64 / rate.max(1e-6);
+                eprintln!(
+                    "  [apply] {}/{} ({:.1}%) | {} improved | saved {:.2} MB | {:.0} entries/s | ETA {:.0}s",
+                    processed,
+                    total_slots,
+                    100.0 * processed as f64 / total_slots as f64,
+                    total_overwrites,
+                    total_saved_bytes as f64 / 1e6,
+                    rate,
+                    eta
+                );
+                last_log = Instant::now();
+            }
+        }
+        work_file.flush().map_err(|e| format!("Flush error: {e}"))?;
+    }
+
+    // 6. Stage D: Global MDL Backward-Elimination Pruning across ALL codecs (new + existing)
+    let mut rejected_new_cids: BTreeSet<String> = BTreeSet::new();
+    if mdl_gate {
+        if !quiet && total_overwrites > 0 {
+            print_codec_bank_table("Pre-Pruning Codec Bank Analysis", &sfx_slots, &codecs);
+        }
+        prune_codecs_global_mdl(
+            &mut sfx_slots,
+            &codecs,
+            &alias_to_codec,
+            &codec_to_alias,
+            &mut work_file,
+            &input_path,
+            &rejected_new_cids,
+            workers,
+            verify,
+            quiet,
+        )?;
+        let _ = &mut rejected_new_cids;
+    }
+
     let mut surviving_cids: BTreeSet<String> = BTreeSet::new();
     for slot in &sfx_slots {
         surviving_cids.insert(slot.codec_id.clone());
+    }
+
+    if !quiet {
+        print_codec_bank_table("Final Codec Bank Analysis (Post-Pruning)", &sfx_slots, &codecs);
+        eprintln!(
+            "[compact] pruning to {} surviving codecs and compacting -> {}...",
+            surviving_cids.len(),
+            final_output_path.display()
+        );
     }
 
     let mut final_names: Vec<String> = Vec::new();
@@ -729,7 +1528,6 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         .write_all(&header_bytes)
         .map_err(|e| format!("Write error: {e}"))?;
 
-    // Write surviving codecs
     for cid in &surviving_cids {
         let cslot = &codecs[cid];
         let cbytes = cslot.to_bytes();
@@ -741,7 +1539,6 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         writer.write_all(&cbytes).map_err(|e| e.to_string())?;
     }
 
-    // Write surviving compact alias wrappers
     if uses_compact_aliases {
         for cid in &surviving_cids {
             if let Some(alias) = codec_to_alias.get(cid) {
@@ -759,9 +1556,12 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         }
     }
 
-    // Stream-copy compacted .sfx slots directly from working file (zero slack, zero re-encoding!)
     for slot in &sfx_slots {
-        let data = read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?;
+        let data = if let Some(ref mb) = slot.migrated_bytes {
+            mb.clone()
+        } else {
+            read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?
+        };
         let rec_hdr = encode_archive_record_header(
             &final_name_codec,
             &slot.name,
@@ -773,13 +1573,13 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         writer.write_all(&data).map_err(|e| e.to_string())?;
     }
 
-    // Stream-copy passthrough entries (updating manifest.json with surviving codecs/aliases if present)
     let mut copy_buf = vec![0u8; 256 * 1024];
     for pt in &passthrough {
         if pt.name == "manifest.json" {
             let mut m_json = String::from("{\n");
             m_json.push_str("  \"em_refined\": true,\n");
-            m_json.push_str(&format!("  \"em_iterations\": {completed_iters},\n"));
+            m_json.push_str(&format!("  \"em_generations\": {},\n", generations));
+            m_json.push_str(&format!("  \"em_seeds\": {effective_seeds},\n"));
             m_json.push_str(&format!("  \"em_overwrites\": {total_overwrites},\n"));
             m_json.push_str(&format!("  \"em_bytes_saved\": {total_saved_bytes},\n"));
             m_json.push_str(&format!("  \"files_written\": {},\n", sfx_slots.len()));
@@ -868,18 +1668,365 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
     if !quiet {
         eprintln!(
-            "Compacted -> {} ({:.2} MB -> {:.2} MB) | sfx payload: {} B -> {} B (saved {} B across {} overwrites in {} iters, {} surviving codecs, {:.2}s)",
+            "Compacted -> {} ({:.2} MB -> {:.2} MB) | sfx payload: {:.2} MB -> {:.2} MB (saved {:.2} MB across {} overwrites, {} surviving codecs, {:.1}s total)",
             final_output_path.display(),
             input_size as f64 / 1e6,
             output_size as f64 / 1e6,
-            initial_sfx_bytes,
-            final_sfx_bytes,
-            total_saved_bytes,
+            initial_sfx_bytes as f64 / 1e6,
+            final_sfx_bytes as f64 / 1e6,
+            (initial_sfx_bytes as isize - final_sfx_bytes as isize) as f64 / 1e6,
             total_overwrites,
-            completed_iters,
             surviving_cids.len(),
             t0.elapsed().as_secs_f64()
         );
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Codec Bank Utilization Analysis & Global MDL Backward-Elimination Pruning
+// ---------------------------------------------------------------------------
+
+fn print_codec_bank_table(
+    title: &str,
+    sfx_slots: &[SfxSlot],
+    codecs: &BTreeMap<String, CodecSlot>,
+) {
+    let total_files = sfx_slots.len();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut payloads: BTreeMap<&str, usize> = BTreeMap::new();
+    for s in sfx_slots {
+        *counts.entry(s.codec_id.as_str()).or_insert(0) += 1;
+        *payloads.entry(s.codec_id.as_str()).or_insert(0) += s.current_len;
+    }
+
+    let mut rows: Vec<(&str, usize, usize, usize, &'static str)> = Vec::new();
+    let mut total_model_bytes = 0usize;
+    let mut total_payload_bytes = 0usize;
+    for (cid, cslot) in codecs {
+        let cnt = counts.get(cid.as_str()).copied().unwrap_or(0);
+        if cnt == 0 {
+            continue;
+        }
+        let pay = payloads.get(cid.as_str()).copied().unwrap_or(0);
+        let mbytes = cslot.to_bytes().len();
+        total_model_bytes += mbytes;
+        total_payload_bytes += pay;
+        rows.push((cid.as_str(), mbytes, cnt, pay, cslot.ext()));
+    }
+    rows.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| b.2.cmp(&a.2)));
+
+    eprintln!(
+        "\n=== {} ({} active codecs | models={:.2} MB + payload={:.2} MB = {:.2} MB) ===",
+        title,
+        rows.len(),
+        total_model_bytes as f64 / 1e6,
+        total_payload_bytes as f64 / 1e6,
+        (total_model_bytes + total_payload_bytes) as f64 / 1e6
+    );
+    eprintln!(
+        "  {:<42} {:>8} {:>8} {:>7} {:>10} {:>8}  {}",
+        "Codec", "ModelMB", "Files", "Share%", "PayloadMB", "AvgB", "Note"
+    );
+    for (cid, mbytes, cnt, pay, ext) in &rows {
+        let share = if total_files > 0 {
+            100.0 * (*cnt as f64) / (total_files as f64)
+        } else {
+            0.0
+        };
+        let avg = if *cnt > 0 { *pay / *cnt } else { 0 };
+        let note = if *mbytes > *pay {
+            "[MODEL > PAYLOAD]"
+        } else if *mbytes * 4 > *pay {
+            "[LOW UTIL]"
+        } else {
+            ""
+        };
+        let label = format!("{cid}{ext}");
+        let short = if label.len() > 42 {
+            &label[label.len() - 42..]
+        } else {
+            label.as_str()
+        };
+        eprintln!(
+            "  {:<42} {:>8.2} {:>8} {:>6.2}% {:>10.2} {:>8}  {}",
+            short,
+            *mbytes as f64 / 1e6,
+            cnt,
+            share,
+            *pay as f64 / 1e6,
+            avg,
+            note
+        );
+    }
+    eprintln!();
+}
+
+fn prune_codecs_global_mdl(
+    sfx_slots: &mut [SfxSlot],
+    codecs: &BTreeMap<String, CodecSlot>,
+    alias_to_codec: &BTreeMap<String, String>,
+    codec_to_alias: &BTreeMap<String, String>,
+    work_file: &mut File,
+    input_path: &Path,
+    rejected_new_cids: &BTreeSet<String>,
+    workers: usize,
+    verify: bool,
+    quiet: bool,
+) -> Result<(), String> {
+    let mut active_cids: BTreeSet<String> = sfx_slots.iter().map(|s| s.codec_id.clone()).collect();
+    if active_cids.len() <= 1 {
+        return Ok(());
+    }
+
+    let mut model_sizes: BTreeMap<String, usize> = BTreeMap::new();
+    for cid in &active_cids {
+        model_sizes.insert(cid.clone(), codecs[cid].to_bytes().len());
+    }
+
+    let mut orig_file = if !rejected_new_cids.is_empty() {
+        Some(
+            File::open(input_path)
+                .map_err(|e| format!("Failed to open {:?} for MDL prune: {e}", input_path))?,
+        )
+    } else {
+        None
+    };
+
+    let mut tested_and_kept: BTreeSet<String> = BTreeSet::new();
+    let mut total_pruned = 0usize;
+    let mut total_net_saved: isize = 0;
+
+    if !quiet {
+        eprintln!(
+            "[mdl-prune] evaluating {} active codecs for Global MDL backward-elimination...",
+            active_cids.len()
+        );
+    }
+
+    loop {
+        if active_cids.len() <= 1 {
+            break;
+        }
+        let mut owned_map: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut payload_map: BTreeMap<String, usize> = BTreeMap::new();
+        for (idx, s) in sfx_slots.iter().enumerate() {
+            owned_map.entry(s.codec_id.clone()).or_default().push(idx);
+            *payload_map.entry(s.codec_id.clone()).or_insert(0) += s.current_len;
+        }
+
+        let mut candidates: Vec<(String, f64, usize, usize)> = Vec::new();
+        for cid in &active_cids {
+            if tested_and_kept.contains(cid) {
+                continue;
+            }
+            let mbytes = model_sizes[cid];
+            let pbytes = payload_map.get(cid).copied().unwrap_or(0);
+            let nfiles = owned_map.get(cid).map(|v| v.len()).unwrap_or(0);
+            if nfiles == 0 {
+                continue;
+            }
+            if mbytes * 33 >= pbytes || nfiles <= 5000 {
+                let ratio = (mbytes as f64) / (pbytes.max(1) as f64);
+                candidates.push((cid.clone(), ratio, mbytes, nfiles));
+            }
+        }
+        candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+        let Some((cand_cid, _, model_bytes, nfiles)) = candidates.into_iter().next() else {
+            break;
+        };
+
+        let owned_indices = owned_map.remove(&cand_cid).unwrap_or_default();
+        let mut rem_ranked: Vec<String> = active_cids
+            .iter()
+            .filter(|&c| c != &cand_cid)
+            .cloned()
+            .collect();
+        rem_ranked.sort_by(|a, b| {
+            let pa = payload_map.get(a).copied().unwrap_or(0);
+            let pb = payload_map.get(b).copied().unwrap_or(0);
+            pb.cmp(&pa)
+        });
+        rem_ranked.truncate(6);
+
+        let mut owned_raws: Vec<(usize, Vec<u8>)> = Vec::with_capacity(owned_indices.len());
+        for &idx in &owned_indices {
+            let s = &sfx_slots[idx];
+            let raw = if let Some(ref mb) = s.migrated_bytes {
+                mb.clone()
+            } else {
+                let reverted = s.codec_id == s.orig_codec_id
+                    && s.current_len == s.allocated_capacity
+                    && orig_file.is_some();
+                if reverted {
+                    read_slice_at(orig_file.as_mut().unwrap(), s.data_offset, s.current_len)?
+                } else {
+                    read_slice_at(work_file, s.data_offset, s.current_len)?
+                }
+            };
+            owned_raws.push((idx, raw));
+        }
+
+        let n_own = owned_raws.len();
+        let chunk_sz = (n_own + workers - 1) / workers;
+        let migrated: Vec<Result<(usize, String, Vec<u8>, isize), String>> = thread::scope(|s| {
+            let mut handles = Vec::new();
+            for chunk in owned_raws.chunks(chunk_sz.max(1)) {
+                let slots_ref = &*sfx_slots;
+                let codecs_ref = codecs;
+                let a2c_ref = alias_to_codec;
+                let c2a_ref = codec_to_alias;
+                let rem_ref = &rem_ranked;
+                handles.push(s.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    for (idx, raw) in chunk {
+                        let slot = &slots_ref[*idx];
+                        let Some((cur_cid, _, _, cur_payload)) = parse_sfx_header(raw, a2c_ref)
+                        else {
+                            local.push(Err(format!(
+                                "failed to parse sfx header for '{}' during MDL prune",
+                                slot.name
+                            )));
+                            continue;
+                        };
+                        let plain = match codecs_ref[&cur_cid].decode_eos(cur_payload) {
+                            Ok(p) => p,
+                            Err(e) => {
+                                local.push(Err(format!(
+                                    "decode failed for '{}' ({cur_cid}) during MDL prune: {e}",
+                                    slot.name
+                                )));
+                                continue;
+                            }
+                        };
+
+                        let mut best_cid: Option<String> = None;
+                        let mut best_sfx: Option<Vec<u8>> = None;
+                        let mut best_pay: Option<Vec<u8>> = None;
+                        for alt_cid in rem_ref {
+                            let alt_codec = &codecs_ref[alt_cid];
+                            let Ok(enc) = alt_codec.encode_eos(&plain) else {
+                                continue;
+                            };
+                            let hdr = if slot.compact_shebang {
+                                make_compact_shebang(&slot.name, &c2a_ref[alt_cid])
+                            } else {
+                                make_full_shebang(
+                                    &slot.interpreter,
+                                    alt_cid,
+                                    alt_codec.is_interleaved(),
+                                )
+                            };
+                            let tot = hdr.len() + enc.len();
+                            if best_sfx.as_ref().map(|v| tot < v.len()).unwrap_or(true) {
+                                let mut buf = Vec::with_capacity(tot);
+                                buf.extend_from_slice(&hdr);
+                                buf.extend_from_slice(&enc);
+                                best_cid = Some(alt_cid.clone());
+                                best_sfx = Some(buf);
+                                best_pay = Some(enc);
+                            }
+                        }
+
+                        let (Some(ncid), Some(nsfx), Some(npay)) = (best_cid, best_sfx, best_pay)
+                        else {
+                            local.push(Err(format!(
+                                "no remaining codec could encode '{}' during MDL prune",
+                                slot.name
+                            )));
+                            continue;
+                        };
+                        if verify {
+                            match codecs_ref[&ncid].decode_eos(&npay) {
+                                Ok(dec) if dec == plain => {}
+                                _ => {
+                                    local.push(Err(format!(
+                                        "lossless verify failed for '{}' under '{ncid}' during MDL prune",
+                                        slot.name
+                                    )));
+                                    continue;
+                                }
+                            }
+                        }
+                        let delta = nsfx.len() as isize - slot.current_len as isize;
+                        local.push(Ok((*idx, ncid, nsfx, delta)));
+                    }
+                    local
+                }));
+            }
+            let mut merged = Vec::with_capacity(n_own);
+            for h in handles {
+                merged.extend(h.join().expect("MDL prune worker panicked"));
+            }
+            merged
+        });
+
+        let mut mig_ok = Vec::with_capacity(n_own);
+        let mut payload_delta: isize = 0;
+        for r in migrated {
+            let item = r?;
+            payload_delta += item.3;
+            mig_ok.push(item);
+        }
+
+        let net_savings = (model_bytes as isize) - payload_delta;
+        if net_savings > 0 {
+            for (idx, new_cid, new_sfx, _) in mig_ok {
+                let slot = &mut sfx_slots[idx];
+                let new_len = new_sfx.len();
+                if new_len <= slot.allocated_capacity {
+                    work_file
+                        .seek(SeekFrom::Start(slot.data_offset))
+                        .map_err(|e| format!("Seek error during MDL migration: {e}"))?;
+                    work_file
+                        .write_all(&new_sfx)
+                        .map_err(|e| format!("Write error during MDL migration: {e}"))?;
+                    slot.migrated_bytes = None;
+                } else {
+                    slot.migrated_bytes = Some(new_sfx);
+                }
+                slot.current_len = new_len;
+                slot.codec_id = new_cid;
+            }
+            active_cids.remove(&cand_cid);
+            total_pruned += 1;
+            total_net_saved += net_savings;
+            if !quiet {
+                eprintln!(
+                    "  [mdl-prune] PRUNED '{}' ({} files) | model={:.2} MB, payload_delta={:+.2} MB -> net saved {:.2} MB",
+                    cand_cid,
+                    nfiles,
+                    model_bytes as f64 / 1e6,
+                    payload_delta as f64 / 1e6,
+                    net_savings as f64 / 1e6
+                );
+            }
+        } else {
+            tested_and_kept.insert(cand_cid.clone());
+            if !quiet {
+                eprintln!(
+                    "  [mdl-prune] KEPT   '{}' ({} files) | model={:.2} MB, payload_delta={:+.2} MB (worth {:.2} MB net)",
+                    cand_cid,
+                    nfiles,
+                    model_bytes as f64 / 1e6,
+                    payload_delta as f64 / 1e6,
+                    (-net_savings) as f64 / 1e6
+                );
+            }
+        }
+    }
+
+    if total_pruned > 0 {
+        work_file.flush().map_err(|e| format!("Flush error: {e}"))?;
+        if !quiet {
+            eprintln!(
+                "[mdl-prune] pruned {} underutilized codecs, net archive reduction: {:.2} MB",
+                total_pruned,
+                total_net_saved as f64 / 1e6
+            );
+        }
     }
 
     Ok(())
