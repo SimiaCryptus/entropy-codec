@@ -364,7 +364,13 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     }
 
     let input_path = input_path.ok_or("Missing <input.ecar>")?;
-    let output_path = output_path.ok_or("Missing required -o <output.ecar>")?;
+    let in_place_replace = output_path.is_none();
+    let final_output_path = output_path.unwrap_or_else(|| input_path.clone());
+    let write_target_path = if in_place_replace {
+        PathBuf::from(format!("{}.opt-tmp", final_output_path.display()))
+    } else {
+        final_output_path.clone()
+    };
     let t0 = Instant::now();
 
     let input_size = fs::metadata(&input_path)
@@ -372,7 +378,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         .len();
 
     // 1. Copy the .ecar file ONCE to a working scratch file
-    let work_path = PathBuf::from(format!("{}.em-work", output_path.display()));
+    let work_path = PathBuf::from(format!("{}.em-work", final_output_path.display()));
     if let Some(parent) = work_path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -596,8 +602,9 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         // In-place monotonic-shrink overwrite pass over the working file!
         let mut saved_iter: usize = 0;
         let mut overwritten_iter: usize = 0;
+        let total_slots = sfx_slots.len();
 
-        for slot in &mut sfx_slots {
+        for (slot_idx, slot) in sfx_slots.iter_mut().enumerate() {
             let raw = read_slice_at(&mut work_file, slot.data_offset, slot.current_len)?;
             let Some((cur_cid, _, _, cur_payload)) = parse_sfx_header(&raw, &alias_to_codec) else {
                 continue;
@@ -661,6 +668,15 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 slot.codec_id = new_cid;
                 overwritten_iter += 1;
             }
+
+            if !quiet && total_slots >= 5000 && (slot_idx + 1) % 10_000 == 0 {
+                eprintln!(
+                    "  [iter {iter}] {}/{} entries checked ({overwritten_iter} improved, saved {:.2} MB so far)",
+                    slot_idx + 1,
+                    total_slots,
+                    saved_iter as f64 / 1e6
+                );
+            }
         }
 
         work_file.flush().map_err(|e| format!("Flush error: {e}"))?;
@@ -706,8 +722,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let header_bytes = encode_archive_header(&final_name_codec);
 
-    let out_file = File::create(&output_path)
-        .map_err(|e| format!("Failed to create output {:?}: {e}", output_path))?;
+    let out_file = File::create(&write_target_path)
+        .map_err(|e| format!("Failed to create output {:?}: {e}", write_target_path))?;
     let mut writer = BufWriter::with_capacity(256 * 1024, out_file);
     writer
         .write_all(&header_bytes)
@@ -835,7 +851,17 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     drop(writer);
     drop(work_file);
 
-    let output_size = fs::metadata(&output_path)
+    if in_place_replace {
+        fs::rename(&write_target_path, &final_output_path).map_err(|e| {
+            let _ = fs::remove_file(&write_target_path);
+            format!(
+                "Failed to atomically replace {:?}: {e}",
+                final_output_path
+            )
+        })?;
+    }
+
+    let output_size = fs::metadata(&final_output_path)
         .map_err(|e| format!("Failed to stat output: {e}"))?
         .len();
     let final_sfx_bytes: usize = sfx_slots.iter().map(|s| s.current_len).sum();
@@ -843,7 +869,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     if !quiet {
         eprintln!(
             "Compacted -> {} ({:.2} MB -> {:.2} MB) | sfx payload: {} B -> {} B (saved {} B across {} overwrites in {} iters, {} surviving codecs, {:.2}s)",
-            output_path.display(),
+            final_output_path.display(),
             input_size as f64 / 1e6,
             output_size as f64 / 1e6,
             initial_sfx_bytes,

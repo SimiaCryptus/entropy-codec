@@ -31,13 +31,13 @@ USAGE:
   ecar unpack <archive.ecar> [-C <out_dir>]
   ecar list <archive.ecar> [--json] [--stats]
   ecar convert-tar <input.tar> -o <archive.ecar> [OPTIONS]
-  ecar em-refine <input.ecar> -o <output.ecar> [OPTIONS]
+  ecar optimize <archive.ecar> [-o <output.ecar>] [OPTIONS]
 
 ALIASES:
   pack        c, create
   unpack      x, extract
   list        t, ls
-  em-refine   refine
+  optimize    opt, em-refine, refine
 
 OPTIONS (pack / convert-tar):
   -o, --output <path>        Output .ecar archive path (required)
@@ -48,8 +48,8 @@ OPTIONS (pack / convert-tar):
   --name-codec <file.ecdc>   Use a pre-trained EOS-delimited .ecdc codec for filenames
   -q, --quiet                Suppress progress summary
 
-OPTIONS (em-refine):
-  -o, --output <path>        Compacted refined .ecar output path (required)
+OPTIONS (optimize / em-refine):
+  -o, --output <path>        Compacted refined .ecar output path (omit to atomically replace input)
   --iters <N>                Max EM refinement iterations (default: 3)
   --order <k>                Markov order for successor codecs (default: 3)
   --max-states <n>           Max Markov states for successor codecs (default: 2048)
@@ -902,7 +902,7 @@ fn main() {
         "unpack" | "x" | "extract" => cmd_unpack(&args[1..]),
         "list" | "t" | "ls" => cmd_list(&args[1..]),
         "convert-tar" | "from-tar" => cmd_convert_tar(&args[1..]),
-        "em-refine" | "refine" => ecar_em::cmd_em_refine(&args[1..]),
+        "optimize" | "opt" | "em-refine" | "refine" => ecar_em::cmd_em_refine(&args[1..]),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())

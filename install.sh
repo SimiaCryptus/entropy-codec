@@ -42,8 +42,10 @@ Usage: install.sh [OPTIONS]
 Install the latest entropy-codec (ecdc) release from GitHub for this OS and architecture.
 
 Options:
-  --version <tag>       Install a specific release tag (e.g. v0.1.0)
-  --install-dir <dir>   Target directory for the binary (default: ~/.local/bin)
+  --local               Build and install ecdc + ecar from the local workspace (auto when run inside repo)
+  --remote              Force downloading a prebuilt GitHub release even inside a local checkout
+  --version <tag>       Install a specific release tag (e.g. v0.1.0; implies --remote)
+  --install-dir <dir>   Target directory for the binaries (default: ~/.local/bin)
   --repo <owner/repo>   GitHub repository (default: acharneski/entropy-codec)
   --skip-verify         Skip SHA-256 checksum verification
   --modify-path         Append install directory to shell rc file without prompting
@@ -421,10 +423,19 @@ entropy_codec_install() {
     _ecdc_install_dir="${ENTROPY_CODEC_INSTALL_DIR:-${XDG_BIN_HOME:-${HOME}/.local/bin}}"
     _ecdc_skip_verify="${ENTROPY_CODEC_SKIP_VERIFY:-0}"
     _ecdc_modify_path="${ENTROPY_CODEC_MODIFY_PATH:-}"
+    _ecdc_local_mode="${ENTROPY_CODEC_LOCAL:-auto}"
     _ecdc_tmpdir=""
 
     while [ $# -gt 0 ]; do
         case "$1" in
+            --local)
+                _ecdc_local_mode="1"
+                shift
+                ;;
+            --remote)
+                _ecdc_local_mode="0"
+                shift
+                ;;
             --version)
                 if [ $# -lt 2 ]; then
                     _ecdc_err "--version requires a value"
@@ -432,6 +443,7 @@ entropy_codec_install() {
                     return 1
                 fi
                 _ecdc_version="$2"
+                _ecdc_local_mode="0"
                 shift 2
                 ;;
             --install-dir)
@@ -480,6 +492,73 @@ entropy_codec_install() {
     if ! _ecdc_detect_target; then
         _ecdc_cleanup
         return 1
+    fi
+
+    # Auto-detect local workspace checkout when no explicit release version was requested.
+    if [ "$_ecdc_local_mode" = "auto" ]; then
+        if [ -z "$_ecdc_version" ] && [ -f "./Cargo.toml" ] && [ -f "./crates/entropy-codec-cli/Cargo.toml" ] && _ecdc_have cargo; then
+            _ecdc_local_mode="1"
+        else
+            _ecdc_local_mode="0"
+        fi
+    fi
+
+    if [ "$_ecdc_local_mode" = "1" ]; then
+        if ! _ecdc_have cargo; then
+            _ecdc_err "--local requires cargo in PATH"
+            _ecdc_cleanup
+            return 1
+        fi
+        _ecdc_log "building local workspace release binaries (ecdc, ecar)..."
+        if ! cargo build --release -p entropy-codec-cli --bin ecdc --bin ecar; then
+            _ecdc_err "cargo build failed"
+            _ecdc_cleanup
+            return 1
+        fi
+        if ! mkdir -p "$_ecdc_install_dir"; then
+            _ecdc_err "failed to create install directory: ${_ecdc_install_dir}"
+            _ecdc_cleanup
+            return 1
+        fi
+        _ecdc_installed_bins=""
+        for _ecdc_b in ecdc ecar; do
+            _ecdc_bin_name="${_ecdc_b}${_ecdc_bin_ext}"
+            _ecdc_bin="./target/release/${_ecdc_bin_name}"
+            if [ -f "$_ecdc_bin" ]; then
+                if _ecdc_have install; then
+                    install -m 755 "$_ecdc_bin" "${_ecdc_install_dir}/${_ecdc_bin_name}" || {
+                        _ecdc_err "failed to install ${_ecdc_bin_name} to ${_ecdc_install_dir}"
+                        _ecdc_cleanup
+                        return 1
+                    }
+                else
+                    cp "$_ecdc_bin" "${_ecdc_install_dir}/${_ecdc_bin_name}" && chmod 755 "${_ecdc_install_dir}/${_ecdc_bin_name}" || {
+                        _ecdc_err "failed to install ${_ecdc_bin_name} to ${_ecdc_install_dir}"
+                        _ecdc_cleanup
+                        return 1
+                    }
+                fi
+                _ecdc_installed_bins="${_ecdc_installed_bins:+${_ecdc_installed_bins}, }${_ecdc_bin_name}"
+            fi
+        done
+        _ecdc_log "installed local build (${_ecdc_installed_bins}) to ${_ecdc_install_dir}"
+        _ecdc_cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
+        if [ "$_ecdc_cargo_bin" != "$_ecdc_install_dir" ] && [ -d "$_ecdc_cargo_bin" ]; then
+            for _ecdc_b in ecdc ecar; do
+                _ecdc_bin_name="${_ecdc_b}${_ecdc_bin_ext}"
+                if [ -f "${_ecdc_cargo_bin}/${_ecdc_bin_name}" ] && [ -f "${_ecdc_install_dir}/${_ecdc_bin_name}" ]; then
+                    if cp "${_ecdc_install_dir}/${_ecdc_bin_name}" "${_ecdc_cargo_bin}/${_ecdc_bin_name}" 2>/dev/null; then
+                        chmod 755 "${_ecdc_cargo_bin}/${_ecdc_bin_name}" 2>/dev/null || true
+                        _ecdc_log "updated shadowed ${_ecdc_cargo_bin}/${_ecdc_bin_name}"
+                    else
+                        _ecdc_log "warning: stale ${_ecdc_cargo_bin}/${_ecdc_bin_name} may shadow ${_ecdc_install_dir}/${_ecdc_bin_name}"
+                    fi
+                fi
+            done
+        fi
+        _ecdc_configure_path
+        _ecdc_cleanup
+        return 0
     fi
 
     if [ -z "$_ecdc_version" ]; then
@@ -565,7 +644,18 @@ entropy_codec_install() {
         fi
     fi
 
-    _ecdc_log "installed ${_ecdc_version} (${_ecdc_bin_name}) to ${_ecdc_install_dir}"
+    _ecdc_installed_bins="${_ecdc_bin_name}"
+    _ecdc_ecar_name="ecar${_ecdc_bin_ext}"
+    if [ -f "${_ecdc_stage_dir}/${_ecdc_ecar_name}" ]; then
+        if _ecdc_have install; then
+            install -m 755 "${_ecdc_stage_dir}/${_ecdc_ecar_name}" "${_ecdc_install_dir}/${_ecdc_ecar_name}" || true
+        else
+            cp "${_ecdc_stage_dir}/${_ecdc_ecar_name}" "${_ecdc_install_dir}/${_ecdc_ecar_name}" && chmod 755 "${_ecdc_install_dir}/${_ecdc_ecar_name}" || true
+        fi
+        _ecdc_installed_bins="${_ecdc_installed_bins}, ${_ecdc_ecar_name}"
+    fi
+
+    _ecdc_log "installed ${_ecdc_version} (${_ecdc_installed_bins}) to ${_ecdc_install_dir}"
 
     _ecdc_configure_path
 

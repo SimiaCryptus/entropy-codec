@@ -222,7 +222,8 @@ ecdc interleave-train --codecs a.ecdc,b.ecdc --train train.txt --val val.txt \
   --mode hard --iters 6 --order 2 --max-states 512 --strategy range --lz77 \
   --out-dir ./successors -o evolved.ecic
 
-# In-place monotonic-shrink EM refinement + final compaction of an existing .ecar archive
-ecar em-refine archive.ecar -o archive-refined.ecar \
+# In-place monotonic-shrink EM optimization + final compaction of an existing .ecar archive
+# (omit -o to atomically replace archive.ecar in place)
+ecar optimize archive.ecar [-o archive-refined.ecar] \
   --iters 3 --order 3 --max-states 2048 --strategy range --lz77 --interleave --verify
 ```

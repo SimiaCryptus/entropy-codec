@@ -8,3 +8,4 @@ library
 *.mp*
 *.tar
 *.ecar
+*.ecar.*

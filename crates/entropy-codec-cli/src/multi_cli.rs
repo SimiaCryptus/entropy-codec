@@ -1,11 +1,14 @@
-use std::fs;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use entropy_codec::{
-    group_compatible_codecs, train_successor_codecs_bytes, AlphabetKind, CodecConfig, CodeStrategy,
-    CompiledCodec, CostTable, EmMode, EmTrainConfig, Framing, InterleaveContextPolicy,
-    InterleavedCodec, InterleavedOptimizer, Lz77Config, MarkovConfig, OptimizedScheme,
-    OptimizerConfig, OutputFormat, PcaConfig, PcaPreprocess, SymbolDbFormat,
+    decode_varint, group_compatible_codecs, parse_archive_header, train_successor_codecs_bytes,
+    AlphabetKind, CodeStrategy, CodecConfig, CompiledCodec, CostTable, EmMode, EmTrainConfig,
+    Framing, InterleaveContextPolicy, InterleavedCodec, InterleavedOptimizer, Lz77Config,
+    MarkovConfig, OptimizedScheme, OptimizerConfig, OutputFormat, PcaConfig, PcaPreprocess,
+    SymbolDbFormat, ECAR_HEADER_PREFIX_LEN, ECAR_MAGIC,
 };
 
 use crate::{
@@ -523,14 +526,16 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
     Ok(())
 }
 
-/// `ecdc bank-analyze`: evaluates a codec bank against an input file, printing compact
-/// per-codec statistics + PCA summary by default, with opt-in full DB / JSON exports.
+/// `ecdc bank-analyze`: evaluates a codec bank against an input file (or directly against
+/// an `.ecar` archive, automatically loading its embedded `codecs/` and sampling `.sfx` entries),
+/// printing compact per-codec statistics + PCA summary by default, with opt-in full DB / JSON exports.
 pub fn cmd_bank_analyze(args: &[String]) -> Result<(), String> {
     let mut codec_dir: Option<String> = None;
     let mut codec_paths: Vec<String> = Vec::new();
     let mut input_path: Option<String> = None;
     let mut pca_preprocess = PcaPreprocess::RowCentered;
     let mut pca_window: usize = 1;
+    let mut sample_bytes: usize = 256 * 1024;
     let mut json_out = false;
     let mut export_stats: Option<String> = None;
     let mut export_pca: Option<String> = None;
@@ -569,6 +574,14 @@ pub fn cmd_bank_analyze(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "invalid --pca-window")?;
             }
+            "--sample-bytes" => {
+                i += 1;
+                sample_bytes = args
+                    .get(i)
+                    .ok_or("missing value for --sample-bytes")?
+                    .parse()
+                    .map_err(|_| "invalid --sample-bytes")?;
+            }
             "--json" => json_out = true,
             "--export-stats" => {
                 i += 1;
@@ -601,8 +614,26 @@ pub fn cmd_bank_analyze(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
-    let (all_paths, all_codecs) = load_candidate_bank(codec_dir.as_deref(), &codec_paths)?;
-    let input = read_input_with_mode(input_path.as_deref(), InputExecMode::AutoSfx)?;
+    let is_ecar_input = input_path
+        .as_deref()
+        .map(|p| is_ecar_file(Path::new(p)))
+        .unwrap_or(false);
+
+    let (all_paths, all_codecs, input) = if is_ecar_input {
+        let ecar_p = input_path.as_deref().unwrap();
+        let (ecar_paths, ecar_codecs, sampled_plain) =
+            sample_ecar_for_bank_analysis(Path::new(ecar_p), sample_bytes)?;
+        if codec_dir.is_some() || !codec_paths.is_empty() {
+            let (cp, cc) = load_candidate_bank(codec_dir.as_deref(), &codec_paths)?;
+            (cp, cc, sampled_plain)
+        } else {
+            (ecar_paths, ecar_codecs, sampled_plain)
+        }
+    } else {
+        let (all_paths, all_codecs) = load_candidate_bank(codec_dir.as_deref(), &codec_paths)?;
+        let input = read_input_with_mode(input_path.as_deref(), InputExecMode::AutoSfx)?;
+        (all_paths, all_codecs, input)
+    };
 
     let groups = group_compatible_codecs(&all_codecs);
     let byte_group = groups
@@ -888,4 +919,213 @@ pub fn cmd_interleave_train(args: &[String]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Direct `.ecar` Archive Sampling for `ecdc bank-analyze <archive.ecar>`
+// ---------------------------------------------------------------------------
+
+fn is_ecar_file(path: &Path) -> bool {
+    let Ok(mut f) = File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 4];
+    f.read_exact(&mut magic).is_ok() && magic == ECAR_MAGIC
+}
+
+fn read_ecar_varint<R: Read>(r: &mut R) -> Result<Option<u64>, String> {
+    let mut buf = [0u8; 10];
+    let mut len = 0usize;
+    loop {
+        let mut b = [0u8; 1];
+        match r.read(&mut b) {
+            Ok(0) => {
+                if len == 0 {
+                    return Ok(None);
+                }
+                return Err("unexpected EOF while reading ECAR varint".into());
+            }
+            Ok(_) => {
+                if len >= 10 {
+                    return Err("ECAR varint overflow".into());
+                }
+                buf[len] = b[0];
+                len += 1;
+                if (b[0] & 0x80) == 0 {
+                    let (val, _) = decode_varint(&buf[..len]).map_err(|e| e.to_string())?;
+                    return Ok(Some(val));
+                }
+            }
+            Err(e) => return Err(format!("I/O error reading ECAR varint: {e}")),
+        }
+    }
+}
+
+fn parse_ecar_alias_wrapper(raw: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(raw).ok()?;
+    if !text.starts_with("#!/bin/sh") {
+        return None;
+    }
+    for tok in text.split_whitespace() {
+        let clean = tok.trim_matches('"').trim_matches('\'');
+        if clean.ends_with(".ecdc") || clean.ends_with(".ecic") {
+            let fname = clean.rsplit('/').next()?;
+            return fname
+                .strip_suffix(".ecdc")
+                .or_else(|| fname.strip_suffix(".ecic"))
+                .map(|s| s.to_string());
+        }
+    }
+    None
+}
+
+fn parse_ecar_sfx_codec<'a>(
+    raw: &'a [u8],
+    alias_to_codec: &BTreeMap<String, String>,
+) -> Option<(String, &'a [u8])> {
+    if raw.len() < 3 || raw[0] != b'#' || raw[1] != b'!' {
+        return None;
+    }
+    let nl = raw.iter().take(4096).position(|&b| b == b'\n')?;
+    let line = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
+    let payload = &raw[nl + 1..];
+    if !line.contains(' ') {
+        let alias = line.rsplit('/').next()?;
+        return alias_to_codec.get(alias).map(|cid| (cid.clone(), payload));
+    }
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    for (idx, &tok) in tokens.iter().enumerate() {
+        if (tok == "--codec" || tok == "-c") && idx + 1 < tokens.len() {
+            let p = tokens[idx + 1].trim_matches('"').trim_matches('\'');
+            let fname = p.rsplit('/').next()?;
+            let cid = fname
+                .strip_suffix(".ecdc")
+                .or_else(|| fname.strip_suffix(".ecic"))?;
+            return Some((cid.to_string(), payload));
+        }
+    }
+    None
+}
+
+fn sample_ecar_for_bank_analysis(
+    ecar_path: &Path,
+    sample_bytes: usize,
+) -> Result<(Vec<String>, Vec<CompiledCodec>, Vec<u8>), String> {
+    let mut f = File::open(ecar_path)
+        .map_err(|e| format!("failed to open '{}': {}", ecar_path.display(), e))?;
+    let mut prefix = [0u8; ECAR_HEADER_PREFIX_LEN];
+    f.read_exact(&mut prefix)
+        .map_err(|e| format!("failed to read ECAR header: {e}"))?;
+    let name_codec_len = u32::from_le_bytes([prefix[6], prefix[7], prefix[8], prefix[9]]) as usize;
+    let mut hdr_buf = vec![0u8; ECAR_HEADER_PREFIX_LEN + name_codec_len];
+    hdr_buf[..ECAR_HEADER_PREFIX_LEN].copy_from_slice(&prefix);
+    f.read_exact(&mut hdr_buf[ECAR_HEADER_PREFIX_LEN..])
+        .map_err(|e| format!("failed to read ECAR name codec: {e}"))?;
+    let (hdr, _) = parse_archive_header(&hdr_buf).map_err(|e| e.to_string())?;
+
+    let mut reader = BufReader::with_capacity(128 * 1024, f);
+    let mut single_codecs: BTreeMap<String, CompiledCodec> = BTreeMap::new();
+    let mut interleaved_codecs: BTreeMap<String, InterleavedCodec> = BTreeMap::new();
+    let mut alias_to_codec: BTreeMap<String, String> = BTreeMap::new();
+    let mut sampled_plain: Vec<u8> = Vec::with_capacity(sample_bytes.min(1024 * 1024));
+    let mut sampled_articles: usize = 0;
+
+    loop {
+        let mut flag_b = [0u8; 1];
+        match reader.read(&mut flag_b) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => return Err(format!("I/O error reading ECAR record: {e}")),
+        }
+        let enc_name_len = read_ecar_varint(&mut reader)?
+            .ok_or("unexpected EOF reading enc_name_len")? as usize;
+        let mut enc_name = vec![0u8; enc_name_len];
+        reader
+            .read_exact(&mut enc_name)
+            .map_err(|e| format!("failed to read enc_name: {e}"))?;
+        let name_bytes = hdr
+            .name_codec
+            .decode_bytes_eos(&enc_name)
+            .map_err(|e| format!("failed to decode filename: {e}"))?;
+        let name = String::from_utf8(name_bytes)
+            .map_err(|_| "archive filename is not valid UTF-8")?;
+
+        let data_len = read_ecar_varint(&mut reader)?
+            .ok_or("unexpected EOF reading data_len")? as usize;
+
+        if let Some(rest) = name.strip_prefix("codecs/") {
+            let mut raw = vec![0u8; data_len];
+            reader
+                .read_exact(&mut raw)
+                .map_err(|e| format!("failed to read codec '{}': {e}", name))?;
+            if let Some(cid) = rest.strip_suffix(".ecdc") {
+                if let Ok(c) = CompiledCodec::from_bytes(&raw) {
+                    single_codecs.insert(cid.to_string(), c);
+                }
+            } else if let Some(cid) = rest.strip_suffix(".ecic") {
+                if let Ok(ic) = InterleavedCodec::from_bytes(&raw) {
+                    interleaved_codecs.insert(cid.to_string(), ic);
+                }
+            }
+        } else if !name.contains('/') && data_len <= 512 && name.chars().all(|c| c.is_ascii_digit())
+        {
+            let mut raw = vec![0u8; data_len];
+            reader
+                .read_exact(&mut raw)
+                .map_err(|e| format!("failed to read alias '{}': {e}", name))?;
+            if let Some(cid) = parse_ecar_alias_wrapper(&raw) {
+                alias_to_codec.insert(name, cid);
+            }
+        } else if name.ends_with(".sfx") && sampled_plain.len() < sample_bytes {
+            let mut raw = vec![0u8; data_len];
+            reader
+                .read_exact(&mut raw)
+                .map_err(|e| format!("failed to read sfx '{}': {e}", name))?;
+            if let Some((cid, payload)) = parse_ecar_sfx_codec(&raw, &alias_to_codec) {
+                let decoded = if let Some(c) = single_codecs.get(&cid) {
+                    c.decode_bytes_eos(payload).ok()
+                } else if let Some(ic) = interleaved_codecs.get(&cid) {
+                    ic.decode_bytes_eos(payload).ok()
+                } else {
+                    None
+                };
+                if let Some(plain) = decoded {
+                    let take = (sample_bytes - sampled_plain.len()).min(plain.len());
+                    sampled_plain.extend_from_slice(&plain[..take]);
+                    sampled_articles += 1;
+                }
+            }
+            if sampled_plain.len() >= sample_bytes && !single_codecs.is_empty() {
+                break;
+            }
+        } else {
+            reader
+                .seek(SeekFrom::Current(data_len as i64))
+                .map_err(|e| format!("failed to seek past '{}': {e}", name))?;
+        }
+    }
+
+    if single_codecs.is_empty() {
+        return Err(format!(
+            "no embedded codecs/*.ecdc found in '{}'",
+            ecar_path.display()
+        ));
+    }
+    if sampled_plain.is_empty() {
+        return Err(format!(
+            "no decodable .sfx entries found in '{}'",
+            ecar_path.display()
+        ));
+    }
+
+    eprintln!(
+        "[ecar bank-analyze] loaded {} codecs from {}, sampled {} .sfx entries ({} bytes)",
+        single_codecs.len(),
+        ecar_path.display(),
+        sampled_articles,
+        sampled_plain.len()
+    );
+    let paths: Vec<String> = single_codecs.keys().cloned().collect();
+    let codecs: Vec<CompiledCodec> = single_codecs.into_values().collect();
+    Ok((paths, codecs, sampled_plain))
 }
