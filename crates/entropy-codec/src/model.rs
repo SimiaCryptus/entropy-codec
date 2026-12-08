@@ -171,6 +171,101 @@ impl MarkovTrainer {
         }
     }
 
+    /// Feeds a byte sequence with a per-position boolean attribution mask (`Lockstep` EM).
+    ///
+    /// Slides the $n$-gram context window across the **entire** byte stream (preserving exact
+    /// cross-regime transition contexts), but only increments emission counts at positions
+    /// where `mask[i]` is `true`.
+    pub fn feed_bytes_masked(&mut self, data: &[u8], mask: &[bool]) {
+        let syms: Vec<u32> = data.iter().map(|&b| b as u32).collect();
+        self.feed_symbols_masked(&syms, mask);
+    }
+
+    /// Feeds a symbol sequence with a per-position boolean attribution mask (`Lockstep` Hard EM).
+    ///
+    /// Contexts are sliced from the full `symbols` stream, while emission counts are only
+    /// recorded at positions where `mask.get(i) == Some(&true)`.
+    pub fn feed_symbols_masked(&mut self, symbols: &[u32], mask: &[bool]) {
+        self.total_sequences += 1;
+        let order = self.config.order;
+        let n = symbols.len().min(mask.len());
+        let mut any_recorded = false;
+
+        for i in 0..n {
+            if !mask[i] {
+                continue;
+            }
+            any_recorded = true;
+            let sym = symbols[i];
+            self.total_symbols += 1;
+            let max_ctx_len = order.min(i);
+            for ctx_len in 0..=max_ctx_len {
+                let ctx = &symbols[i - ctx_len..i];
+                let entry = self.contexts.entry(ctx.to_vec()).or_default();
+                entry.total += 1;
+                *entry.symbols.entry(sym).or_insert(0) += 1;
+            }
+        }
+
+        if any_recorded {
+            let max_ctx_len = order.min(symbols.len());
+            for ctx_len in 0..=max_ctx_len {
+                let ctx = &symbols[symbols.len() - ctx_len..];
+                let entry = self.contexts.entry(ctx.to_vec()).or_default();
+                entry.total += 1;
+                entry.eos_count += 1;
+            }
+        }
+    }
+
+    /// Feeds a byte sequence with per-position fractional responsibilities (`Lockstep` Soft EM).
+    pub fn feed_bytes_weighted(&mut self, data: &[u8], weights: &[f64]) {
+        let syms: Vec<u32> = data.iter().map(|&b| b as u32).collect();
+        self.feed_symbols_weighted(&syms, weights);
+    }
+
+    /// Feeds a symbol sequence with per-position fractional responsibilities in `[0.0, 1.0]`
+    /// (`Lockstep` Soft EM). Weights are deterministically quantized to fixed-point counts
+    /// (scale `256`) while the rolling $n$-gram context advances across the full stream.
+    pub fn feed_symbols_weighted(&mut self, symbols: &[u32], weights: &[f64]) {
+        const WEIGHT_SCALE: f64 = 256.0;
+        self.total_sequences += 1;
+        let order = self.config.order;
+        let n = symbols.len().min(weights.len());
+        let mut any_recorded = false;
+
+        for i in 0..n {
+            let w = weights[i];
+            if !(w > 0.0) || !w.is_finite() {
+                continue;
+            }
+            let count = ((w.clamp(0.0, 1.0) * WEIGHT_SCALE) + 0.5) as u64;
+            if count == 0 {
+                continue;
+            }
+            any_recorded = true;
+            let sym = symbols[i];
+            self.total_symbols += count;
+            let max_ctx_len = order.min(i);
+            for ctx_len in 0..=max_ctx_len {
+                let ctx = &symbols[i - ctx_len..i];
+                let entry = self.contexts.entry(ctx.to_vec()).or_default();
+                entry.total += count;
+                *entry.symbols.entry(sym).or_insert(0) += count;
+            }
+        }
+
+        if any_recorded {
+            let max_ctx_len = order.min(symbols.len());
+            for ctx_len in 0..=max_ctx_len {
+                let ctx = &symbols[symbols.len() - ctx_len..];
+                let entry = self.contexts.entry(ctx.to_vec()).or_default();
+                entry.total += 1;
+                entry.eos_count += 1;
+            }
+        }
+    }
+
     pub fn total_symbols(&self) -> u64 {
         self.total_symbols
     }

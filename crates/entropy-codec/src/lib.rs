@@ -22,6 +22,7 @@ pub mod arith;
 pub mod bits;
 pub mod code;
 pub mod codec;
+pub mod em_train;
 pub mod error;
 pub mod format;
 pub mod histogram;
@@ -29,7 +30,9 @@ pub mod interleaved;
 pub mod lz77;
 pub mod mixture;
 pub mod model;
+pub mod multi_analysis;
 pub mod neural;
+pub mod optimizer;
 pub mod wire;
 
 pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
@@ -54,12 +57,16 @@ pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};
 pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
 pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder};
+pub use em_train::{
+    train_successor_codecs_bytes, train_successor_codecs_symbols, EmIterationReport, EmMode,
+    EmTrainConfig, EmTrainResult,
+};
 pub use error::CodecError;
 pub use histogram::{BitLengthHistogram, HistogramFormat};
 pub use interleaved::{
     length_prefix_bits, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig,
     InterleavedSegment, InterleavedTrace, DEFAULT_LENGTH_GOLOMB_K, ECIC_MAGIC, ECIC_VERSION,
-    MAX_LENGTH_GOLOMB_K,
+    ECIC_VERSION_V2, MAX_LENGTH_GOLOMB_K,
 };
 pub use lz77::{
     Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH, DEFAULT_LZ77_MIN_MATCH,
@@ -70,7 +77,15 @@ pub use mixture::{
     DEFAULT_TEMPERATURE, ECMC_MAGIC, ECMC_VERSION,
 };
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
+pub use multi_analysis::{
+    alphabets_are_compatible, group_compatible_codecs, run_pca_on_costs, CodecBankStats,
+    CodecStat, CostTable, PcaConfig, PcaPreprocess, PcaSummary, StreamingCostAccumulator,
+    SymbolDbFormat, ECDB_MAGIC, ECDB_VERSION,
+};
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
+pub use optimizer::{
+    InterleavedOptimizer, OptimizationResult, OptimizedScheme, OptimizerConfig,
+};
 pub use wire::{
     decode_hex, decode_sorted_base64, encode_hex, encode_sorted_base64, OutputFormat,
     SORTED_BASE64_ALPHABET,

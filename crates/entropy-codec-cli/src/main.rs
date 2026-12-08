@@ -1,3 +1,4 @@
+mod multi_cli;
 mod server;
 
 use std::collections::hash_map::RandomState;
@@ -32,19 +33,21 @@ ecdc — entropy-codec CLI (EOS-delimited framing by default)
 
 USAGE:
   ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
-  ecdc encode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>] [--sfx] [-x|--exec|--raw]
-  ecdc sfx --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--interpreter <path>] [--env] [-x|--exec|--raw]
+  ecdc encode (--codec <model.ecdc> | --codec-dir <dir> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--histogram <json|txt|svg>] [--sfx] [--max-k <K>] [--lz77] [--sidecar-dir <dir>] [-x|--exec|--raw]
+  ecdc sfx (--codec <model.ecdc> | --codec-dir <dir> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--interpreter <path>] [--env] [--max-k <K>] [--lz77] [--sidecar-dir <dir>] [-x|--exec|--raw]
   ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>] [--skip-shebang]
   ecdc <self-extracting-file> [-o <output>]
   ecdc transcode --from <bytes|utf8|varint> --to <bytes|utf8|varint> [input] [-o <output>] [--format <binary|hex|sorted-base64>]
   ecdc analyze --codec <model.ecdc> [--bpe <merges.txt>] <input> [--json] [--surprisal]
+  ecdc bank-analyze (--codec-dir <dir> | --codecs <a.ecdc,b.ecdc,...>) <input> [--json] [--pca-preprocess <row-centered|excess-over-oracle|column-centered>] [--pca-window <N>] [--export-stats <json>] [--export-pca <json>] [--export-pca-scores] [--export-db <path> --db-format <ecdb|csv|jsonl> --db-window <N>]
   ecdc inspect <model.ecdc>
   ecdc bench --codec <model.ecdc> [--bpe <merges.txt>] <input> [--iters <N>]
   ecdc generate --codec <model.ecdc> [--bpe <merges.txt>] [--symbols <N>] [--seed <U64>] [--random-in <file>] [--stop-on-eos] [-o <output>]
-  ecdc interleave-build --codecs <a.ecdc,b.ecdc,...> -o <bundle.ecic> [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--length-declared]
-  ecdc interleave-encode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--length-declared]
-  ecdc interleave-decode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>]
-  ecdc interleave-trace (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>]
+  ecdc interleave-build --codecs <a.ecdc,b.ecdc,...> -o <bundle.ecic> [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--lz77] [--length-declared]
+  ecdc interleave-encode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--lz77] [--length-declared]
+  ecdc interleave-decode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>] [--skip-shebang]
+  ecdc interleave-trace (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--lz77]
+  ecdc interleave-train --codecs <a.ecdc,b.ecdc,...> --train <file> [--val <file>] [-o <bundle.ecic>] [--out-dir <dir>] [--mode <hard|soft>] [--iters <N>] [--order <k>] [--max-states <S>] [--strategy <range|huffman|arith>] [--context <lockstep|resume|reset>] [--lz77]
   ecdc mix-build --codecs <a.ecdc,b.ecdc,...> -o <bundle.ecmc> [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length-declared]
   ecdc mix-encode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length-declared]
   ecdc mix-decode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length <N>]
@@ -115,6 +118,7 @@ fn is_known_subcommand(s: &str) -> bool {
             | "decode"
             | "transcode"
             | "analyze"
+            | "bank-analyze"
             | "inspect"
             | "bench"
             | "generate"
@@ -122,6 +126,7 @@ fn is_known_subcommand(s: &str) -> bool {
             | "interleave-encode"
             | "interleave-decode"
             | "interleave-trace"
+            | "interleave-train"
             | "mix-build"
             | "mix-encode"
             | "mix-decode"
@@ -183,7 +188,7 @@ fn split_shebang_args(line: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-fn quote_shebang_arg(arg: &str) -> String {
+pub(crate) fn quote_shebang_arg(arg: &str) -> String {
     if arg.is_empty()
         || arg
             .chars()
@@ -322,6 +327,7 @@ fn run() -> Result<(), String> {
         "decode" => cmd_decode(&args[1..]),
         "transcode" => cmd_transcode(&args[1..]),
         "analyze" => cmd_analyze(&args[1..]),
+        "bank-analyze" => multi_cli::cmd_bank_analyze(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
         "bench" => cmd_bench(&args[1..]),
         "generate" => cmd_generate(&args[1..]),
@@ -329,6 +335,7 @@ fn run() -> Result<(), String> {
         "interleave-encode" => cmd_interleave_encode(&args[1..]),
         "interleave-decode" => cmd_interleave_decode(&args[1..]),
         "interleave-trace" => cmd_interleave_trace(&args[1..]),
+        "interleave-train" => multi_cli::cmd_interleave_train(&args[1..]),
         "mix-build" => cmd_mix_build(&args[1..]),
         "mix-encode" => cmd_mix_encode(&args[1..]),
         "mix-decode" => cmd_mix_decode(&args[1..]),
@@ -875,7 +882,7 @@ fn cmd_train(args: &[String]) -> Result<(), String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InputExecMode {
+pub(crate) enum InputExecMode {
     /// Automatically decode `ecdc` self-extracting (`#!`) files in-process; read other files literally.
     AutoSfx,
     /// Decode `ecdc` SFX files in-process AND execute any other executable (`+x`) input file, reading its stdout.
@@ -983,7 +990,7 @@ fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, 
     Ok(raw)
 }
 
-fn read_input_with_mode(path: Option<&str>, mode: InputExecMode) -> Result<Vec<u8>, String> {
+pub(crate) fn read_input_with_mode(path: Option<&str>, mode: InputExecMode) -> Result<Vec<u8>, String> {
     match path {
         Some(p) => read_file_with_exec_mode(p, mode),
         None => {
@@ -1065,7 +1072,7 @@ fn read_input(path: Option<&str>) -> Result<Vec<u8>, String> {
     }
 }
 
-fn write_output(path: Option<&str>, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write_output(path: Option<&str>, data: &[u8]) -> Result<(), String> {
     match path {
         Some(p) => fs::write(p, data).map_err(|e| format!("failed to write '{}': {}", p, e)),
         None => io::stdout()
@@ -1074,12 +1081,12 @@ fn write_output(path: Option<&str>, data: &[u8]) -> Result<(), String> {
     }
 }
 
-fn load_codec_file(path: &str) -> Result<CompiledCodec, String> {
+pub(crate) fn load_codec_file(path: &str) -> Result<CompiledCodec, String> {
     let bytes = fs::read(path).map_err(|e| format!("failed to read codec '{}': {}", path, e))?;
     CompiledCodec::from_bytes(&bytes).map_err(|e| e.to_string())
 }
 
-fn parse_output_format(s: &str) -> Result<OutputFormat, String> {
+pub(crate) fn parse_output_format(s: &str) -> Result<OutputFormat, String> {
     OutputFormat::parse(s).ok_or_else(|| {
         format!(
             "invalid --format '{}' (expected binary, hex, or sorted-base64)",
@@ -1088,14 +1095,14 @@ fn parse_output_format(s: &str) -> Result<OutputFormat, String> {
     })
 }
 
-fn resolve_abs_path(p: &str) -> String {
+pub(crate) fn resolve_abs_path(p: &str) -> String {
     fs::canonicalize(p)
         .ok()
         .and_then(|pb| pb.into_os_string().into_string().ok())
         .unwrap_or_else(|| p.to_string())
 }
 
-fn build_sfx_shebang(
+pub(crate) fn build_sfx_shebang(
     interpreter_override: Option<&str>,
     use_env: bool,
     codec_path: &str,
@@ -1138,7 +1145,7 @@ fn build_sfx_shebang(
     header
 }
 
-fn mark_executable(path: &str) -> Result<(), String> {
+pub(crate) fn mark_executable(path: &str) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1157,6 +1164,9 @@ fn mark_executable(path: &str) -> Result<(), String> {
 }
 
 fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
+    if args.iter().any(|a| a == "--codec-dir" || a == "--codecs") {
+        return multi_cli::cmd_auto_encode(args, default_sfx);
+    }
     let mut codec_path: Option<String> = None;
     let mut bpe_path: Option<String> = None;
     let mut input_path: Option<String> = None;
@@ -2039,7 +2049,7 @@ fn cmd_ui(args: &[String]) -> Result<(), String> {
 }
 
 
-fn parse_context_policy(s: &str) -> Result<InterleaveContextPolicy, String> {
+pub(crate) fn parse_context_policy(s: &str) -> Result<InterleaveContextPolicy, String> {
     match s.to_ascii_lowercase().as_str() {
         "lockstep" => Ok(InterleaveContextPolicy::Lockstep),
         "resume" | "resume-own" | "resume_own" => Ok(InterleaveContextPolicy::ResumeOwn),
@@ -2060,6 +2070,7 @@ fn load_interleaved_codec(
     context_policy: InterleaveContextPolicy,
     golomb_k: u8,
     lookahead: Option<usize>,
+    lz77: Option<Lz77Config>,
 ) -> Result<InterleavedCodec, String> {
     if let Some(path) = bundle_path {
         let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
@@ -2079,7 +2090,8 @@ fn load_interleaved_codec(
         .with_framing(framing)
         .with_context_policy(context_policy)
         .with_length_golomb_k(golomb_k)
-        .with_lookahead_window(lookahead);
+        .with_lookahead_window(lookahead)
+        .with_lz77(lz77);
     InterleavedCodec::new(codecs, cfg).map_err(|e| e.to_string())
 }
 
@@ -2090,6 +2102,7 @@ fn cmd_interleave_build(args: &[String]) -> Result<(), String> {
     let mut context_policy = InterleaveContextPolicy::Lockstep;
     let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
     let mut lookahead: Option<usize> = None;
+    let mut use_lz77 = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -2130,6 +2143,7 @@ fn cmd_interleave_build(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "invalid --lookahead")?;
                 lookahead = Some(w);
             }
+            "--lz77" => use_lz77 = true,
             "--length-declared" => framing = Framing::LengthDeclared,
             flag => return Err(format!("unknown flag '{}'", flag)),
         }
@@ -2144,6 +2158,7 @@ fn cmd_interleave_build(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
+        if use_lz77 { Some(Lz77Config::default()) } else { None },
     )?;
     let bytes = ic.to_bytes();
     fs::write(&out_path, &bytes).map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
@@ -2170,6 +2185,7 @@ fn cmd_interleave_encode(args: &[String]) -> Result<(), String> {
     let mut context_policy = InterleaveContextPolicy::Lockstep;
     let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
     let mut lookahead: Option<usize> = None;
+    let mut use_lz77 = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -2222,6 +2238,7 @@ fn cmd_interleave_encode(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "invalid --lookahead")?;
                 lookahead = Some(w);
             }
+            "--lz77" => use_lz77 = true,
             "--length-declared" => framing = Framing::LengthDeclared,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             positional => {
@@ -2242,6 +2259,7 @@ fn cmd_interleave_encode(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
+        if use_lz77 { Some(Lz77Config::default()) } else { None },
     )?;
     let input = read_input(input_path.as_deref())?;
     let use_eos = ic.config().framing == Framing::EosDelimited;
@@ -2300,6 +2318,8 @@ fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
     let mut expected_len: Option<usize> = None;
     let mut context_policy = InterleaveContextPolicy::Lockstep;
     let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
+    let mut skip_shebang = false;
+    let mut use_lz77 = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -2352,6 +2372,8 @@ fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "invalid --golomb-k")?;
             }
+            "--skip-shebang" => skip_shebang = true,
+            "--lz77" => use_lz77 = true,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             positional => {
                 if input_path.is_none() {
@@ -2376,9 +2398,11 @@ fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         None,
+        if use_lz77 { Some(Lz77Config::default()) } else { None },
     )?;
     let raw_in = read_input(input_path.as_deref())?;
-    let encoded = format.decode(&raw_in).map_err(|e| e.to_string())?;
+    let stripped = strip_shebang_line(&raw_in, skip_shebang);
+    let encoded = format.decode(stripped).map_err(|e| e.to_string())?;
 
     let decoded: Vec<u8> = match ic.alphabet() {
         AlphabetKind::Bytes => {
@@ -2431,6 +2455,7 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
     let mut context_policy = InterleaveContextPolicy::Lockstep;
     let mut golomb_k = entropy_codec::DEFAULT_LENGTH_GOLOMB_K;
     let mut lookahead: Option<usize> = None;
+    let mut use_lz77 = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -2476,6 +2501,7 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
                     .map_err(|_| "invalid --lookahead")?;
                 lookahead = Some(w);
             }
+            "--lz77" => use_lz77 = true,
             flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
             positional => {
                 if input_path.is_none() {
@@ -2495,6 +2521,7 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
+        if use_lz77 { Some(Lz77Config::default()) } else { None },
     )?;
     let input = read_input(input_path.as_deref())?;
 

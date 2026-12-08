@@ -35,6 +35,7 @@ entropy-codec/
 │   ├── use-cases.md            # Practical & research use cases with empirical results
 │   ├── architecture.md         # Math, algorithms, LZ77, decode tables & .ecdc format spec
 │   ├── binary-interleaved-codecs.md # Binary & K-way cyclic interleaved codec design (.ecic)
+│   ├── multi-codec-optimization.md  # Joint codec/interval optimizer, PCA, orthogonal LZ77 & masked EM
 │   ├── ecar-format.md          # Entropy-Coded Archive (.ecar) spec & enwik9 prep guide
 │   ├── cli.md                  # `ecdc` CLI reference, LZ77, self-extracting (#!) & executable inputs
 │   ├── api.md                  # Rust library API, embedded HTTP server API & static WASM ABI

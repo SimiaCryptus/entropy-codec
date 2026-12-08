@@ -25,11 +25,16 @@ use crate::code::CodeStrategy;
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
 use crate::format::crc32;
+use crate::lz77::{
+    decode_match_params, encode_match_params, match_params_bit_len, Lz77Config, SymLz77Matcher,
+};
 
 /// Magic header for serialized interleaved codec bundles (`.ecic`).
 pub const ECIC_MAGIC: &[u8; 4] = b"ECIC";
-/// Current `.ecic` binary format version.
+/// Base `.ecic` binary format version (no orthogonal LZ77).
 pub const ECIC_VERSION: u8 = 1;
+/// Extended `.ecic` binary format version (includes optional orthogonal LZ77 configuration).
+pub const ECIC_VERSION_V2: u8 = 2;
 /// Default Exp-Golomb order `k` for segment length prefixes.
 pub const DEFAULT_LENGTH_GOLOMB_K: u8 = 4;
 /// Maximum supported Exp-Golomb order `k`.
@@ -64,6 +69,9 @@ pub struct InterleavedConfig {
     /// Optional lookahead window in symbols for streaming hysteresis encoding.
     /// `None` (default) uses full-buffer Viterbi dynamic programming with exact merge refinement.
     pub lookahead_window: Option<usize>,
+    /// Optional orthogonal LZ77 sliding-window layer ahead of the scheduled-interleave encoder.
+    /// Matches use a single shared window; only literal fallthroughs invoke the interleaved coder.
+    pub lz77: Option<Lz77Config>,
 }
 
 impl Default for InterleavedConfig {
@@ -73,6 +81,7 @@ impl Default for InterleavedConfig {
             context_policy: InterleaveContextPolicy::Lockstep,
             length_golomb_k: DEFAULT_LENGTH_GOLOMB_K,
             lookahead_window: None,
+            lz77: None,
         }
     }
 }
@@ -99,6 +108,11 @@ impl InterleavedConfig {
 
     pub fn with_lookahead_window(mut self, window: Option<usize>) -> Self {
         self.lookahead_window = window;
+        self
+    }
+
+    pub fn with_lz77(mut self, lz77: Option<Lz77Config>) -> Self {
+        self.lz77 = lz77;
         self
     }
 }
@@ -386,6 +400,9 @@ impl InterleavedCodec {
                 ));
             }
         }
+        if let Some(ref lz) = config.lz77 {
+            lz.validate()?;
+        }
         let alphabet = codecs[0].alphabet;
         for c in &codecs[1..] {
             if !alphabets_compatible(alphabet, c.alphabet) {
@@ -437,7 +454,12 @@ impl InterleavedCodec {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(64 + self.codecs.len() * 1024);
         out.extend_from_slice(ECIC_MAGIC);
-        out.push(ECIC_VERSION);
+        let version = if self.config.lz77.is_some() {
+            ECIC_VERSION_V2
+        } else {
+            ECIC_VERSION
+        };
+        out.push(version);
         let eos_bit = if self.config.framing == Framing::EosDelimited {
             1u8
         } else {
@@ -448,7 +470,8 @@ impl InterleavedCodec {
             InterleaveContextPolicy::ResumeOwn => 1u8,
             InterleaveContextPolicy::ResetPerSegment => 2u8,
         };
-        let flags = eos_bit | (policy_bits << 1);
+        let lz_bit = if self.config.lz77.is_some() { 1u8 << 3 } else { 0u8 };
+        let flags = eos_bit | (policy_bits << 1) | lz_bit;
         out.push(flags);
         out.push(self.config.length_golomb_k);
         out.push(self.codecs.len() as u8);
@@ -458,6 +481,14 @@ impl InterleavedCodec {
             .map(|w| w.min(u32::MAX as usize) as u32)
             .unwrap_or(0);
         out.extend_from_slice(&lookahead_u32.to_le_bytes());
+
+        if let Some(ref lz) = self.config.lz77 {
+            out.extend_from_slice(&lz.window_size.to_le_bytes());
+            out.extend_from_slice(&lz.min_match.to_le_bytes());
+            out.extend_from_slice(&lz.max_match.to_le_bytes());
+            out.extend_from_slice(&lz.max_chain.to_le_bytes());
+            out.push(if lz.lazy_match { 1u8 } else { 0u8 });
+        }
 
         for c in &self.codecs {
             let bytes = c.to_bytes();
@@ -479,7 +510,7 @@ impl InterleavedCodec {
             return Err(CodecError::InvalidFormat("bad .ecic magic"));
         }
         let version = data[4];
-        if version != ECIC_VERSION {
+        if version != ECIC_VERSION && version != ECIC_VERSION_V2 {
             return Err(CodecError::InvalidFormat("unsupported .ecic version"));
         }
         let payload = &data[..data.len() - 4];
@@ -501,6 +532,7 @@ impl InterleavedCodec {
             2 => InterleaveContextPolicy::ResetPerSegment,
             _ => return Err(CodecError::InvalidFormat("invalid .ecic context policy")),
         };
+        let has_lz77 = version >= ECIC_VERSION_V2 && (flags & (1u8 << 3)) != 0;
         let length_golomb_k = data[6];
         let num_codecs = data[7] as usize;
         if num_codecs < 2 {
@@ -516,6 +548,32 @@ impl InterleavedCodec {
         };
 
         let mut pos = 12usize;
+        let lz77 = if has_lz77 {
+            if pos + 11 > payload.len() {
+                return Err(CodecError::InvalidFormat("truncated .ecic lz77 config"));
+            }
+            let window_size = u32::from_le_bytes([
+                payload[pos],
+                payload[pos + 1],
+                payload[pos + 2],
+                payload[pos + 3],
+            ]);
+            let min_match = u16::from_le_bytes([payload[pos + 4], payload[pos + 5]]);
+            let max_match = u16::from_le_bytes([payload[pos + 6], payload[pos + 7]]);
+            let max_chain = u16::from_le_bytes([payload[pos + 8], payload[pos + 9]]);
+            let lazy_match = payload[pos + 10] != 0;
+            pos += 11;
+            Some(Lz77Config {
+                window_size,
+                min_match,
+                max_match,
+                max_chain,
+                lazy_match,
+            })
+        } else {
+            None
+        };
+
         let mut codecs = Vec::with_capacity(num_codecs);
         for _ in 0..num_codecs {
             if pos + 4 > payload.len() {
@@ -544,6 +602,7 @@ impl InterleavedCodec {
             context_policy,
             length_golomb_k,
             lookahead_window,
+            lz77,
         };
         Self::new(codecs, config)
     }
@@ -931,6 +990,15 @@ impl InterleavedCodec {
                 if ci != active {
                     codec.advance_state_syms(&mut states[ci], &slice);
                 }
+            }
+        }
+    }
+
+    #[inline]
+    fn advance_all_syms(&self, states: &mut [u32], syms: &[u32]) {
+        if self.config.context_policy == InterleaveContextPolicy::Lockstep && !syms.is_empty() {
+            for (ci, codec) in self.codecs.iter().enumerate() {
+                codec.advance_state_syms(&mut states[ci], syms);
             }
         }
     }
@@ -1860,6 +1928,9 @@ impl InterleavedCodec {
                 "use encode_words for AlphabetKind::Words",
             ));
         }
+        if let Some(lz_cfg) = self.config.lz77 {
+            return self.encode_symbols_lz77(symbols, lz_cfg);
+        }
         let costs = self.compute_symbol_costs(symbols)?;
         let segments = self.plan_segments(&costs);
         self.encode_symbols_with_plan(symbols, &segments, false)
@@ -1876,6 +1947,9 @@ impl InterleavedCodec {
                 "use decode_words_exact for AlphabetKind::Words",
             ));
         }
+        if let Some(lz_cfg) = self.config.lz77 {
+            return self.decode_symbols_lz77(encoded, Some(expected_len), lz_cfg);
+        }
         self.decode_symbols_impl(encoded, Some(expected_len))
     }
 
@@ -1885,6 +1959,9 @@ impl InterleavedCodec {
             return Err(CodecError::InvalidConfig(
                 "use encode_words_eos for AlphabetKind::Words",
             ));
+        }
+        if let Some(lz_cfg) = self.config.lz77 {
+            return self.encode_symbols_lz77(symbols, lz_cfg);
         }
         let costs = self.compute_symbol_costs(symbols)?;
         let segments = self.plan_segments(&costs);
@@ -1897,6 +1974,9 @@ impl InterleavedCodec {
             return Err(CodecError::InvalidConfig(
                 "use decode_words_eos for AlphabetKind::Words",
             ));
+        }
+        if let Some(lz_cfg) = self.config.lz77 {
+            return self.decode_symbols_lz77(encoded, None, lz_cfg);
         }
         self.decode_symbols_impl(encoded, None)
     }
@@ -2031,11 +2111,566 @@ impl InterleavedCodec {
                 "use trace_words for AlphabetKind::Words",
             ));
         }
+        if let Some(lz_cfg) = self.config.lz77 {
+            let (ops, trailing_lits, literals, lit_costs) =
+                self.extract_lz77_literals(symbols, lz_cfg)?;
+            let segments = self.plan_segments(&lit_costs);
+            let encoded = self.encode_symbols_lz77_with_plan(
+                symbols,
+                &ops,
+                trailing_lits,
+                &literals,
+                &segments,
+                lz_cfg,
+            )?;
+            return Ok(self.build_trace(&lit_costs, &segments, encoded.len()));
+        }
         let costs = self.compute_symbol_costs(symbols)?;
         let segments = self.plan_segments(&costs);
         let eos = self.config.framing == Framing::EosDelimited;
         let encoded = self.encode_symbols_with_plan(symbols, &segments, eos)?;
         Ok(self.build_trace(&costs, &segments, encoded.len()))
+    }
+
+    // -------------------------------------------------------------------------
+    // Orthogonal LZ77 Layer (Fallthrough Scheduled-Interleave Provider)
+    // -------------------------------------------------------------------------
+
+    /// Runs the shared cost-aware LZ77 sliding window over `syms`, returning:
+    /// `(ops, trailing_lits, literals, lit_costs)` where each `op` is `(lit_run, match_len, match_dist)`
+    /// and `lit_costs[codec_idx][lit_idx]` is the exact bit cost of literal `lit_idx` under
+    /// live `Lockstep` Markov state (advancing across matched spans).
+    pub(crate) fn extract_lz77_literals(
+        &self,
+        syms: &[u32],
+        lz_cfg: Lz77Config,
+    ) -> Result<(Vec<(usize, usize, usize)>, usize, Vec<u32>, Vec<Vec<f64>>), CodecError> {
+        let n = syms.len();
+        let k = self.codecs.len();
+        if n == 0 {
+            return Ok((Vec::new(), 0, Vec::new(), vec![Vec::new(); k]));
+        }
+
+        // Baseline oracle literal cost per symbol for cost-aware LZ77 match acceptance
+        let full_costs = self.compute_symbol_costs(syms)?;
+        let mut oracle_lit = vec![0.0f64; n];
+        for i in 0..n {
+            let mut best = full_costs[0][i];
+            for c in 1..k {
+                if full_costs[c][i] < best {
+                    best = full_costs[c][i];
+                }
+            }
+            oracle_lit[i] = best;
+        }
+
+        let mut matcher = SymLz77Matcher::new(syms, lz_cfg);
+        let mut ops: Vec<(usize, usize, usize)> = Vec::new();
+        let mut literals: Vec<u32> = Vec::with_capacity(n);
+        let mut lit_run = 0usize;
+        let mut pos = 0usize;
+
+        while pos < n {
+            let mut chosen: Option<(usize, usize)> = None;
+            if let Some((dist, len)) = matcher.find_and_insert(pos) {
+                let match_bits = match_params_bit_len(len, dist, &lz_cfg) as f64 + 6.0;
+                let lit_bits: f64 = oracle_lit[pos..pos + len].iter().copied().sum();
+                if match_bits < lit_bits {
+                    if lz_cfg.lazy_match && pos + 1 < n {
+                        // Peek pos + 1: if a strictly better match starts at pos + 1, emit literal at pos
+                        if let Some((d2, l2)) = matcher.find_and_insert(pos + 1) {
+                            let m2_bits = match_params_bit_len(l2, d2, &lz_cfg) as f64 + 6.0;
+                            let l2_bits: f64 = oracle_lit[pos + 1..pos + 1 + l2].iter().copied().sum();
+                            let gain1 = lit_bits - match_bits;
+                            let gain2 = l2_bits - m2_bits;
+                            if gain2 > gain1 + oracle_lit[pos] {
+                                // Emit literal at pos, then immediately take (d2, l2) at pos + 1
+                                literals.push(syms[pos]);
+                                lit_run += 1;
+                                pos += 1;
+                                ops.push((lit_run, l2, d2));
+                                lit_run = 0;
+                                matcher.insert_range(pos + 1, pos + l2);
+                                pos += l2;
+                                continue;
+                            }
+                        }
+                        // Otherwise take (dist, len) at pos; pos + 1 was already inserted
+                        chosen = Some((dist, len));
+                        matcher.insert_range(pos + 2, pos + len);
+                    } else {
+                        chosen = Some((dist, len));
+                        matcher.insert_range(pos + 1, pos + len);
+                    }
+                }
+            }
+
+            if let Some((dist, len)) = chosen {
+                ops.push((lit_run, len, dist));
+                lit_run = 0;
+                pos += len;
+            } else {
+                literals.push(syms[pos]);
+                lit_run += 1;
+                pos += 1;
+            }
+        }
+
+        let trailing_lits = lit_run;
+
+        // Compute exact per-literal costs under Lockstep context (advancing across matches)
+        let mut lit_costs = vec![Vec::with_capacity(literals.len()); k];
+        for (ci, codec) in self.codecs.iter().enumerate() {
+            let mut state = 0u32;
+            let row = &mut lit_costs[ci];
+            let mut op_idx = 0usize;
+            let mut in_run = 0usize;
+            let mut orig_pos = 0usize;
+            for &lit in &literals {
+                while op_idx < ops.len() && in_run == ops[op_idx].0 {
+                    let mlen = ops[op_idx].1;
+                    if self.config.context_policy == InterleaveContextPolicy::Lockstep {
+                        codec.advance_state_syms(&mut state, &syms[orig_pos..orig_pos + mlen]);
+                    }
+                    orig_pos += mlen;
+                    in_run = 0;
+                    op_idx += 1;
+                }
+                let (bits, next_state) = codec.symbol_surprisal(state, lit)?;
+                row.push(bits);
+                state = next_state;
+                orig_pos += 1;
+                in_run += 1;
+            }
+        }
+
+        Ok((ops, trailing_lits, literals, lit_costs))
+    }
+
+    fn encode_symbols_lz77(
+        &self,
+        syms: &[u32],
+        lz_cfg: Lz77Config,
+    ) -> Result<Vec<u8>, CodecError> {
+        let (ops, trailing_lits, literals, lit_costs) = self.extract_lz77_literals(syms, lz_cfg)?;
+        let segments = self.plan_segments(&lit_costs);
+        self.encode_symbols_lz77_with_plan(syms, &ops, trailing_lits, &literals, &segments, lz_cfg)
+    }
+
+    fn encode_symbols_lz77_with_plan(
+        &self,
+        syms: &[u32],
+        ops: &[(usize, usize, usize)],
+        trailing_lits: usize,
+        literals: &[u32],
+        segments: &[PlannedSegment],
+        lz_cfg: Lz77Config,
+    ) -> Result<Vec<u8>, CodecError> {
+        // 1. Encode compact LZ77 control stream
+        let mut ctrl = Vec::with_capacity(ops.len() * 4 + 8);
+        encode_varint(ops.len() as u64, &mut ctrl);
+        encode_varint(trailing_lits as u64, &mut ctrl);
+        if !ops.is_empty() {
+            let mut bw = BitWriter::with_capacity(ops.len() * 4);
+            for &(lit_run, mlen, mdist) in ops {
+                write_length_prefix(&mut bw, lit_run, 3)?;
+                encode_match_params(mlen, mdist, &lz_cfg, &mut bw)?;
+            }
+            ctrl.extend_from_slice(&bw.finish());
+        }
+
+        // 2. Encode literal fallthrough stream with Lockstep match-context stepping
+        let lit_payload =
+            self.encode_literals_with_ops(syms, ops, literals, segments)?;
+
+        // 3. Frame: [ctrl_len (varint)] [ctrl] [lit_payload]
+        let mut out = Vec::with_capacity(ctrl.len() + lit_payload.len() + 8);
+        encode_varint(ctrl.len() as u64, &mut out);
+        out.extend_from_slice(&ctrl);
+        out.extend_from_slice(&lit_payload);
+        Ok(out)
+    }
+
+    fn encode_literals_with_ops(
+        &self,
+        syms: &[u32],
+        ops: &[(usize, usize, usize)],
+        literals: &[u32],
+        segments: &[PlannedSegment],
+    ) -> Result<Vec<u8>, CodecError> {
+        if literals.is_empty() {
+            return Ok(Vec::new());
+        }
+        let k = self.codecs.len();
+        let golomb_k = self.config.length_golomb_k;
+        let mut states = vec![0u32; k];
+        let mut op_idx = 0usize;
+        let mut in_run = 0usize;
+        let mut orig_pos = 0usize;
+
+        macro_rules! step_matches_enc {
+            () => {
+                while op_idx < ops.len() && in_run == ops[op_idx].0 {
+                    let mlen = ops[op_idx].1;
+                    self.advance_all_syms(&mut states, &syms[orig_pos..orig_pos + mlen]);
+                    orig_pos += mlen;
+                    in_run = 0;
+                    op_idx += 1;
+                }
+            };
+        }
+
+        match self.wire_mode {
+            WireMode::PrefixContinuous => {
+                let mut writer = BitWriter::with_capacity(literals.len() / 2 + 16);
+                let mut cycle_idx = 0usize;
+                for seg in segments {
+                    while cycle_idx != seg.codec_idx {
+                        write_length_prefix(&mut writer, 0, golomb_k)?;
+                        cycle_idx = (cycle_idx + 1) % k;
+                    }
+                    write_length_prefix(&mut writer, seg.len, golomb_k)?;
+                    self.on_segment_start(&mut states, seg.codec_idx);
+                    let codec = &self.codecs[seg.codec_idx];
+                    let CodecBackend::Prefix(ref compiled_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for &sym in &literals[seg.start..seg.start + seg.len] {
+                        step_matches_enc!();
+                        codec.encode_one_prefix_vec(
+                            compiled_states,
+                            &mut states[seg.codec_idx],
+                            sym,
+                            &mut writer,
+                        )?;
+                        self.advance_inactive_sym(&mut states, seg.codec_idx, sym);
+                        orig_pos += 1;
+                        in_run += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                Ok(writer.finish())
+            }
+            WireMode::RangeContinuous => {
+                let mut enc = RangeEncoder::new();
+                let mut out = Vec::with_capacity(literals.len() / 2 + 16);
+                let mut cycle_idx = 0usize;
+                for seg in segments {
+                    while cycle_idx != seg.codec_idx {
+                        let mut sink = RangeLengthSink {
+                            enc: &mut enc,
+                            out: &mut out,
+                        };
+                        write_length_prefix(&mut sink, 0, golomb_k)?;
+                        cycle_idx = (cycle_idx + 1) % k;
+                    }
+                    {
+                        let mut sink = RangeLengthSink {
+                            enc: &mut enc,
+                            out: &mut out,
+                        };
+                        write_length_prefix(&mut sink, seg.len, golomb_k)?;
+                    }
+                    self.on_segment_start(&mut states, seg.codec_idx);
+                    let codec = &self.codecs[seg.codec_idx];
+                    let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for &sym in &literals[seg.start..seg.start + seg.len] {
+                        step_matches_enc!();
+                        encode_symbol_range(
+                            arith_states,
+                            &codec.single_sym_states,
+                            codec.alphabet,
+                            &mut states[seg.codec_idx],
+                            sym,
+                            &mut enc,
+                            &mut out,
+                        )?;
+                        self.advance_inactive_sym(&mut states, seg.codec_idx, sym);
+                        orig_pos += 1;
+                        in_run += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                enc.finish(&mut out)?;
+                Ok(out)
+            }
+            WireMode::ArithContinuous => {
+                let mut enc = BitArithEncoder::new();
+                let mut out = BitWriter::with_capacity(literals.len() / 2 + 16);
+                let mut cycle_idx = 0usize;
+                for seg in segments {
+                    while cycle_idx != seg.codec_idx {
+                        let mut sink = ArithLengthSink {
+                            enc: &mut enc,
+                            out: &mut out,
+                        };
+                        write_length_prefix(&mut sink, 0, golomb_k)?;
+                        cycle_idx = (cycle_idx + 1) % k;
+                    }
+                    {
+                        let mut sink = ArithLengthSink {
+                            enc: &mut enc,
+                            out: &mut out,
+                        };
+                        write_length_prefix(&mut sink, seg.len, golomb_k)?;
+                    }
+                    self.on_segment_start(&mut states, seg.codec_idx);
+                    let codec = &self.codecs[seg.codec_idx];
+                    let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for &sym in &literals[seg.start..seg.start + seg.len] {
+                        step_matches_enc!();
+                        encode_symbol_bit_arith(
+                            arith_states,
+                            &codec.single_sym_states,
+                            codec.alphabet,
+                            &mut states[seg.codec_idx],
+                            sym,
+                            &mut enc,
+                            &mut out,
+                        )?;
+                        self.advance_inactive_sym(&mut states, seg.codec_idx, sym);
+                        orig_pos += 1;
+                        in_run += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                enc.finish(&mut out)?;
+                Ok(out.finish())
+            }
+            WireMode::MixedFramed => {
+                // MixedFramed segments are self-contained per segment
+                self.encode_symbols_with_plan(literals, segments, false)
+            }
+        }
+    }
+
+    fn decode_symbols_lz77(
+        &self,
+        encoded: &[u8],
+        expected_len: Option<usize>,
+        lz_cfg: Lz77Config,
+    ) -> Result<Vec<u32>, CodecError> {
+        if expected_len == Some(0) && encoded.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (ctrl_len_u64, n0) = decode_varint(encoded)?;
+        let ctrl_len = ctrl_len_u64 as usize;
+        let pos = n0;
+        if pos + ctrl_len > encoded.len() {
+            return Err(CodecError::UnexpectedEof);
+        }
+        let ctrl = &encoded[pos..pos + ctrl_len];
+        let lit_payload = &encoded[pos + ctrl_len..];
+
+        let (num_ops_u64, n1) = decode_varint(ctrl)?;
+        let num_ops = num_ops_u64 as usize;
+        let (trailing_lits_u64, n2) = decode_varint(&ctrl[n1..])?;
+        let trailing_lits = trailing_lits_u64 as usize;
+        let cpos = n1 + n2;
+        let mut ops = Vec::with_capacity(num_ops);
+        let mut total_lits = trailing_lits;
+        if num_ops > 0 {
+            let mut br = BitReader::new(&ctrl[cpos..]);
+            for _ in 0..num_ops {
+                let lit_run = read_length_prefix(&mut br, 3)?;
+                let (mlen, mdist) = decode_match_params(&lz_cfg, &mut br)?;
+                total_lits = total_lits
+                    .checked_add(lit_run)
+                    .ok_or(CodecError::InvalidCodeword)?;
+                ops.push((lit_run, mlen, mdist));
+            }
+        }
+
+        if total_lits == 0 && ops.is_empty() {
+            if let Some(exp) = expected_len {
+                if exp != 0 {
+                    return Err(CodecError::UnexpectedEof);
+                }
+            }
+            return Ok(Vec::new());
+        }
+
+        let k = self.codecs.len();
+        let golomb_k = self.config.length_golomb_k;
+        let mut states = vec![0u32; k];
+        let mut out = Vec::with_capacity(expected_len.unwrap_or(total_lits));
+        let mut op_idx = 0usize;
+        let mut in_run = 0usize;
+        let mut lits_decoded = 0usize;
+
+        macro_rules! step_matches_dec {
+            () => {
+                while op_idx < ops.len() && in_run == ops[op_idx].0 {
+                    let mlen = ops[op_idx].1;
+                    let mdist = ops[op_idx].2;
+                    if mdist == 0 || mdist > out.len() {
+                        return Err(CodecError::InvalidCodeword);
+                    }
+                    let start = out.len();
+                    for _ in 0..mlen {
+                        let s = out[out.len() - mdist];
+                        out.push(s);
+                    }
+                    self.advance_all_syms(&mut states, &out[start..]);
+                    in_run = 0;
+                    op_idx += 1;
+                }
+            };
+        }
+
+        match self.wire_mode {
+            WireMode::PrefixContinuous => {
+                let mut reader = BitReader::new(lit_payload);
+                let mut cycle_idx = 0usize;
+                let mut consecutive_zeros = 0usize;
+                while lits_decoded < total_lits {
+                    let seg_len = read_length_prefix(&mut reader, golomb_k)?;
+                    if seg_len == 0 {
+                        consecutive_zeros += 1;
+                        if consecutive_zeros >= k {
+                            return Err(CodecError::InvalidCodeword);
+                        }
+                        cycle_idx = (cycle_idx + 1) % k;
+                        continue;
+                    }
+                    consecutive_zeros = 0;
+                    if lits_decoded.saturating_add(seg_len) > total_lits {
+                        return Err(CodecError::InvalidCodeword);
+                    }
+                    self.on_segment_start(&mut states, cycle_idx);
+                    let codec = &self.codecs[cycle_idx];
+                    let CodecBackend::Prefix(ref compiled_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for _ in 0..seg_len {
+                        step_matches_dec!();
+                        let sym = codec
+                            .decode_one_prefix(
+                                compiled_states,
+                                &mut states[cycle_idx],
+                                &mut reader,
+                            )?
+                            .ok_or(CodecError::InvalidCodeword)?;
+                        out.push(sym);
+                        self.advance_inactive_sym(&mut states, cycle_idx, sym);
+                        in_run += 1;
+                        lits_decoded += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                step_matches_dec!();
+            }
+            WireMode::RangeContinuous => {
+                let mut dec = RangeDecoder::new(lit_payload);
+                let mut cycle_idx = 0usize;
+                let mut consecutive_zeros = 0usize;
+                while lits_decoded < total_lits {
+                    let seg_len = {
+                        let mut src = RangeLengthSource { dec: &mut dec };
+                        read_length_prefix(&mut src, golomb_k)?
+                    };
+                    if seg_len == 0 {
+                        consecutive_zeros += 1;
+                        if consecutive_zeros >= k {
+                            return Err(CodecError::InvalidCodeword);
+                        }
+                        cycle_idx = (cycle_idx + 1) % k;
+                        continue;
+                    }
+                    consecutive_zeros = 0;
+                    if lits_decoded.saturating_add(seg_len) > total_lits {
+                        return Err(CodecError::InvalidCodeword);
+                    }
+                    self.on_segment_start(&mut states, cycle_idx);
+                    let codec = &self.codecs[cycle_idx];
+                    let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for _ in 0..seg_len {
+                        step_matches_dec!();
+                        let sym = decode_symbol_range(
+                            arith_states,
+                            &codec.single_sym_states,
+                            codec.alphabet,
+                            &mut states[cycle_idx],
+                            &mut dec,
+                        )?
+                        .ok_or(CodecError::InvalidCodeword)?;
+                        out.push(sym);
+                        self.advance_inactive_sym(&mut states, cycle_idx, sym);
+                        in_run += 1;
+                        lits_decoded += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                step_matches_dec!();
+            }
+            WireMode::ArithContinuous => {
+                let mut dec = BitArithDecoder::new(lit_payload);
+                let mut cycle_idx = 0usize;
+                let mut consecutive_zeros = 0usize;
+                while lits_decoded < total_lits {
+                    let seg_len = {
+                        let mut src = ArithLengthSource { dec: &mut dec };
+                        read_length_prefix(&mut src, golomb_k)?
+                    };
+                    if seg_len == 0 {
+                        consecutive_zeros += 1;
+                        if consecutive_zeros >= k {
+                            return Err(CodecError::InvalidCodeword);
+                        }
+                        cycle_idx = (cycle_idx + 1) % k;
+                        continue;
+                    }
+                    consecutive_zeros = 0;
+                    if lits_decoded.saturating_add(seg_len) > total_lits {
+                        return Err(CodecError::InvalidCodeword);
+                    }
+                    self.on_segment_start(&mut states, cycle_idx);
+                    let codec = &self.codecs[cycle_idx];
+                    let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
+                        unreachable!()
+                    };
+                    for _ in 0..seg_len {
+                        step_matches_dec!();
+                        let sym = decode_symbol_bit_arith(
+                            arith_states,
+                            &codec.single_sym_states,
+                            codec.alphabet,
+                            &mut states[cycle_idx],
+                            &mut dec,
+                        )?
+                        .ok_or(CodecError::InvalidCodeword)?;
+                        out.push(sym);
+                        self.advance_inactive_sym(&mut states, cycle_idx, sym);
+                        in_run += 1;
+                        lits_decoded += 1;
+                    }
+                    cycle_idx = (cycle_idx + 1) % k;
+                }
+                step_matches_dec!();
+            }
+            WireMode::MixedFramed => {
+                let literals = self.decode_symbols_impl(lit_payload, Some(total_lits))?;
+                for sym in literals {
+                    step_matches_dec!();
+                    out.push(sym);
+                    in_run += 1;
+                }
+                step_matches_dec!();
+            }
+        }
+
+        if let Some(exp) = expected_len {
+            if out.len() != exp {
+                return Err(CodecError::InvalidCodeword);
+            }
+        }
+        Ok(out)
     }
 
     /// Traces interleaved codec attribution over a UTF-8 string (`AlphabetKind::Utf8`).
