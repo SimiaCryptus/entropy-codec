@@ -11,11 +11,13 @@ use std::sync::Mutex;
 use entropy_codec::{
     evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, list_archive_entries,
     pack_archive_entries, parse_archive_header, trace_surprisal, trace_word_surprisal,
-    AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec, Framing,
-    HistogramFormat, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, Lz77Config,
-    MarkovConfig, MarkovTrainer, MixtureCoder, NeuralActivation, NeuralConfig, ThermoMixConfig,
-    ThermoMixedCodec, Tokenizer, WordDictionary, DEFAULT_DECAY, DEFAULT_LENGTH_GOLOMB_K,
-    DEFAULT_TEMPERATURE, ECAR_FLAG_EXECUTABLE,
+    train_successor_codecs_bytes, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig,
+    CompiledCodec, CostTable, EmMode, EmTrainConfig, Framing, HistogramFormat,
+    InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, InterleavedOptimizer,
+    Lz77Config, MarkovConfig, MarkovTrainer, MixtureCoder, NeuralActivation, NeuralConfig,
+    OptimizedScheme, OptimizerConfig, PcaConfig, PcaPreprocess, ThermoMixConfig, ThermoMixedCodec,
+    Tokenizer, WordDictionary, DEFAULT_DECAY, DEFAULT_LENGTH_GOLOMB_K, DEFAULT_TEMPERATURE,
+    ECAR_FLAG_EXECUTABLE, ECIC_MAGIC,
 };
 
 #[derive(Clone)]
@@ -27,6 +29,7 @@ struct CodecEntry {
 struct WasmState {
     next_handle: i32,
     codecs: BTreeMap<i32, CodecEntry>,
+    interleaved: BTreeMap<i32, InterleavedCodec>,
     result_buf: Vec<u8>,
     error_buf: Vec<u8>,
     last_symbol_count: usize,
@@ -37,6 +40,7 @@ impl WasmState {
         Self {
             next_handle: 1,
             codecs: BTreeMap::new(),
+            interleaved: BTreeMap::new(),
             result_buf: Vec::new(),
             error_buf: Vec::new(),
             last_symbol_count: 0,
@@ -490,6 +494,21 @@ pub unsafe extern "C" fn ecdc_wasm_load_codec_with_bpe(
         return set_error("empty .ecdc buffer");
     }
     let data = slice::from_raw_parts(ptr, len);
+    // Auto-detect serialized `.ecic` interleaved bundle (v1 or v2 with orthogonal LZ77)
+    if data.len() >= 4 && &data[0..4] == ECIC_MAGIC {
+        let ic = match InterleavedCodec::from_bytes(data) {
+            Ok(c) => c,
+            Err(e) => return set_error(e.to_string()),
+        };
+        let mut st = STATE.lock().unwrap();
+        let handle = st.next_handle;
+        st.next_handle += 1;
+        let json = inspect_interleaved_json(handle, &ic);
+        st.interleaved.insert(handle, ic);
+        st.result_buf = json.into_bytes();
+        st.error_buf.clear();
+        return handle;
+    }
     let codec = match CompiledCodec::from_bytes(data) {
         Ok(c) => c,
         Err(e) => return set_error(e.to_string()),
@@ -519,15 +538,18 @@ pub unsafe extern "C" fn ecdc_wasm_load_codec_with_bpe(
     handle
 }
 
-/// Serializes the codec for `handle` into `result_buf` as `.ecdc` bytes.
+/// Serializes the codec for `handle` into `result_buf` as `.ecdc` or `.ecic` bytes.
 #[no_mangle]
 pub extern "C" fn ecdc_wasm_save_codec(handle: i32) -> i32 {
     let bytes = {
         let st = STATE.lock().unwrap();
-        let Some(entry) = st.codecs.get(&handle) else {
+        if let Some(entry) = st.codecs.get(&handle) {
+            entry.codec.to_bytes()
+        } else if let Some(ic) = st.interleaved.get(&handle) {
+            ic.to_bytes()
+        } else {
             return set_error("invalid codec handle");
-        };
-        entry.codec.to_bytes()
+        }
     };
     set_result(bytes)
 }
@@ -553,6 +575,7 @@ pub extern "C" fn ecdc_wasm_save_bpe(handle: i32) -> i32 {
 pub extern "C" fn ecdc_wasm_free_codec(handle: i32) {
     let mut st = STATE.lock().unwrap();
     st.codecs.remove(&handle);
+    st.interleaved.remove(&handle);
 }
 
 /// Writes JSON metadata for `handle` into `result_buf`.
@@ -560,10 +583,13 @@ pub extern "C" fn ecdc_wasm_free_codec(handle: i32) {
 pub extern "C" fn ecdc_wasm_inspect(handle: i32) -> i32 {
     let json = {
         let st = STATE.lock().unwrap();
-        let Some(entry) = st.codecs.get(&handle) else {
+        if let Some(entry) = st.codecs.get(&handle) {
+            inspect_json(handle, entry)
+        } else if let Some(ic) = st.interleaved.get(&handle) {
+            inspect_interleaved_json(handle, ic)
+        } else {
             return set_error("invalid codec handle");
-        };
-        inspect_json(handle, entry)
+        }
     };
     set_result(json.into_bytes())
 }
@@ -583,6 +609,33 @@ pub unsafe extern "C" fn ecdc_wasm_encode(
     };
     let (encoded, sym_count) = {
         let st = STATE.lock().unwrap();
+        if let Some(ic) = st.interleaved.get(&handle) {
+            let (res, count) = match (ic.alphabet(), use_eos != 0) {
+                (AlphabetKind::Bytes, true) => (ic.encode_bytes_eos(input), input.len()),
+                (AlphabetKind::Bytes, false) => (ic.encode_bytes(input), input.len()),
+                (AlphabetKind::Utf8, true) => match std::str::from_utf8(input) {
+                    Ok(s) => (ic.encode_str_eos(s), s.chars().count()),
+                    Err(_) => return set_error("input is not valid UTF-8"),
+                },
+                (AlphabetKind::Utf8, false) => match std::str::from_utf8(input) {
+                    Ok(s) => (ic.encode_str(s), s.chars().count()),
+                    Err(_) => return set_error("input is not valid UTF-8"),
+                },
+                (AlphabetKind::Words { .. }, true) => match ic.encode_words_eos(input) {
+                    Ok((b, n)) => (Ok(b), n),
+                    Err(e) => (Err(e), 0),
+                },
+                (AlphabetKind::Words { .. }, false) => match ic.encode_words(input) {
+                    Ok((b, n)) => (Ok(b), n),
+                    Err(e) => (Err(e), 0),
+                },
+                _ => return set_error("unsupported interleaved alphabet in WASM encode"),
+            };
+            match res {
+                Ok(b) => (b, count),
+                Err(e) => return set_error(e.to_string()),
+            }
+        } else {
         let Some(entry) = st.codecs.get(&handle) else {
             return set_error("invalid codec handle");
         };
@@ -623,6 +676,7 @@ pub unsafe extern "C" fn ecdc_wasm_encode(
         match res {
             Ok(b) => (b, count),
             Err(e) => return set_error(e.to_string()),
+        }
         }
     };
     {
@@ -696,6 +750,23 @@ pub unsafe extern "C" fn ecdc_wasm_decode(
     };
     let decoded = {
         let st = STATE.lock().unwrap();
+        if let Some(ic) = st.interleaved.get(&handle) {
+            let res = match (ic.alphabet(), use_eos != 0) {
+                (AlphabetKind::Bytes, true) => ic.decode_bytes_eos(input),
+                (AlphabetKind::Bytes, false) => ic.decode_bytes_exact(input, expected_len),
+                (AlphabetKind::Utf8, true) => ic.decode_str_eos(input).map(|s| s.into_bytes()),
+                (AlphabetKind::Utf8, false) => ic
+                    .decode_str_exact(input, expected_len)
+                    .map(|s| s.into_bytes()),
+                (AlphabetKind::Words { .. }, true) => ic.decode_words_eos(input),
+                (AlphabetKind::Words { .. }, false) => ic.decode_words_exact(input, expected_len),
+                _ => return set_error("unsupported interleaved alphabet in WASM decode"),
+            };
+            match res {
+                Ok(b) => b,
+                Err(e) => return set_error(e.to_string()),
+            }
+        } else {
         let Some(entry) = st.codecs.get(&handle) else {
             return set_error("invalid codec handle");
         };
@@ -724,6 +795,7 @@ pub unsafe extern "C" fn ecdc_wasm_decode(
         match res {
             Ok(b) => b,
             Err(e) => return set_error(e.to_string()),
+        }
         }
     };
     set_result(decoded)
@@ -1566,6 +1638,306 @@ pub unsafe extern "C" fn ecdc_wasm_ecar_list(ptr: *const u8, len: usize) -> i32 
         );
     }
     json.push_str("]}");
+    set_result(json.into_bytes())
+}
+
+fn inspect_interleaved_json(handle: i32, ic: &InterleavedCodec) -> String {
+    let alpha = match ic.alphabet() {
+        AlphabetKind::Bytes => "bytes",
+        AlphabetKind::Utf8 => "utf8",
+        AlphabetKind::Tokens { .. } => "tokens",
+        AlphabetKind::Words { .. } => "words",
+    };
+    let framing = match ic.config().framing {
+        Framing::LengthDeclared => "length_declared",
+        Framing::EosDelimited => "eos_delimited",
+    };
+    let policy = match ic.config().context_policy {
+        InterleaveContextPolicy::Lockstep => "lockstep",
+        InterleaveContextPolicy::ResumeOwn => "resume",
+        InterleaveContextPolicy::ResetPerSegment => "reset",
+    };
+    let has_lz77 = ic.config().lz77.is_some();
+    let total_states: usize = ic.codecs().iter().map(|c| c.num_states()).sum();
+    let max_order: usize = ic.codecs().iter().map(|c| c.order()).max().unwrap_or(0);
+    format!(
+        "{{\"handle\":{},\"kind\":\"interleaved\",\"alphabet\":\"{}\",\"strategy\":\"Interleaved(K={})\",\"framing\":\"{}\",\"order\":{},\"num_states\":{},\"num_codecs\":{},\"context_policy\":\"{}\",\"length_golomb_k\":{},\"lz77\":{},\"sort_preserving\":false,\"serialized_bytes\":{}}}",
+        handle,
+        alpha,
+        ic.num_codecs(),
+        framing,
+        max_order,
+        total_states,
+        ic.num_codecs(),
+        policy,
+        ic.config().length_golomb_k,
+        has_lz77,
+        ic.to_bytes().len()
+    )
+}
+
+fn collect_handles_codecs(handles: &[i32]) -> Result<Vec<CompiledCodec>, String> {
+    let st = STATE.lock().unwrap();
+    let mut out = Vec::with_capacity(handles.len());
+    for &h in handles {
+        let Some(entry) = st.codecs.get(&h) else {
+            return Err(format!("invalid single-codec handle {}", h));
+        };
+        out.push(entry.codec.clone());
+    }
+    Ok(out)
+}
+
+/// Evaluates a bank of loaded single-codec handles against `input`, returning JSON
+/// `{ "stats": ..., "pca": ... }` (summary-only by default).
+///
+/// - `pca_preprocess_id`: `0` = RowCentered, `1` = ExcessOverOracle, `2` = ColumnCentered
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_bank_analyze(
+    handles_ptr: *const i32,
+    num_handles: usize,
+    in_ptr: *const u8,
+    in_len: usize,
+    pca_preprocess_id: u32,
+    pca_window: u32,
+) -> i32 {
+    if handles_ptr.is_null() || num_handles == 0 {
+        return set_error("bank_analyze requires at least 1 codec handle");
+    }
+    let handles = slice::from_raw_parts(handles_ptr, num_handles);
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let codecs = match collect_handles_codecs(handles) {
+        Ok(c) => c,
+        Err(e) => return set_error(e),
+    };
+    let table = match CostTable::from_bytes(&codecs, input) {
+        Ok(t) => t,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let stats = table.compute_stats(None);
+    let preprocess = match pca_preprocess_id {
+        1 => PcaPreprocess::ExcessOverOracle,
+        2 => PcaPreprocess::ColumnCentered,
+        _ => PcaPreprocess::RowCentered,
+    };
+    let pca = table.run_pca(&PcaConfig {
+        preprocess,
+        window_size: (pca_window as usize).max(1),
+        max_components: 8,
+        compute_scores: false,
+    });
+    let json = format!(
+        "{{\"stats\":{},\"pca\":{}}}",
+        stats.to_json(None).trim(),
+        pca.to_json(None).trim()
+    );
+    set_result(json.into_bytes())
+}
+
+/// Jointly optimizes codec subset, cyclic ordering, interval segmentation, and optional
+/// orthogonal LZ77 over `handles`. If an interleaved scheme wins, registers its `.ecic`
+/// handle in WASM state and returns its handle ID + JSON report.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_interleave_optimize(
+    handles_ptr: *const i32,
+    num_handles: usize,
+    in_ptr: *const u8,
+    in_len: usize,
+    max_k: u32,
+    context_policy_id: u32,
+    use_lz77: u32,
+) -> i32 {
+    if handles_ptr.is_null() || num_handles == 0 {
+        return set_error("interleave_optimize requires at least 1 codec handle");
+    }
+    let handles = slice::from_raw_parts(handles_ptr, num_handles);
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let codecs = match collect_handles_codecs(handles) {
+        Ok(c) => c,
+        Err(e) => return set_error(e),
+    };
+    let context_policy = match context_policy_id {
+        1 => InterleaveContextPolicy::ResumeOwn,
+        2 => InterleaveContextPolicy::ResetPerSegment,
+        _ => InterleaveContextPolicy::Lockstep,
+    };
+    let cfg = OptimizerConfig {
+        max_k: (max_k as usize).clamp(1, 8),
+        framing: Framing::EosDelimited,
+        context_policy,
+        lz77: if use_lz77 != 0 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
+        evaluate_mixture: true,
+        ..OptimizerConfig::default()
+    };
+    let res = match InterleavedOptimizer::optimize_bytes(&codecs, input, &cfg) {
+        Ok(r) => r,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let (winner, out_handle, chosen_indices, golomb_k, has_lz77) = match res.scheme {
+        OptimizedScheme::Single { codec_index, .. } => (
+            "single",
+            handles[codec_index],
+            vec![codec_index],
+            DEFAULT_LENGTH_GOLOMB_K,
+            false,
+        ),
+        OptimizedScheme::Interleaved {
+            codec_indices,
+            codec,
+        } => {
+            let gk = codec.config().length_golomb_k;
+            let lz = codec.config().lz77.is_some();
+            let mut st = STATE.lock().unwrap();
+            let h = st.next_handle;
+            st.next_handle += 1;
+            st.interleaved.insert(h, codec);
+            ("interleaved", h, codec_indices, gk, lz)
+        }
+    };
+
+    let mut idx_json = String::from("[");
+    for (i, idx) in chosen_indices.iter().enumerate() {
+        if i > 0 {
+            idx_json.push(',');
+        }
+        let _ = write!(idx_json, "{}", idx);
+    }
+    idx_json.push(']');
+
+    let mix_json = match res.mixture_bytes {
+        Some(b) => b.to_string(),
+        None => "null".to_string(),
+    };
+    let switches = res.trace.as_ref().map(|t| t.switches).unwrap_or(0);
+
+    let json = format!(
+        "{{\"winner\":\"{}\",\"handle\":{},\"codec_indices\":{},\"encoded_bytes\":{},\"best_single_bytes\":{},\"best_single_index\":{},\"net_savings_bytes\":{},\"golomb_k\":{},\"lz77\":{},\"switches\":{},\"mixture_bytes\":{},\"pca\":{},\"stats\":{}}}",
+        winner,
+        out_handle,
+        idx_json,
+        res.encoded_bytes,
+        res.best_single_bytes,
+        res.best_single_index,
+        res.net_savings_bytes,
+        golomb_k,
+        has_lz77,
+        switches,
+        mix_json,
+        res.pca.to_json(None).trim(),
+        res.stats.to_json(None).trim(),
+    );
+    set_result(json.into_bytes())
+}
+
+/// Runs symbol-level masked EM successor codec training (Phase 5a Hard / Phase 5b Soft)
+/// over `handles` on `train_data`, registers the resulting `.ecic` handle, and returns JSON.
+///
+/// - `strategy_id`: `0` = Huffman, `3` = Arithmetic, `4` = Range
+/// - `mode_id`: `0` = Hard EM (default), `1` = Soft EM
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_em_train(
+    handles_ptr: *const i32,
+    num_handles: usize,
+    train_ptr: *const u8,
+    train_len: usize,
+    order: u32,
+    max_states: u32,
+    strategy_id: u32,
+    mode_id: u32,
+    iters: u32,
+    use_lz77: u32,
+) -> i32 {
+    if handles_ptr.is_null() || num_handles < 2 {
+        return set_error("em_train requires at least 2 seed codec handles");
+    }
+    if train_ptr.is_null() || train_len == 0 {
+        return set_error("em_train requires non-empty training input");
+    }
+    let handles = slice::from_raw_parts(handles_ptr, num_handles);
+    let train_data = slice::from_raw_parts(train_ptr, train_len);
+    let seeds = match collect_handles_codecs(handles) {
+        Ok(c) => c,
+        Err(e) => return set_error(e),
+    };
+    let strategy = match strategy_id {
+        0 => CodeStrategy::CanonicalHuffman,
+        3 => CodeStrategy::Arithmetic,
+        _ => CodeStrategy::Range,
+    };
+    let mode = if mode_id == 1 {
+        EmMode::Soft {
+            temperature: DEFAULT_TEMPERATURE,
+            decay: DEFAULT_DECAY,
+        }
+    } else {
+        EmMode::Hard
+    };
+    let mut mk_cfg = MarkovConfig::bytes((order as usize).min(6));
+    mk_cfg.max_states = (max_states as usize).clamp(16, 4096);
+    let cfg = EmTrainConfig {
+        mode,
+        max_iterations: (iters as usize).clamp(1, 20),
+        framing: Framing::EosDelimited,
+        lz77: if use_lz77 != 0 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
+        markov_config: mk_cfg,
+        codec_config: CodecConfig::huffman()
+            .with_strategy(strategy)
+            .with_framing(Framing::EosDelimited),
+        ..EmTrainConfig::default()
+    };
+
+    let res = match train_successor_codecs_bytes(&seeds, &[train_data], &[train_data], &cfg) {
+        Ok(r) => r,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let out_handle = if let Some(ic) = res.interleaved {
+        let mut st = STATE.lock().unwrap();
+        let h = st.next_handle;
+        st.next_handle += 1;
+        st.interleaved.insert(h, ic);
+        h
+    } else {
+        -1
+    };
+
+    let mut hist_json = String::from("[");
+    for (i, h) in res.history.iter().enumerate() {
+        if i > 0 {
+            hist_json.push(',');
+        }
+        let _ = write!(
+            hist_json,
+            "{{\"iteration\":{},\"num_codecs\":{},\"train_bytes\":{},\"val_bytes\":{},\"switches\":{}}}",
+            h.iteration, h.num_codecs, h.train_bytes, h.val_bytes, h.switches
+        );
+    }
+    hist_json.push(']');
+
+    let json = format!(
+        "{{\"handle\":{},\"initial_val_bytes\":{},\"best_val_bytes\":{},\"num_codecs\":{},\"history\":{}}}",
+        out_handle,
+        res.initial_val_bytes,
+        res.best_val_bytes,
+        res.codecs.len(),
+        hist_json
+    );
     set_result(json.into_bytes())
 }
 

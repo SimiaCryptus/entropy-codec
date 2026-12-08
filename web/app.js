@@ -216,6 +216,61 @@ function updateCodecStatus(info) {
   renderMetrics($('inspect-metrics'), metrics);
 }
 
+const WORKBENCH_TABS = new Set(['train', 'codec', 'analyze', 'sort', 'bench', 'generate', 'classify', 'archive']);
+
+function setAppMode(mode, { updateHash = true } = {}) {
+  const isWorkbench = mode === 'workbench';
+  const selector = $('mode-selector');
+  const workbench = $('workbench-view');
+  const wbActions = $('workbench-header-actions');
+  if (selector) selector.hidden = isWorkbench;
+  if (workbench) workbench.hidden = !isWorkbench;
+  if (wbActions) wbActions.hidden = !isWorkbench;
+
+  $('nav-home')?.classList.toggle('active', !isWorkbench);
+  $('nav-workbench')?.classList.toggle('active', isWorkbench);
+
+  if (updateHash) {
+    const desiredHash = isWorkbench ? '#workbench' : '';
+    if (window.location.hash !== desiredHash) {
+      const nextUrl = window.location.pathname + window.location.search + desiredHash;
+      history.pushState({ mode }, '', nextUrl);
+    }
+  }
+}
+
+function resolveInitialMode() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('codec') || params.get('mode') === 'workbench') return 'workbench';
+  const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+  if (h === 'workbench' || WORKBENCH_TABS.has(h)) return 'workbench';
+  return 'home';
+}
+
+function setupModeNav() {
+  $('nav-home')?.addEventListener('click', () => setAppMode('home'));
+  $('nav-workbench')?.addEventListener('click', () => setAppMode('workbench'));
+  $('card-workbench')?.addEventListener('click', () => setAppMode('workbench'));
+  $('brand-home-link')?.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    setAppMode('home');
+  });
+
+  const syncFromLocation = () => {
+    const mode = resolveInitialMode();
+    setAppMode(mode, { updateHash: false });
+    const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+    if (WORKBENCH_TABS.has(h)) {
+      const tabBtn = document.querySelector(`.tab-btn[data-tab="${h}"]`);
+      if (tabBtn) tabBtn.click();
+    }
+  };
+  window.addEventListener('hashchange', syncFromLocation);
+  window.addEventListener('popstate', syncFromLocation);
+  syncFromLocation();
+}
+
 function setupTabs() {
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -493,6 +548,7 @@ async function handleBench() {
 
 async function boot() {
   setupTabs();
+  setupModeNav();
   $('train-corpus').value = PRESETS.english;
 
   document.querySelectorAll('[data-preset]').forEach((btn) => {
@@ -850,6 +906,7 @@ async function boot() {
 
   // Tab 8: Archive (.ecar)
   initEcarTab();
+  initMultiCodecTab();
   $('lab-strategy').addEventListener('change', () => {
     if (labModels) handleLabClassify(false);
   });
@@ -1148,6 +1205,231 @@ function initEcarTab() {
       $('ecar-open-status').textContent = `${file.name} (${fmtBytes(bytes.length)})`;
       renderEcarEntriesTable(bytes, info);
       toast(`Loaded ${file.name} (${info.entries.length.toLocaleString()} entries)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tab 9: Multi-Codec Lab (PCA + Joint Optimizer + Orthogonal LZ77 + Masked EM)
+// ---------------------------------------------------------------------------
+function initMultiCodecTab() {
+  const bankFilesInput = $('mc-bank-files');
+  if (!bankFilesInput) return;
+
+  let mcBank = []; // [{ name, handle }]
+  let mcResultHandle = null;
+
+  function updateBankUi() {
+    const hasBank = mcBank.length >= 2;
+    $('mc-bank-status').textContent = mcBank.length
+      ? `${mcBank.length} codecs loaded: ${mcBank.map((c) => c.name).join(', ')}`
+      : 'No candidate codecs loaded yet.';
+    $('btn-mc-pca').disabled = mcBank.length < 1;
+    $('btn-mc-optimize').disabled = !hasBank;
+    $('btn-mc-em').disabled = !hasBank;
+    $('btn-mc-download').disabled = mcResultHandle == null;
+  }
+
+  function renderStatsAndPca(stats, pca) {
+    if (stats && Array.isArray(stats.codecs)) {
+      const sorted = [...stats.codecs].sort((a, b) => a.total_bits - b.total_bits);
+      $('mc-stats-body').innerHTML = sorted
+        .map((c) => {
+          const name = mcBank[c.index]?.name || `codec_${c.index}`;
+          return (
+            `<tr>` +
+            `<td>${escapeHtml(name)}</td>` +
+            `<td>${c.total_bits.toFixed(1)}</td>` +
+            `<td>${c.bits_per_byte.toFixed(3)}</td>` +
+            `<td>${(c.oracle_share * 100).toFixed(1)}%</td>` +
+            `<td>${c.unique_win_bits.toFixed(1)}</td>` +
+            `</tr>`
+          );
+        })
+        .join('');
+    }
+    if (pca && Array.isArray(pca.explained_variance_ratio)) {
+      $('mc-pca-summary').textContent =
+        `Preprocess: ${pca.preprocess} | Window: ${pca.window_size} | ` +
+        `Samples: ${pca.num_samples} | Effective Dim (95% var): ${pca.effective_dim_95}`;
+      $('mc-pca-bars').innerHTML = pca.explained_variance_ratio
+        .slice(0, 6)
+        .map((r, idx) => {
+          const pct = (r * 100).toFixed(1);
+          const cum = ((pca.cumulative_variance[idx] || 0) * 100).toFixed(1);
+          return (
+            `<div style="margin-bottom:6px;font-size:0.82rem">` +
+            `<div style="display:flex;justify-content:space-between"><span>PC${idx + 1}</span><span>${pct}% (cum ${cum}%)</span></div>` +
+            `<div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden">` +
+            `<div style="height:100%;width:${Math.min(100, r * 100).toFixed(1)}%;background:var(--accent)"></div>` +
+            `</div></div>`
+          );
+        })
+        .join('');
+    }
+  }
+
+  $('btn-mc-demo').addEventListener('click', async () => {
+    try {
+      const wasm = await getEcarWasm();
+      const enc = new TextEncoder();
+      const prose = 'The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. '.repeat(24);
+      const json = '{"service":"edge","region":"us-east-1","status":200,"ok":true}\n'.repeat(24);
+      const code = 'pub fn decode_segment(buf: &[u8]) -> Result<usize, Error> { Ok(buf.len()) }\n'.repeat(24);
+
+      const hProse = await wasm.train(enc.encode(prose), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
+      const hJson = await wasm.train(enc.encode(json), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
+      const hCode = await wasm.train(enc.encode(code), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
+
+      mcBank = [
+        { name: 'prose-o2-range', handle: hProse.handle },
+        { name: 'json-o2-range', handle: hJson.handle },
+        { name: 'code-o2-range', handle: hCode.handle },
+      ];
+      mcResultHandle = null;
+      const mixed = (prose.slice(0, 160) + json.slice(0, 160) + code.slice(0, 160)).repeat(3);
+      $('mc-input').value = mixed;
+      updateBankUi();
+      toast('Trained 3-regime demo bank (prose, json, code)');
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-mc-load').addEventListener('click', () => bankFilesInput.click());
+  bankFilesInput.addEventListener('change', async (e) => {
+    try {
+      const wasm = await getEcarWasm();
+      for (const f of Array.from(e.target.files || [])) {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const info = await wasm.loadCodec(bytes);
+        mcBank.push({ name: f.name, handle: info.handle });
+      }
+      e.target.value = '';
+      updateBankUi();
+      toast(`Loaded ${mcBank.length} candidate codecs`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-mc-clear').addEventListener('click', () => {
+    mcBank = [];
+    mcResultHandle = null;
+    $('mc-metrics').innerHTML = '';
+    $('mc-stats-body').innerHTML =
+      '<tr><td colspan="5" style="color:var(--muted)">Run Bank PCA or Optimize Interleaving to view per-codec stats.</td></tr>';
+    $('mc-pca-summary').textContent = 'Run Bank PCA or Optimize Interleaving to inspect explained variance.';
+    $('mc-pca-bars').innerHTML = '';
+    updateBankUi();
+  });
+
+  $('btn-mc-pca').addEventListener('click', async () => {
+    try {
+      const wasm = await getEcarWasm();
+      const inputBytes = new TextEncoder().encode($('mc-input').value || '');
+      if (!inputBytes.length) return toast('Enter mixed-regime input text first', true);
+      const res = await wasm.bankAnalyze(
+        mcBank.map((c) => c.handle),
+        inputBytes,
+        {
+          pcaPreprocess: $('mc-pca-prep').value,
+          pcaWindow: Number($('mc-pca-win').value) || 16,
+        }
+      );
+      renderStatsAndPca(res.stats, res.pca);
+      $('mc-metrics').innerHTML =
+        `<div class="metric"><div class="label">Input</div><div class="val">${fmtBytes(inputBytes.length)}</div></div>` +
+        `<div class="metric"><div class="label">Oracle Bits</div><div class="val">${res.stats.oracle_total_bits.toFixed(1)}</div></div>` +
+        `<div class="metric"><div class="label">PCA Eff. Dim (95%)</div><div class="val">${res.pca.effective_dim_95}</div></div>`;
+      toast('Bank PCA complete');
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-mc-optimize').addEventListener('click', async () => {
+    try {
+      const wasm = await getEcarWasm();
+      const inputBytes = new TextEncoder().encode($('mc-input').value || '');
+      if (!inputBytes.length) return toast('Enter mixed-regime input text first', true);
+      const t0 = performance.now();
+      const res = await wasm.interleaveOptimize(
+        mcBank.map((c) => c.handle),
+        inputBytes,
+        {
+          maxK: Number($('mc-max-k').value) || 3,
+          lz77: $('mc-lz77').checked,
+        }
+      );
+      const ms = performance.now() - t0;
+      mcResultHandle = res.winner === 'interleaved' ? res.handle : null;
+      updateBankUi();
+      renderStatsAndPca(res.stats, res.pca);
+
+      const chosenNames = (res.codec_indices || []).map((i) => mcBank[i]?.name || `#${i}`).join(' → ');
+      $('mc-metrics').innerHTML =
+        `<div class="metric"><div class="label">Winner</div><div class="val">${res.winner}${res.lz77 ? ' + LZ77' : ''}</div></div>` +
+        `<div class="metric"><div class="label">Best Single</div><div class="val">${fmtBytes(res.best_single_bytes)}</div></div>` +
+        `<div class="metric"><div class="label">Optimized</div><div class="val">${fmtBytes(res.encoded_bytes)}</div></div>` +
+        `<div class="metric"><div class="label">Saved</div><div class="val">${res.net_savings_bytes} B</div></div>` +
+        `<div class="metric"><div class="label">Mixture (.ecmc)</div><div class="val">${res.mixture_bytes != null ? fmtBytes(res.mixture_bytes) : '—'}</div></div>` +
+        `<div class="metric"><div class="label">Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
+      toast(`Optimal scheme: ${chosenNames} (${res.encoded_bytes} B)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-mc-em').addEventListener('click', async () => {
+    try {
+      const wasm = await getEcarWasm();
+      const trainBytes = new TextEncoder().encode($('mc-input').value || '');
+      if (!trainBytes.length) return toast('Enter training text first', true);
+      const t0 = performance.now();
+      const res = await wasm.emTrain(
+        mcBank.map((c) => c.handle),
+        trainBytes,
+        {
+          order: 2,
+          maxStates: 256,
+          strategy: 'range',
+          mode: $('mc-em-mode').value,
+          iters: Number($('mc-em-iters').value) || 4,
+          lz77: $('mc-lz77').checked,
+        }
+      );
+      const ms = performance.now() - t0;
+      if (res.handle > 0) mcResultHandle = res.handle;
+      updateBankUi();
+      const saved = res.initial_val_bytes - res.best_val_bytes;
+      $('mc-metrics').innerHTML =
+        `<div class="metric"><div class="label">EM Mode</div><div class="val">${$('mc-em-mode').value}</div></div>` +
+        `<div class="metric"><div class="label">Seed Bytes</div><div class="val">${fmtBytes(res.initial_val_bytes)}</div></div>` +
+        `<div class="metric"><div class="label">Evolved Bytes</div><div class="val">${fmtBytes(res.best_val_bytes)}</div></div>` +
+        `<div class="metric"><div class="label">Saved</div><div class="val">${saved} B</div></div>` +
+        `<div class="metric"><div class="label">Iters</div><div class="val">${res.history.length}</div></div>` +
+        `<div class="metric"><div class="label">Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
+      toast(`EM training complete (${res.initial_val_bytes} B → ${res.best_val_bytes} B)`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('btn-mc-download').addEventListener('click', async () => {
+    if (mcResultHandle == null) return;
+    try {
+      const wasm = await getEcarWasm();
+      const bytes = await wasm.saveCodec(mcResultHandle);
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'optimized-interleaved.ecic';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast(`Downloaded optimized-interleaved.ecic (${fmtBytes(bytes.length)})`);
     } catch (err) {
       toast(err.message, true);
     }

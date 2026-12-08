@@ -450,4 +450,96 @@ export class WasmBackend {
     if (rc < 0) throw new Error(this._readError());
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }
+
+  /**
+   * Evaluates a bank of loaded single-codec handles against `inputBytes`, returning
+   * `{ stats, pca }` (summary-only by default).
+   */
+  async bankAnalyze(
+    handles,
+    inputBytes,
+    { pcaPreprocess = 'row-centered', pcaWindow = 16 } = {}
+  ) {
+    if (!this.exp.ecdc_wasm_bank_analyze) {
+      throw new Error('WASM binary does not export ecdc_wasm_bank_analyze; rebuild web/ecdc.wasm');
+    }
+    const prepId =
+      pcaPreprocess === 'excess-over-oracle' ? 1 : pcaPreprocess === 'column-centered' ? 2 : 0;
+    const hBytes = new Uint8Array(new Int32Array(handles).buffer);
+    const rc = this._withInputBytes(hBytes, (hPtr) =>
+      this._withInputBytes(inputBytes, (inPtr, inLen) =>
+        this.exp.ecdc_wasm_bank_analyze(hPtr, handles.length, inPtr, inLen, prepId, pcaWindow)
+      )
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  /**
+   * Jointly optimizes codec subset, cyclic ordering, interval segmentation, and optional
+   * orthogonal LZ77 over `handles`. Registers the winning `.ecic` handle if interleaved wins.
+   */
+  async interleaveOptimize(
+    handles,
+    inputBytes,
+    { maxK = 4, contextPolicy = 'lockstep', lz77 = true } = {}
+  ) {
+    if (!this.exp.ecdc_wasm_interleave_optimize) {
+      throw new Error(
+        'WASM binary does not export ecdc_wasm_interleave_optimize; rebuild web/ecdc.wasm'
+      );
+    }
+    const policyId = contextPolicy === 'resume' ? 1 : contextPolicy === 'reset' ? 2 : 0;
+    const hBytes = new Uint8Array(new Int32Array(handles).buffer);
+    const rc = this._withInputBytes(hBytes, (hPtr) =>
+      this._withInputBytes(inputBytes, (inPtr, inLen) =>
+        this.exp.ecdc_wasm_interleave_optimize(
+          hPtr,
+          handles.length,
+          inPtr,
+          inLen,
+          maxK,
+          policyId,
+          lz77 ? 1 : 0
+        )
+      )
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
+  /**
+   * Runs symbol-level masked EM successor codec training (Hard or Soft) in WASM over
+   * `seedHandles` and `trainBytes`. Registers the trained `.ecic` handle in WASM state.
+   */
+  async emTrain(
+    seedHandles,
+    trainBytes,
+    { order = 2, maxStates = 256, strategy = 'range', mode = 'hard', iters = 4, lz77 = true } = {}
+  ) {
+    if (!this.exp.ecdc_wasm_em_train) {
+      throw new Error('WASM binary does not export ecdc_wasm_em_train; rebuild web/ecdc.wasm');
+    }
+    const stratId = strategy === 'huffman' ? 0 : strategy === 'arithmetic' ? 3 : 4;
+    const modeId = mode === 'soft' ? 1 : 0;
+    const hBytes = new Uint8Array(new Int32Array(seedHandles).buffer);
+    const rc = this._withInputBytes(hBytes, (hPtr) =>
+      this._withInputBytes(trainBytes, (inPtr, inLen) =>
+        this.exp.ecdc_wasm_em_train(
+          hPtr,
+          seedHandles.length,
+          inPtr,
+          inLen,
+          order,
+          maxStates,
+          stratId,
+          modeId,
+          iters,
+          lz77 ? 1 : 0
+        )
+      )
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
 }

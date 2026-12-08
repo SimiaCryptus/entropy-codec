@@ -140,6 +140,39 @@ class EcdcFFI:
         ]
         self.lib.ecdc_decode_eos.restype = ctypes.c_int32
 
+        # Optional interleaved composite codec (.ecic v1/v2 with orthogonal LZ77) C-ABI
+        self.has_interleaved = hasattr(self.lib, "ecdc_interleaved_load")
+        if self.has_interleaved:
+            self.lib.ecdc_interleaved_load.argtypes = [
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_void_p),
+            ]
+            self.lib.ecdc_interleaved_load.restype = ctypes.c_int32
+
+            self.lib.ecdc_interleaved_free.argtypes = [ctypes.c_void_p]
+            self.lib.ecdc_interleaved_free.restype = None
+
+            self.lib.ecdc_interleaved_encode_eos.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_size_t),
+            ]
+            self.lib.ecdc_interleaved_encode_eos.restype = ctypes.c_int32
+
+            self.lib.ecdc_interleaved_decode_eos.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.c_char_p,
+                ctypes.c_size_t,
+                ctypes.POINTER(ctypes.c_size_t),
+            ]
+            self.lib.ecdc_interleaved_decode_eos.restype = ctypes.c_int32
+
     def load_codec(self, ecdc_bytes: bytes) -> ctypes.c_void_p:
         handle = ctypes.c_void_p()
         rc = self.lib.ecdc_codec_load(ecdc_bytes, len(ecdc_bytes), ctypes.byref(handle))
@@ -181,6 +214,49 @@ class EcdcFFI:
                 continue
             raise RuntimeError(f"ecdc_decode_eos failed with status {rc}")
 
+    def load_interleaved(self, ecic_bytes: bytes) -> ctypes.c_void_p:
+        if not self.has_interleaved:
+            raise RuntimeError("libentropy_codec does not export ecdc_interleaved_load; rebuild entropy-codec-ffi")
+        handle = ctypes.c_void_p()
+        rc = self.lib.ecdc_interleaved_load(ecic_bytes, len(ecic_bytes), ctypes.byref(handle))
+        if rc != ECDC_OK:
+            raise RuntimeError(f"ecdc_interleaved_load failed with status {rc}")
+        return handle
+
+    def free_interleaved(self, handle: ctypes.c_void_p):
+        if handle and self.has_interleaved:
+            self.lib.ecdc_interleaved_free(handle)
+
+    def interleaved_encode_eos(self, handle: ctypes.c_void_p, data: bytes) -> bytes:
+        cap = max(len(data) * 2 + 128, 256)
+        while True:
+            out_buf = ctypes.create_string_buffer(cap)
+            out_len = ctypes.c_size_t(0)
+            rc = self.lib.ecdc_interleaved_encode_eos(
+                handle, data, len(data), out_buf, cap, ctypes.byref(out_len)
+            )
+            if rc == ECDC_OK:
+                return out_buf.raw[: out_len.value]
+            if rc == ECDC_BUFFER_TOO_SMALL:
+                cap = max(out_len.value + 64, cap * 2)
+                continue
+            raise RuntimeError(f"ecdc_interleaved_encode_eos failed with status {rc}")
+
+    def interleaved_decode_eos(self, handle: ctypes.c_void_p, encoded: bytes, hint_len: int) -> bytes:
+        cap = max(hint_len + 64, len(encoded) * 4 + 256)
+        while True:
+            out_buf = ctypes.create_string_buffer(cap)
+            out_len = ctypes.c_size_t(0)
+            rc = self.lib.ecdc_interleaved_decode_eos(
+                handle, encoded, len(encoded), out_buf, cap, ctypes.byref(out_len)
+            )
+            if rc == ECDC_OK:
+                return out_buf.raw[: out_len.value]
+            if rc == ECDC_BUFFER_TOO_SMALL:
+                cap = max(out_len.value + 64, cap * 2)
+                continue
+            raise RuntimeError(f"ecdc_interleaved_decode_eos failed with status {rc}")
+
 
 def find_ffi_lib(override: str | None) -> str:
     if override:
@@ -220,6 +296,26 @@ def load_codec_entry(ffi: EcdcFFI, cid: str, path: str):
         "raw_ecdc": raw,
         "handle": handle,
         "has_lz77": has_lz77,
+        "is_interleaved": False,
+        "ext": ".ecdc",
+    }
+
+
+def load_interleaved_entry(ffi: EcdcFFI, cid: str, path: str):
+    with open(path, "rb") as f:
+        raw = f.read()
+    if len(raw) < 16 or raw[:4] != b"ECIC":
+        return None
+    has_lz77 = raw[4] >= 2 and (raw[5] & (1 << 3)) != 0
+    handle = ffi.load_interleaved(raw)
+    return {
+        "id": cid,
+        "path": path,
+        "raw_ecdc": raw,
+        "handle": handle,
+        "has_lz77": has_lz77,
+        "is_interleaved": True,
+        "ext": ".ecic",
     }
 
 
@@ -258,7 +354,10 @@ def load_codec_bank(ffi: EcdcFFI, codecs_dir: str, codec_list: list[str] | None,
 
 def free_bank(ffi: EcdcFFI, bank: list[dict]):
     for c in bank:
-        ffi.free_codec(c["handle"])
+        if c.get("is_interleaved"):
+            ffi.free_interleaved(c["handle"])
+        else:
+            ffi.free_codec(c["handle"])
 
 
 def sanitize_article_path(page_id: int, title: str) -> str:
@@ -452,14 +551,22 @@ def quote_shebang(s: str) -> str:
     return s
 
 
-def make_full_shebang(interpreter: str, codec_ref_prefix: str, codec_id: str) -> bytes:
-    codec_ref = os.path.join(codec_ref_prefix, f"{codec_id}.ecdc")
-    return f"#!{interpreter} decode --skip-shebang --codec {quote_shebang(codec_ref)}\n".encode("utf-8")
+def make_full_shebang(
+    interpreter: str, codec_ref_prefix: str, codec_id: str, is_interleaved: bool = False
+) -> bytes:
+    ext = ".ecic" if is_interleaved else ".ecdc"
+    subcmd = "interleave-decode" if is_interleaved else "decode"
+    codec_ref = os.path.join(codec_ref_prefix, f"{codec_id}{ext}")
+    return f"#!{interpreter} {subcmd} --skip-shebang --codec {quote_shebang(codec_ref)}\n".encode("utf-8")
 
 
-def make_alias_wrapper(interpreter: str, codec_ref_prefix: str, codec_id: str) -> bytes:
+def make_alias_wrapper(
+    interpreter: str, codec_ref_prefix: str, codec_id: str, is_interleaved: bool = False
+) -> bytes:
     """Create a tiny runnable POSIX sh alias script (e.g. `0`, `1`, ...) at the tar root."""
-    codec_rel = os.path.join(codec_ref_prefix, f"{codec_id}.ecdc")
+    ext = ".ecic" if is_interleaved else ".ecdc"
+    subcmd = "interleave-decode" if is_interleaved else "decode"
+    codec_rel = os.path.join(codec_ref_prefix, f"{codec_id}{ext}")
     if os.path.isabs(codec_ref_prefix):
         codec_expr = quote_shebang(codec_rel)
     else:
@@ -469,7 +576,7 @@ def make_alias_wrapper(interpreter: str, codec_ref_prefix: str, codec_id: str) -
         cmd = "ecdc"
     else:
         cmd = quote_shebang(interpreter)
-    return f'#!/bin/sh\nexec {cmd} decode --skip-shebang --codec {codec_expr} "$@"\n'.encode("utf-8")
+    return f'#!/bin/sh\nexec {cmd} {subcmd} --skip-shebang --codec {codec_expr} "$@"\n'.encode("utf-8")
 
 
 def make_compact_shebang(entry_name: str, alias_id: str) -> bytes:
@@ -486,7 +593,7 @@ def make_compact_shebang(entry_name: str, alias_id: str) -> bytes:
 def encode_best_in_bank(ffi: EcdcFFI, bank: list[dict], data: bytes):
     best_cid = None
     best_enc = None
-    best_handle = None
+    best_entry = None
     data_len = len(data)
     has_non_lz = any(not c["has_lz77"] for c in bank)
     has_general = any(c.get("small_max_bytes") is None for c in bank)
@@ -497,12 +604,15 @@ def encode_best_in_bank(ffi: EcdcFFI, bank: list[dict], data: bytes):
         small_cap = c.get("small_max_bytes")
         if small_cap is not None and data_len > small_cap and has_general:
             continue
-        enc = ffi.encode_eos(c["handle"], data)
+        if c.get("is_interleaved"):
+            enc = ffi.interleaved_encode_eos(c["handle"], data)
+        else:
+            enc = ffi.encode_eos(c["handle"], data)
         if best_enc is None or len(enc) < len(best_enc):
             best_enc = enc
             best_cid = c["id"]
-            best_handle = c["handle"]
-    return best_cid, best_enc, best_handle
+            best_entry = c
+    return best_cid, best_enc, best_entry
 
 
 def retrain_archive_codecs(
@@ -519,6 +629,10 @@ def retrain_archive_codecs(
     small_order: int = 4,
     small_max_states: int = 512,
     small_strategy: str = "arithmetic",
+    enable_interleave: bool = True,
+    interleave_lz77: bool = True,
+    interleave_em_iters: int = 3,
+    interleave_max_k: int = 3,
 ):
     """Classify a random population of sampled items by winning seed codec,
     then retrain archive-specific high-order `.ecdc` codecs per cluster + overall,
@@ -722,6 +836,132 @@ def retrain_archive_codecs(
                         flush=True,
                     )
 
+        # 3b. Symbol-level EM interleaved + orthogonal LZ77 bundle (.ecic) + PCA diagnostics
+        interleave_pca_dim95 = None
+        interleave_id = None
+        if enable_interleave and ffi.has_interleaved and len(all_blobs) >= 4:
+            # Build up to `interleave_max_k` non-LZ77 continuous Range seed codecs from top clusters
+            # (or split all_blobs into K slices if fewer than 2 clusters qualified)
+            ranked_clusters = [
+                (cid, blobs)
+                for cid, blobs in sorted(clusters.items(), key=lambda kv: -len(kv[1]))
+                if len(blobs) >= max(2, min_cluster_files // 2)
+            ][: max(2, interleave_max_k)]
+            seed_slices: list[list[bytes]] = [blobs for _, blobs in ranked_clusters]
+            if len(seed_slices) < 2 and len(all_blobs) >= 4:
+                mid = len(all_blobs) // 2
+                seed_slices = [all_blobs[:mid], all_blobs[mid:]]
+
+            if len(seed_slices) >= 2:
+                t_il = time.perf_counter()
+                seed_ecdc_paths = []
+                il_seed_order = max(1, min(order, 2))
+                il_seed_states = min(max_states, 512)
+                for si, sblobs in enumerate(seed_slices):
+                    sp = os.path.join(td, f"il_seed_{si}.corpus")
+                    se = os.path.join(td, f"il_seed_{si}.ecdc")
+                    wbytes = 0
+                    with open(sp, "wb") as f:
+                        for b in sblobs:
+                            if wbytes + len(b) > 2 * 1024 * 1024 and wbytes > 0:
+                                break
+                            f.write(b)
+                            f.write(b"\n")
+                            wbytes += len(b) + 1
+                    subprocess.run(
+                        [
+                            ecdc_bin, "train", sp, "-o", se,
+                            "--order", str(il_seed_order),
+                            "--max-states", str(il_seed_states),
+                            "--range",
+                        ],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    seed_ecdc_paths.append(se)
+
+                # Build compact train/val corpora for symbol-level Hard EM + PCA summary
+                em_train_p = os.path.join(td, "em_train.corpus")
+                em_val_p = os.path.join(td, "em_val.corpus")
+                pca_json_p = os.path.join(td, "pca.json")
+                n_em = len(all_blobs)
+                split_at = max(1, (n_em * 4) // 5)
+                w_tr = 0
+                with open(em_train_p, "wb") as f:
+                    for b in all_blobs[:split_at]:
+                        if w_tr + len(b) > 512 * 1024 and w_tr > 0:
+                            break
+                        f.write(b)
+                        f.write(b"\n")
+                        w_tr += len(b) + 1
+                w_va = 0
+                with open(em_val_p, "wb") as f:
+                    for b in all_blobs[split_at:]:
+                        if w_va + len(b) > 256 * 1024 and w_va > 0:
+                            break
+                        f.write(b)
+                        f.write(b"\n")
+                        w_va += len(b) + 1
+                if w_va == 0:
+                    em_val_p = em_train_p
+
+                # Run cross-codec PCA summary on validation slice
+                try:
+                    subprocess.run(
+                        [
+                            ecdc_bin, "bank-analyze",
+                            "--codecs", ",".join(seed_ecdc_paths),
+                            em_val_p,
+                            "--pca-window", "16",
+                            "--export-pca", pca_json_p,
+                        ],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    with open(pca_json_p, "r", encoding="utf-8") as f:
+                        pca_doc = json.load(f)
+                        interleave_pca_dim95 = pca_doc.get("effective_dim_95")
+                except Exception:
+                    pass
+
+                # Run symbol-level Hard EM with orthogonal LZ77 layer
+                lz_tag = "-lz77" if interleave_lz77 else ""
+                interleave_id = f"archive-interleaved-em-k{len(seed_ecdc_paths)}-o{min(order, 3)}{lz_tag}"
+                ecic_p = os.path.join(td, f"{interleave_id}.ecic")
+                em_cmd = [
+                    ecdc_bin, "interleave-train",
+                    "--codecs", ",".join(seed_ecdc_paths),
+                    "--train", em_train_p,
+                    "--val", em_val_p,
+                    "--mode", "hard",
+                    "--iters", str(max(1, interleave_em_iters)),
+                    "--order", str(min(order, 3)),
+                    "--max-states", str(min(max_states, 1024)),
+                    "--strategy", "range",
+                    "-o", ecic_p,
+                ]
+                if interleave_lz77:
+                    em_cmd.append("--lz77")
+                subprocess.run(
+                    em_cmd,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                il_entry = load_interleaved_entry(ffi, interleave_id, ecic_p)
+                if il_entry is not None:
+                    new_bank.append(il_entry)
+                    il_ms = (time.perf_counter() - t_il) * 1000.0
+                    print(
+                        f"    retrained {il_entry['id']:<34} {len(il_entry['raw_ecdc'])/1024:7.1f} KB "
+                        f"(K={len(seed_ecdc_paths)} EM+{'ortho-LZ77' if interleave_lz77 else 'plain'}, "
+                        f"PCA dim95={interleave_pca_dim95}, {il_ms:.0f} ms)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+
     # 4. Measure new archive-specific bank ratio on the same bootstrap sample
     def eval_new(idx):
         data = sample_file_items[idx][2]
@@ -749,10 +989,14 @@ def retrain_archive_codecs(
     if active_bank:
         for c in new_bank:
             if new_wins[c["id"]] == 0:
-                ffi.free_codec(c["handle"])
+                if c.get("is_interleaved"):
+                    ffi.free_interleaved(c["handle"])
+                else:
+                    ffi.free_codec(c["handle"])
         new_bank = active_bank
 
     surviving_small_id = small_codec_id if (small_codec_id and new_wins[small_codec_id] > 0) else None
+    surviving_il_id = interleave_id if (interleave_id and new_wins[interleave_id] > 0) else None
     retrain_stats = {
         "sample_files": len(sample_file_items),
         "sample_raw_bytes": seed_total_raw,
@@ -764,6 +1008,9 @@ def retrain_archive_codecs(
         "small_entry_bytes": small_entry_bytes,
         "small_sample_files": len(small_blobs),
         "small_codec_id": surviving_small_id,
+        "interleaved_codec_id": surviving_il_id,
+        "interleaved_lz77": interleave_lz77 if enable_interleave else False,
+        "pca_effective_dim_95": interleave_pca_dim95,
         "seed_cluster_counts": {k: len(v) for k, v in clusters.items()},
     }
     return new_bank, retrain_stats
@@ -895,6 +1142,10 @@ def main():
     ap.add_argument("--small-max-states", type=int, default=512, help="Max Markov states for the small-entry codec (default: 512)")
     ap.add_argument("--small-strategy", choices=["arithmetic", "range", "huffman"], default="arithmetic", help="Entropy coding strategy for the small-entry codec (default: arithmetic)")
     ap.add_argument("--min-cluster-files", type=int, default=15, help="Min sample files in a seed cluster to train a dedicated codec (default: 15)")
+    ap.add_argument("--no-interleave", action="store_true", help="Disable symbol-level EM interleaved (.ecic) bundle retraining")
+    ap.add_argument("--interleave-no-lz77", action="store_true", help="Disable orthogonal LZ77 layer on the interleaved .ecic bundle")
+    ap.add_argument("--interleave-em-iters", type=int, default=3, help="Symbol-level Hard EM iterations for interleaved .ecic training (default: 3)")
+    ap.add_argument("--interleave-max-k", type=int, default=3, help="Max constituent codecs K for interleaved .ecic bundle (default: 3)")
     ap.add_argument("--seed", type=int, default=42, help="Deterministic PRNG seed for bootstrap sampling (default: 42)")
     ap.add_argument("--limit", type=int, default=None, help="Optional maximum number of files/articles to rewrite (default: unlimited)")
     ap.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 4), help="Worker threads for parallel encoding")
@@ -1002,12 +1253,22 @@ def main():
                     small_order=args.small_order,
                     small_max_states=args.small_max_states,
                     small_strategy=args.small_strategy,
+                    enable_interleave=not args.no_interleave,
+                    interleave_lz77=not args.interleave_no_lz77,
+                    interleave_em_iters=args.interleave_em_iters,
+                    interleave_max_k=args.interleave_max_k,
                 )
                 free_bank(ffi, seed_bank)
 
         codec_aliases = {str(idx): c["id"] for idx, c in enumerate(bank)}
         id_to_alias = {c["id"]: str(idx) for idx, c in enumerate(bank)}
-        full_shebangs = {c["id"]: make_full_shebang(args.interpreter, args.codec_ref_prefix, c["id"]) for c in bank}
+        codec_by_id = {c["id"]: c for c in bank}
+        full_shebangs = {
+            c["id"]: make_full_shebang(
+                args.interpreter, args.codec_ref_prefix, c["id"], c.get("is_interleaved", False)
+            )
+            for c in bank
+        }
 
         in_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
         out_q: queue.Queue = queue.Queue(maxsize=max(16, args.workers * 4))
@@ -1033,9 +1294,12 @@ def main():
                     if kind == "other":
                         out_q.put(("other", meta, None, None, 0))
                     else:
-                        cid, enc, handle = encode_best_in_bank(ffi, bank, data)
+                        cid, enc, entry = encode_best_in_bank(ffi, bank, data)
                         if args.verify:
-                            dec = ffi.decode_eos(handle, enc, len(data))
+                            if entry.get("is_interleaved"):
+                                dec = ffi.interleaved_decode_eos(entry["handle"], enc, len(data))
+                            else:
+                                dec = ffi.decode_eos(entry["handle"], enc, len(data))
                             if dec != data:
                                 raise RuntimeError(
                                     f"Lossless verification failed for codec {cid} (len={len(data)})"
@@ -1096,7 +1360,7 @@ def main():
         now_ts = int(time.time())
 
         if is_ecar:
-            sample_names = [f"codecs/{c['id']}.ecdc" for c in bank]
+            sample_names = [f"codecs/{c['id']}{c.get('ext', '.ecdc')}" for c in bank]
             if not args.full_shebang:
                 sample_names.extend(codec_aliases.keys())
             sample_names.extend(["index.json", "redirects.json", "manifest.json"])
@@ -1124,12 +1388,14 @@ def main():
                 arch.addfile(ti, io.BytesIO(data))
 
         with archive_ctx as out_arch:
-            # 1. Embed the archive-specific codec bank and compact runnable aliases (`0`, `1`, ...)
+            # 1. Embed the archive-specific codec bank (.ecdc / .ecic) and compact runnable aliases (`0`, `1`, ...)
             for c in bank:
-                write_archive_entry(out_arch, f"codecs/{c['id']}.ecdc", c["raw_ecdc"], 0o644, now_ts)
+                ext = c.get("ext", ".ecdc")
+                write_archive_entry(out_arch, f"codecs/{c['id']}{ext}", c["raw_ecdc"], 0o644, now_ts)
             if not args.full_shebang:
                 for alias_id, cid in codec_aliases.items():
-                    wrapper = make_alias_wrapper(args.interpreter, args.codec_ref_prefix, cid)
+                    is_il = codec_by_id[cid].get("is_interleaved", False)
+                    wrapper = make_alias_wrapper(args.interpreter, args.codec_ref_prefix, cid, is_il)
                     write_archive_entry(out_arch, alias_id, wrapper, 0o755, now_ts)
 
             # 2. Stream buffered sample + remaining archive through worker pool
@@ -1213,6 +1479,7 @@ def main():
                 "payload_ratio": round(total_raw / max(1, total_sfx), 4),
                 "codec_bank_bytes": sum(len(c["raw_ecdc"]) for c in bank),
                 "codecs": [c["id"] for c in bank],
+                "codec_files": {c["id"]: f"codecs/{c['id']}{c.get('ext', '.ecdc')}" for c in bank},
                 "codec_aliases": codec_aliases,
                 "compact_shebang": not args.full_shebang,
                 "elapsed_seconds": round(elapsed, 2),

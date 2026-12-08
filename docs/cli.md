@@ -196,3 +196,33 @@ Omitting `'='` padding guarantees a strict order-isomorphism across arbitrary-le
 $$\forall\, a, b \in \{0..255\}^*:\quad a < b \iff \operatorname{sbase64}(a) < \operatorname{sbase64}(b)$$
 
 Decoding ignores ASCII whitespace and rejects invalid lengths (`len % 4 == 1`), out-of-alphabet characters, or non-zero trailing pad bits.
+
+---
+
+## Multi-Codec Optimization, PCA, EM Training & `ecar em-refine`
+
+See **[Multi-Codec Optimization, Cross-Codec PCA, Orthogonal LZ77 & Symbol-Level EM](multi-codec-optimization.md)** for full algorithmic details.
+
+```bash
+# Analyze a codec bank (summary stats + cross-codec PCA by default; opt-in .ecdb/CSV/JSONL DB)
+ecdc bank-analyze --codec-dir library/ input.txt --pca-window 16 \
+  --export-stats stats.json --export-pca pca.json --export-db symbols.ecdb
+
+# Auto-select optimal single (.ecdc) or interleaved + orthogonal LZ77 (.ecic) SFX with dedup sidecars
+ecdc sfx --codec-dir library/ --sidecar-dir ./sidecars --max-k 4 --lz77 input.txt -o out.sfx
+./out.sfx > restored.txt
+
+# Build / encode / decode interleaved bundles with orthogonal LZ77 (.ecic v2)
+ecdc interleave-build --codecs prose.ecdc,markup.ecdc --lz77 -o combo.ecic
+ecdc interleave-encode --codec combo.ecic input.txt -o out.bin
+ecdc interleave-decode --codec combo.ecic --skip-shebang out.bin -o restored.txt
+
+# Symbol-level masked EM successor codec training (Hard EM default, or --mode soft)
+ecdc interleave-train --codecs a.ecdc,b.ecdc --train train.txt --val val.txt \
+  --mode hard --iters 6 --order 2 --max-states 512 --strategy range --lz77 \
+  --out-dir ./successors -o evolved.ecic
+
+# In-place monotonic-shrink EM refinement + final compaction of an existing .ecar archive
+ecar em-refine archive.ecar -o archive-refined.ecar \
+  --iters 3 --order 3 --max-states 2048 --strategy range --lz77 --interleave --verify
+```

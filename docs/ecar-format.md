@@ -57,13 +57,16 @@ Inside `enwik9.ecar`, the logical archive layout is:
 
 ```text
 codecs/archive-general-o3-range-lz77.ecdc          # Retrained archive-specific .ecdc codecs
+codecs/archive-interleaved-em-k3-o3-lz77.ecic      # Symbol-level EM interleaved + orthogonal LZ77 bundle
 codecs/archive-markov-o2-range-lz77-o3.ecdc
 ...
-0, 1, 2, ...                                       # Compact executable shell wrappers (shebang targets)
+0, 1, 2, ...                                       # Compact executable shell wrappers (decode / interleave-decode)
 articles/<aa>/<Title>__<page_id>.sfx               # Self-extracting article files (#!../../<alias>)
 index.json                                         # Article title -> path/size/codec catalog
-manifest.json                                      # Retraining stats, codec list, alias map
+manifest.json                                      # Retraining stats, PCA dim95, codec_files, alias map
 ```
+
+> **Interleaved EM options in `rewrite_archive.py`:** By default, `rewrite_archive.py` also trains a symbol-level Hard EM interleaved + orthogonal LZ77 `.ecic` bundle alongside the single-codec cluster bank (and computes cross-codec PCA `effective_dim_95`). Control this with `--interleave-max-k <K>`, `--interleave-em-iters <N>`, `--interleave-no-lz77`, or disable with `--no-interleave`.
 
 ### 1.4 Packing an Exploded Directory (or Converting a Legacy `.tar`)
 
@@ -103,11 +106,32 @@ If you have an older `.ecdc.tar` archive, you can convert it to `.ecar` in two s
 cd ./enwik9_unpacked/articles/al && ./AlgeriA__5.sfx | head -c 300
 ```
 
-### 1.6 Browse Locally in the WebAssembly UI or Deploy to Static Hosting
+### 1.6 In-Place EM-Training Refinement (`ecar em-refine`)
 
-- **Local offline browsing (`.ecar` or `.ecdc.tar`)**: Open `web/wiki/` (or `https://ecdc.cognotik.com/wiki/`) and drag-and-drop `enwik9.ecar` onto the page. The browser uses `EcarBlobSource` over zero-copy `File.slice()`—it reads only the embedded filename codec and compact record headers without loading payloads into RAM, then decodes articles on demand in `ecdc.wasm`.
-- **Packing/unpacking arbitrary `.ecar` archives in the browser**: Open the Studio UI (`web/index.html`) and switch to **Tab 8: Archive (.ecar)**.
-- **Static website deployment**: `./deploy.sh` automatically detects `./enwik9.ecar`, unpacks it with `./target/release/ecar unpack`, and uploads the exploded files to S3 under `wiki/data/` in parallel batches (pre-gzipping `index.json`) so `/wiki/` serves articles over HTTP via `ExplodedUrlSource` by default.
+Any existing `.ecar` archive of `.sfx` files can be iteratively refined using **copy-once, in-place monotonic-shrink overwrites + final compaction**:
+
+```bash
+./target/release/ecar em-refine enwik9.ecar -o enwik9-refined.ecar \
+  --iters 3 \
+  --order 3 \
+  --max-states 2048 \
+  --strategy range \
+  --lz77 \
+  --interleave \
+  --verify
+```
+
+How `ecar em-refine` avoids rewriting the entire archive on every iteration:
+1. **Copy once:** Copies `<input.ecar>` to a single working scratch file `<output>.em-work` (automatically removed on exit).
+2. **Seek-scan index:** Indexes every `.sfx` entry's `(data_offset, current_len, allocated_capacity)` without buffering payloads in RAM.
+3. **In-place monotonic-shrink overwrite:** Each EM iteration decodes `.sfx` entries to cluster plaintext, retrains per-cluster successor `.ecdc` codecs plus an optional symbol-level Hard EM interleaved `.ecic` bundle (with orthogonal LZ77), and—whenever `new_sfx.len() < current_len` (mathematically guaranteed `<= allocated_capacity`)—seeks directly to `data_offset` and overwrites that slot in-place.
+4. **Final compaction:** Prunes unreferenced codecs/aliases, updates `manifest.json` (`em_refined`, `codecs`, `codec_files`, `codec_aliases`), and stream-copies each entry's exact `[data_offset .. data_offset + current_len]` bytes into `<output.ecar>` with zero slack bytes.
+
+### 1.7 Browse Locally in the WebAssembly UI or Deploy to Static Hosting
+
+- **Local offline browsing (`.ecar` or `.ecdc.tar`)**: Open `web/wiki/` (or `https://ecdc.cognotik.com/wiki/`) and drag-and-drop `enwik9.ecar` onto the page. The browser uses `EcarBlobSource` over zero-copy `File.slice()`—it reads only the embedded filename codec and compact record headers without loading payloads into RAM, then decodes both `.ecdc` and `.ecic` (v1/v2 with orthogonal LZ77) articles on demand in `ecdc.wasm`.
+- **Packing/unpacking arbitrary `.ecar` archives in the browser**: Open the Studio UI (`web/index.html`) and switch to **Tab 8: Archive (.ecar)** (or **Tab 9: Multi-Codec Lab** for interactive PCA, joint optimization, and masked EM).
+- **Static website deployment**: `./deploy.sh` builds `web/ecdc.wasm`, uploads `web/` + `library/` (both `.ecdc` and `.ecic`), unpacks `./enwik9.ecar`, and syncs exploded articles to S3 under `wiki/data/`. Pass `./deploy.sh --rebuild-wiki` (with `WIKI_SOURCE=./enwik9.zip`) to rebuild `enwik9.ecar` via `rewrite_archive.py` before deploying.
 
 ---
 

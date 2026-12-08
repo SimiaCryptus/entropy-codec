@@ -134,13 +134,16 @@ export class WasmSfxDecoder {
     if (!codecPath && parsed.aliasId) {
       const aliased = source.manifest?.codec_aliases?.[parsed.aliasId];
       if (aliased) {
-        codecPath = `codecs/${aliased}.ecdc`;
+        codecPath =
+          source.manifest?.codec_files?.[aliased] || `codecs/${aliased}.ecdc`;
       } else {
         // Fallback: read the runnable alias wrapper script (`0`, `1`, ...) from the archive
         try {
           const wrapperBytes = await source.readBytes(parsed.aliasId);
           const wrapperText = textDecoder.decode(wrapperBytes);
-          const m = wrapperText.match(/--codec\s+["']?(?:\$\(dirname "\$0"\)\/)?([^\s"']+\.ecdc)["']?/);
+          const m = wrapperText.match(
+            /--codec\s+["']?(?:\$\(dirname "\$0"\)\/)?([^\s"']+\.(?:ecdc|ecic))["']?/
+          );
           if (m) codecPath = m[1];
         } catch {
           // Fall through to index.json codecId
@@ -148,7 +151,9 @@ export class WasmSfxDecoder {
       }
     }
     if (!codecPath && article.codecId) {
-      codecPath = `codecs/${article.codecId}.ecdc`;
+      codecPath =
+        source.manifest?.codec_files?.[article.codecId] ||
+        `codecs/${article.codecId}.ecdc`;
     }
 
     if (!codecPath) {

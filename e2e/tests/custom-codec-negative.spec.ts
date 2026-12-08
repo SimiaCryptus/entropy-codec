@@ -189,7 +189,49 @@ async function startArchiveServer(archive: ReturnType<typeof buildArchive>) {
   };
 }
 
-test("Custom codec workshop: negative sample collection, negative codec training, contrastive scan, and routing results to pos/neg", async ({
+test("Main landing mode selector, nav bar button styling, and wide layout", async ({ page }) => {
+  const webServer = await startStaticServer(WEB_ROOT);
+  try {
+    await page.goto(webServer.url);
+    await expect(page.locator("#mode-selector")).toBeVisible();
+    await expect(page.locator("#workbench-view")).toBeHidden();
+    await expect(page.locator("#card-library")).toBeVisible();
+    await expect(page.locator("#card-wiki")).toBeVisible();
+    await expect(page.locator("#card-workbench")).toBeVisible();
+
+    // Verify nav bar links render as buttons (not underlined HTML links)
+    const linkStyle = await page.locator("#btn-wiki").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        textDecorationLine: cs.textDecorationLine,
+        borderRadius: parseFloat(cs.borderRadius),
+        backgroundColor: cs.backgroundColor,
+      };
+    });
+    expect(linkStyle.textDecorationLine).toBe("none");
+    expect(linkStyle.borderRadius).toBeGreaterThan(0);
+    expect(linkStyle.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+    // Verify widened main view area
+    const mainWidth = await page.locator("main").evaluate((el) => el.getBoundingClientRect().width);
+    expect(mainWidth).toBeGreaterThan(1300);
+
+    // Clicking Utility Workbench opens workbench and sets #workbench
+    await page.locator("#card-workbench").click();
+    await expect(page.locator("#workbench-view")).toBeVisible();
+    await expect(page.locator("#mode-selector")).toBeHidden();
+    expect(page.url()).toContain("#workbench");
+
+    // Clicking Home returns to mode selector
+    await page.locator("#nav-home").click();
+    await expect(page.locator("#mode-selector")).toBeVisible();
+    await expect(page.locator("#workbench-view")).toBeHidden();
+  } finally {
+    await webServer.close();
+  }
+});
+
+test("Custom codec workshop: sidebar removed, URL routing, order=6, wide scanner table, hover & Show popup previews, and contrastive workflow", async ({
   page,
 }) => {
   const webServer = await startStaticServer(WEB_ROOT);
@@ -200,21 +242,48 @@ test("Custom codec workshop: negative sample collection, negative codec training
     await expect(page.locator("#wasm-badge")).toContainText("Ready");
     await expect(page.locator("#article-title")).toContainText("Claude Shannon");
 
-    // 1. Add positive seed articles (Claude Shannon via header, Huffman coding via sidebar)
+    // Verify sidebar is removed and article view is wide
+    await expect(page.locator("aside.sidebar")).toHaveCount(0);
+    const articleWidth = await page.locator("#article-view").evaluate((el) => el.getBoundingClientRect().width);
+    expect(articleWidth).toBeGreaterThan(1200);
+
+    // Verify current article is shown in the URL
+    expect(page.url()).toContain("#article/Claude_Shannon");
+
+    // Verify wikilink uses #article/... and updates URL on navigation
+    const infoLink = page.locator('#article-body a[href="#article/Information_theory"]').first();
+    await expect(infoLink).toBeVisible();
+    await infoLink.click();
+    await expect(page.locator("#article-title")).toContainText("Information theory");
+    expect(page.url()).toContain("#article/Information_theory");
+
+    // Go back to Claude Shannon
+    await page.locator("#btn-back").click();
+    await expect(page.locator("#article-title")).toContainText("Claude Shannon");
+    expect(page.url()).toContain("#article/Claude_Shannon");
+
+    // 1. Add positive seed articles (Claude Shannon via header, Huffman coding via topbar search dropdown)
     await page.locator("#btn-article-basket").click();
     await expect(page.locator("#btn-article-basket")).toContainText("In Basket");
-    await page.locator('#article-list li[title="Huffman coding"] .li-basket-btn').click();
 
-    // 2. Add negative seed article (DNA sequencing) via sidebar "-" button
-    await page.locator('#article-list li[title="DNA sequencing"] .li-neg-btn').click();
+    await page.locator("#search-input").fill("Huffman");
+    await expect(page.locator('#search-results a.search-item-main[href="#article/Huffman_coding"]')).toBeVisible();
+    await page.locator("#search-results .li-basket-btn").first().dispatchEvent("mousedown");
+
+    // 2. Add negative seed article (DNA sequencing) via topbar search dropdown "-" button
+    await page.locator("#search-input").fill("DNA");
+    await expect(page.locator('#search-results a.search-item-main[href="#article/DNA_sequencing"]')).toBeVisible();
+    await page.locator("#search-results .li-neg-btn").first().dispatchEvent("mousedown");
+    await page.locator("#search-input").fill("");
     await expect(page.locator("#topbar-basket-badge")).toContainText("+2 / -1");
 
-    // 3. Open workshop and verify both Positive and Negative sample lists
+    // 3. Open workshop and verify default order is 6, and basket links use #article/...
     await page.locator("#btn-custom-codec").click();
     await expect(page.locator("#custom-codec-view")).toBeVisible();
-    await expect(page.locator("#cc-basket-list")).toContainText("Claude Shannon");
-    await expect(page.locator("#cc-basket-list")).toContainText("Huffman coding");
-    await expect(page.locator("#cc-neg-basket-list")).toContainText("DNA sequencing");
+    await expect(page.locator("#cc-order")).toHaveValue("6");
+    await expect(page.locator('#cc-basket-list a[href="#article/Claude_Shannon"]')).toBeVisible();
+    await expect(page.locator('#cc-basket-list a[href="#article/Huffman_coding"]')).toBeVisible();
+    await expect(page.locator('#cc-neg-basket-list a[href="#article/DNA_sequencing"]')).toBeVisible();
     await expect(page.locator("#cc-neg-status-pill")).toContainText("1 Queued");
 
     // 4. Train custom codec (should train both Positive v1 and Negative v1, and switch match rule to beats-negative)
@@ -239,8 +308,31 @@ test("Custom codec workshop: negative sample collection, negative codec training
     await expect(page.locator("#cc-col-neg-size")).toBeVisible();
     await expect(page.locator("#cc-col-neg-gain")).toBeVisible();
 
-    // Verify Genomic PCR is scored as negative (Neg Match) while Arithmetic coding / Information theory are Pos Match
+    // Verify scanner table fits without horizontal scrolling at 1440px viewport
+    const overflowPx = await page.locator("#custom-codec-view .table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflowPx).toBeLessThanOrEqual(2);
+
+    // Verify scanner links use #article/...
+    await expect(page.locator('#cc-scan-tbody a.scan-art-link[href="#article/Genomic_PCR"]')).toBeVisible();
+
+    // Verify mouseover preview popover works
     const genomicRow = page.locator("#cc-scan-tbody tr", { hasText: "Genomic PCR" });
+    await genomicRow.locator(".scan-art-link").hover();
+    await expect(page.locator("#cc-hover-preview")).toBeVisible();
+    await expect(page.locator("#cc-hover-preview")).toContainText("polymerase chain reaction");
+
+    // Verify 'Show' button opens popup div with rendered & raw views and article URL link
+    await genomicRow.locator(".scan-show-btn").click();
+    await expect(page.locator("#cc-article-popup")).toBeVisible();
+    await expect(page.locator("#cc-popup-title")).toContainText("Genomic PCR");
+    await expect(page.locator("#cc-popup-body")).toContainText("polymerase chain reaction");
+    await expect(page.locator("#cc-popup-open-link")).toHaveAttribute("href", "#article/Genomic_PCR");
+    await page.locator("#cc-popup-tab-raw").click();
+    await expect(page.locator("#cc-popup-raw")).toBeVisible();
+    await page.locator("#cc-popup-close").click();
+    await expect(page.locator("#cc-article-popup")).toBeHidden();
+
+    // Verify Genomic PCR is scored as negative (Neg Match) while Arithmetic coding / Information theory are Pos Match
     await expect(genomicRow).toContainText("Neg Match");
     const arithRow = page.locator("#cc-scan-tbody tr", { hasText: "Arithmetic coding" });
     await expect(arithRow).toContainText("Pos Match");

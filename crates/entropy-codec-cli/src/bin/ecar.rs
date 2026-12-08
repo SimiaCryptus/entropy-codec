@@ -4,6 +4,8 @@
 //! embed it in the archive header, and store each file as a length-delimited record
 //! with entropy-coded filenames and zero 512-byte block padding.
 
+mod ecar_em;
+
 use std::env;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
@@ -29,11 +31,13 @@ USAGE:
   ecar unpack <archive.ecar> [-C <out_dir>]
   ecar list <archive.ecar> [--json] [--stats]
   ecar convert-tar <input.tar> -o <archive.ecar> [OPTIONS]
+  ecar em-refine <input.ecar> -o <output.ecar> [OPTIONS]
 
 ALIASES:
   pack        c, create
   unpack      x, extract
   list        t, ls
+  em-refine   refine
 
 OPTIONS (pack / convert-tar):
   -o, --output <path>        Output .ecar archive path (required)
@@ -42,6 +46,20 @@ OPTIONS (pack / convert-tar):
   --max-states <n>           Max Markov states for filename codec (default: 256)
   --strategy <name>          Filename codec strategy: huffman (default), range, arith
   --name-codec <file.ecdc>   Use a pre-trained EOS-delimited .ecdc codec for filenames
+  -q, --quiet                Suppress progress summary
+
+OPTIONS (em-refine):
+  -o, --output <path>        Compacted refined .ecar output path (required)
+  --iters <N>                Max EM refinement iterations (default: 3)
+  --order <k>                Markov order for successor codecs (default: 3)
+  --max-states <n>           Max Markov states for successor codecs (default: 2048)
+  --strategy <name>          Successor codec strategy: range (default), huffman, arith
+  --lz77 / --no-lz77         Enable/disable LZ77 on successor codecs (default: --lz77)
+  --interleave / --no-interleave
+                             Enable/disable symbol-level Hard EM .ecic bundle (default: enabled)
+  --sample-bytes <N>         Max plaintext bytes per cluster per iteration (default: 4194304)
+  --min-gain-bytes <N>       Early-stop threshold in saved bytes per iteration (default: 1)
+  --verify                   Verify lossless round-trip on every in-place overwrite
   -q, --quiet                Suppress progress summary
 
 OPTIONS (list):
@@ -884,6 +902,7 @@ fn main() {
         "unpack" | "x" | "extract" => cmd_unpack(&args[1..]),
         "list" | "t" | "ls" => cmd_list(&args[1..]),
         "convert-tar" | "from-tar" => cmd_convert_tar(&args[1..]),
+        "em-refine" | "refine" => ecar_em::cmd_em_refine(&args[1..]),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())

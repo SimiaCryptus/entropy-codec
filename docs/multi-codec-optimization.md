@@ -272,3 +272,27 @@ Measured by `crates/entropy-codec/tests/multi_codec_pipeline.rs` on a 2,400-byte
 
 - **PCA Diagnostic (`RowCentered`, `window = 16`):** `effective_dim_95 = 2` (exact intrinsic contrast dimensionality $R - 1 = 2$ for 3 regimes), with duplicate codecs clustering identically in loading space.
 - **SFX Sidecar Deduplication:** Encoding two distinct mixed-regime documents into the same `--sidecar-dir` produced two independent executable `.sfx` files sharing **1 deduplicated `.ecic` sidecar** (`reused/dedup`), both round-tripping bit-identically.
+
+---
+
+## 11. Archive EM Refinement (`ecar em-refine`), FFI, WASM & Studio UI
+
+### 11.1 Copy-Once In-Place `.ecar` EM Refinement (`ecar em-refine`)
+
+To iteratively refine a large `.ecar` archive of `.sfx` files without rewriting the archive on every EM iteration:
+
+```bash
+ecar em-refine enwik9.ecar -o enwik9-refined.ecar \
+  --iters 3 --order 3 --max-states 2048 --strategy range --lz77 --interleave --verify
+```
+
+1. **Copy once:** Copies `<input.ecar>` to a single working scratch file `<output>.em-work` (cleaned up automatically via RAII guard).
+2. **In-place monotonic-shrink overwrite:** Indexes each `.sfx` slot's `(data_offset, current_len, allocated_capacity)` via seek-scan; on each EM iteration, retrains per-cluster successor `.ecdc` codecs + an optional symbol-level Hard EM `.ecic` bundle, and overwrites any slot in-place whenever `new_sfx.len() < current_len` (guaranteed `<= allocated_capacity`).
+3. **Final compaction:** Prunes unreferenced codecs/aliases, updates `manifest.json` (`em_refined`, `codecs`, `codec_files`, `codec_aliases`), and stream-copies `[data_offset .. data_offset + current_len]` directly into the compacted output `.ecar` with zero slack bytes.
+
+### 11.2 C-ABI FFI, WebAssembly, Wiki Reader & Studio UI
+
+- **C-ABI FFI (`entropy-codec-ffi`):** Exports `ecdc_interleaved_load`, `ecdc_interleaved_free`, `ecdc_interleaved_encode_eos`, and `ecdc_interleaved_decode_eos`, used by `experiments/wikipedia-encoder/rewrite_archive.py` for multi-core native `.ecic` encoding and verification.
+- **WebAssembly (`web/ecdc.wasm`):** Auto-detects `ECIC` magic in `ecdc_wasm_load_codec_with_bpe` (transparently decoding `.ecic` v1/v2 articles in `web/wiki/sfx-decoder.js`) and exports `ecdc_wasm_bank_analyze`, `ecdc_wasm_interleave_optimize`, and `ecdc_wasm_em_train`.
+- **Studio UI (`web/index.html` — Tab 9: Multi-Codec Lab):** Interactive in-browser workbench for loading/training a candidate bank, inspecting cross-codec PCA variance bars, running the joint optimizer (+ orthogonal LZ77), running Hard/Soft EM successor training, and downloading `.ecic` bundles.
+- **Deployment (`deploy.sh`):** Syncs both `*.ecdc` and `*.ecic` files with `application/octet-stream` and supports `./deploy.sh --rebuild-wiki` to rebuild `enwik9.ecar` with the interleaved + orthogonal LZ77 + EM pipeline before deploying.

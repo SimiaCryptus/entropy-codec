@@ -13,10 +13,16 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <a class="home-link" href="../" title="Back to Entropy Codec Studio">&larr; Studio</a>
-      <h1>ecdc &middot; Wiki Reader</h1>
+      <h1>ecdc &middot; Wiki Explorer</h1>
       <span id="wasm-badge" class="badge">Loading WASM&hellip;</span>
+      <span id="source-badge" class="badge source-badge" hidden></span>
     </div>
+
+    <nav class="mode-links" aria-label="Application modes">
+      <a class="btn small" href="../">Home</a>
+      <a class="btn small" href="../library/">Codec Library</a>
+      <a class="btn small" href="../#workbench">Workbench</a>
+    </nav>
 
     <div class="search-wrap">
       <input
@@ -38,47 +44,9 @@
     </div>
   </header>
 
+  <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
+
   <div class="layout">
-    <aside class="sidebar">
-      <div class="sidebar-section">
-        <div class="sidebar-title">Active Archive</div>
-        <div id="source-info" class="source-meta">No archive loaded.</div>
-        <div class="btn-row">
-          <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
-          <button class="btn primary small" id="btn-open-tar">Open Local .ecar / .tar</button>
-          <button class="btn small" id="btn-open-url">Load URL</button>
-        </div>
-      </div>
-
-      <div class="sidebar-section">
-        <div class="sidebar-title">
-          <span>Custom Codec</span>
-          <span id="sidebar-codec-status" class="muted">Idle</span>
-        </div>
-        <div id="sidebar-basket-summary" class="source-meta">0 articles in shopping list.</div>
-        <div class="btn-row">
-          <button class="btn small primary" id="btn-sidebar-workshop" disabled>Open Workshop</button>
-        </div>
-      </div>
-
-      <div class="sidebar-section">
-        <div class="sidebar-title">
-          <span>Articles</span>
-          <span id="article-count-badge" class="muted">0</span>
-        </div>
-        <div class="sidebar-filter-wrap">
-          <input
-            id="sidebar-article-filter"
-            type="search"
-            placeholder="Filter articles by topic&hellip;"
-            autocomplete="off"
-            disabled
-          />
-        </div>
-        <ul id="article-list" class="article-list"></ul>
-      </div>
-    </aside>
-
     <main class="content" id="drop-zone">
       <div id="welcome-view" class="welcome-card">
         <h2>WebAssembly Wikipedia &amp; Archive Browser</h2>
@@ -151,6 +119,7 @@
     <form method="dialog" class="modal-body">
       <h2>Open Archive Source</h2>
       <p class="muted">Switch between an exploded static URL or a local <code>.ecdc.tar</code> file.</p>
+      <div id="source-info" class="source-meta" style="margin:8px 0 12px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px">No archive loaded.</div>
       <label class="field">
         Exploded Tar Base URL
         <input id="modal-url-input" type="text" value="./data" placeholder="https://example.com/enwiki or ./data" />

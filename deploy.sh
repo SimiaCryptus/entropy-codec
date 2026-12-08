@@ -4,8 +4,9 @@
 # Usage:
 #   ./deploy.sh                  # check, build wasm, deploy web/ + library/ + wiki/data/
 #   ./deploy.sh --build-library  # also rebuild prebuilt codec library before deploying
-#   ./deploy.sh --force-wiki-data # force re-untar & sync of enwik9.ecdc.tar even if unchanged
-#   ./deploy.sh --skip-wiki-data # skip untarring & syncing enwik9.ecdc.tar
+#   ./deploy.sh --rebuild-wiki   # rebuild enwik9.ecar via rewrite_archive.py (interleaved+LZ77+EM)
+#   ./deploy.sh --force-wiki-data # force re-untar & sync of enwik9.ecar/.ecdc.tar even if unchanged
+#   ./deploy.sh --skip-wiki-data # skip unpacking & syncing enwik9.ecar/.ecdc.tar
 #   ./deploy.sh --infra          # also run terraform before deploying
 #   SKIP_CHECK=1 ./deploy.sh     # skip cargo test / no_std check
 #
@@ -13,6 +14,7 @@
 #   BUCKET           (default: ecdc.cognotik.com)
 #   DISTRIBUTION_ID  (default: auto-detected from terraform output or CloudFront alias)
 #   WIKI_ARCHIVE     (default: ./enwik9.ecar if present, else ./enwik9.ecdc.tar)
+#   WIKI_SOURCE      (default: ./enwik9.zip; used with --rebuild-wiki)
 #   WIKI_UPLOAD_JOBS (default: 12 parallel aws s3 sync workers for exploded articles)
 set -euo pipefail
 
@@ -30,9 +32,11 @@ else
   WIKI_ARCHIVE="./enwik9.ecdc.tar"
 fi
 WIKI_UPLOAD_JOBS="${WIKI_UPLOAD_JOBS:-12}"
+WIKI_SOURCE="${WIKI_SOURCE:-./enwik9.zip}"
 WIKI_TMP_DIR=""
 RUN_INFRA=0
 BUILD_LIBRARY=0
+REBUILD_WIKI=0
 SKIP_WIKI_DATA=0
 FORCE_WIKI_DATA=0
 
@@ -47,6 +51,7 @@ for arg in "$@"; do
   case "$arg" in
     --infra) RUN_INFRA=1 ;;
     --build-library) BUILD_LIBRARY=1 ;;
+    --rebuild-wiki) REBUILD_WIKI=1; FORCE_WIKI_DATA=1 ;;
     --skip-wiki-data) SKIP_WIKI_DATA=1 ;;
     --force-wiki-data) FORCE_WIKI_DATA=1 ;;
     -h|--help) sed -n '2,/^set -/{/^set -/!p;}' "$0"; exit 0 ;;
@@ -99,6 +104,29 @@ build_library() {
   fi
   [[ -f ./library/catalog.json ]] || die "Missing ./library/catalog.json"
   [[ -f ./library/index.html ]] || die "Missing ./library/index.html"
+}
+
+rebuild_wiki_archive() {
+  if [[ "$REBUILD_WIKI" != "1" ]]; then
+    return
+  fi
+  require python3
+  [[ -f "$WIKI_SOURCE" ]] || die "Wiki source archive not found at ${WIKI_SOURCE} (set WIKI_SOURCE=/path/to/enwik9.zip)"
+  log "Building release ecdc, ecar, and libentropy_codec FFI for interleaved+EM archive rewrite"
+  cargo build --release -p entropy-codec-cli -p entropy-codec-ffi \
+    || die "Failed to build release CLI/FFI binaries"
+  log "Rebuilding ${WIKI_ARCHIVE} from ${WIKI_SOURCE} (interleaved + orthogonal LZ77 + Hard EM)"
+  python3 experiments/wikipedia-encoder/rewrite_archive.py \
+    "$WIKI_SOURCE" \
+    -o "$WIKI_ARCHIVE" \
+    --workers "$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" \
+    --sample-size 4000 \
+    --retrain-order 3 \
+    --retrain-max-states 4096 \
+    --interleave-max-k 3 \
+    --interleave-em-iters 3 \
+    --progress-every 2000 \
+    || die "Failed to rebuild ${WIKI_ARCHIVE}"
 }
 
 infra() {
@@ -165,12 +193,13 @@ deploy() {
     --cache-control "no-cache" \
     || die "Failed to upload install.sh"
 
-  # 3. Publish prebuilt codec library (.ecdc files, metadata.json, fetch.sh scripts, catalog.json, index.html).
+  # 3. Publish prebuilt codec library (.ecdc/.ecic files, metadata.json, fetch.sh scripts, catalog.json, index.html).
   log "Uploading library/ -> s3://${BUCKET}/library/"
   aws s3 sync ./library/ "s3://${BUCKET}/library/" \
     --delete \
     --exclude ".cache/*" \
     --exclude "*.ecdc" \
+    --exclude "*.ecic" \
     --exclude "*.sh" \
     --cache-control "no-cache" \
     || die "Failed to sync library/ metadata & UI to s3://${BUCKET}/library/"
@@ -178,10 +207,11 @@ deploy() {
   aws s3 sync ./library/ "s3://${BUCKET}/library/" \
     --exclude "*" \
     --include "*.ecdc" \
+    --include "*.ecic" \
     --exclude ".cache/*" \
     --content-type "application/octet-stream" \
     --cache-control "public, max-age=3600" \
-    || die "Failed to sync library/ .ecdc files to s3://${BUCKET}/library/"
+    || die "Failed to sync library/ .ecdc/.ecic files to s3://${BUCKET}/library/"
 
   aws s3 sync ./library/ "s3://${BUCKET}/library/" \
     --exclude "*" \
@@ -345,6 +375,7 @@ main() {
   check
   build
   build_library
+  rebuild_wiki_archive
   if [[ "$RUN_INFRA" == "1" ]]; then
     infra
   fi

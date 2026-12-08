@@ -2,7 +2,7 @@
 
 import { ExplodedUrlSource, createLocalArchiveSource } from './tar-reader.js';
 import { WasmSfxDecoder } from './sfx-decoder.js';
-import { wikitextToMarkdown } from './wikitext.js';
+import { wikitextToMarkdown, articleHash, parseArticleFromUrl } from './wikitext.js';
 import { CodecLibraryManager } from './codec-library.js';
 import { ArticleParetoController } from './article-pareto.js';
 import { ArticleHistogramController } from './article-histogram.js';
@@ -23,9 +23,6 @@ let navHistory = [];
 let navIndex = -1;
 let viewMode = 'rendered'; // 'rendered' | 'raw' | 'pareto' | 'histogram'
 let workshopOpen = false;
-let sidebarFilterQuery = '';
-let sidebarDisplayLimit = 200;
-const SIDEBAR_PAGE_SIZE = 200;
 
 function toast(msg, ms = 3200) {
   const el = $('toast');
@@ -77,33 +74,16 @@ function updateNavButtons() {
   $('btn-fwd').disabled = navIndex < 0 || navIndex >= navHistory.length - 1;
   $('btn-random').disabled = !hasArticles;
   $('search-input').disabled = !hasArticles;
-  $('sidebar-article-filter').disabled = !hasArticles;
   $('btn-custom-codec').disabled = !hasArticles;
-  $('btn-sidebar-workshop').disabled = !hasArticles;
 }
 
 function syncBasketUi() {
   const count = workshopCtrl?.getBasketCount() ?? 0;
   const negCount = workshopCtrl?.getNegativeCount() ?? 0;
   const custom = workshopCtrl?.getCustomCodec();
-  const negCodec = workshopCtrl?.getNegativeCodec();
   const countStr = negCount > 0 ? `+${count} / -${negCount}` : String(count);
   $('topbar-basket-badge').textContent = custom ? `v${custom.generation} · ${countStr}` : countStr;
   $('btn-custom-codec').classList.toggle('active', workshopOpen);
-  $('sidebar-codec-status').textContent = custom
-    ? negCodec
-      ? `v${custom.generation} / -v${negCodec.generation}`
-      : `v${custom.generation} Active`
-    : negCodec
-    ? `-v${negCodec.generation} Neg`
-    : 'Idle';
-  const listSummary =
-    negCount > 0
-      ? `${count} positive · ${negCount} negative`
-      : `${count} article${count === 1 ? '' : 's'} in shopping list.`;
-  $('sidebar-basket-summary').innerHTML = custom
-    ? `<strong>${escapeHtml(custom.name)}</strong> (v${custom.generation})<br/>${listSummary}`
-    : listSummary;
 
   if (currentArticle) {
     const inBasket = workshopCtrl?.hasArticle(currentArticle);
@@ -117,25 +97,9 @@ function syncBasketUi() {
       negBtn.classList.toggle('active-neg', !!inNeg);
     }
   }
-
-  // Sync sidebar list + / ✓ and - / ⊘ buttons
-  document.querySelectorAll('#article-list .li-basket-btn').forEach((btn) => {
-    const idx = Number(btn.dataset.idx);
-    const art = source?.articles?.[idx];
-    const inB = art ? workshopCtrl?.hasArticle(art) : false;
-    btn.textContent = inB ? '✓' : '+';
-    btn.classList.toggle('in-basket', !!inB);
-  });
-  document.querySelectorAll('#article-list .li-neg-btn').forEach((btn) => {
-    const idx = Number(btn.dataset.idx);
-    const art = source?.articles?.[idx];
-    const inN = art ? workshopCtrl?.hasNegative(art) : false;
-    btn.textContent = inN ? '✓' : '−';
-    btn.classList.toggle('in-neg', !!inN);
-  });
 }
 
-function showWorkshop(open = true) {
+function showWorkshop(open = true, { updateUrl = true } = {}) {
   workshopOpen = open;
   $('custom-codec-view').hidden = !open;
   if (open) {
@@ -144,153 +108,26 @@ function showWorkshop(open = true) {
     workshopCtrl?.setHasActiveArticle(!!currentArticle);
     workshopCtrl?.render();
     $('drop-zone').scrollTop = 0;
+    document.title = 'Custom Codec Workshop — ecdc Wiki Explorer';
+    if (updateUrl && window.location.hash !== '#workshop') {
+      const nextUrl = window.location.pathname + window.location.search + '#workshop';
+      history.pushState({ view: 'workshop' }, '', nextUrl);
+    }
   } else {
     $('article-view').hidden = !currentArticle;
     $('welcome-view').hidden = !!currentArticle;
-  }
-  syncBasketUi();
-}
-
-function renderSidebarList(limit = sidebarDisplayLimit) {
-  const ul = $('article-list');
-  if (!source) {
-    ul.innerHTML = '';
-    $('article-count-badge').textContent = '0';
-    return;
-  }
-
-  const articles = source.articles;
-  const total = articles.length;
-  const trimmed = sidebarFilterQuery.trim().toLowerCase();
-  const terms = trimmed ? trimmed.split(/\s+/).filter(Boolean) : [];
-
-  const matchedIndices = [];
-  let totalMatches = 0;
-
-  if (terms.length === 0) {
-    totalMatches = total;
-    const cap = Math.min(limit, total);
-    for (let i = 0; i < cap; i++) matchedIndices.push(i);
-  } else {
-    // Search all in-memory article names; prioritize prefix matches of the first term
-    const prefixHits = [];
-    const substringHits = [];
-    const firstTerm = terms[0];
-    for (let i = 0; i < total; i++) {
-      const a = articles[i];
-      const lower = a._titleLower ?? (a._titleLower = String(a.title || '').toLowerCase());
-      let ok = true;
-      for (let t = 0; t < terms.length; t++) {
-        if (!lower.includes(terms[t])) {
-          ok = false;
-          break;
+    if (currentArticle) {
+      document.title = `${currentArticle.title} — ecdc Wiki Explorer`;
+      if (updateUrl) {
+        const desiredHash = articleHash(currentArticle.title);
+        if (window.location.hash !== desiredHash) {
+          const nextUrl = window.location.pathname + window.location.search + desiredHash;
+          history.pushState({ view: 'article', title: currentArticle.title }, '', nextUrl);
         }
       }
-      if (!ok) continue;
-      totalMatches++;
-      if (lower.startsWith(firstTerm)) {
-        if (prefixHits.length < limit) prefixHits.push(i);
-      } else if (prefixHits.length + substringHits.length < limit) {
-        substringHits.push(i);
-      }
-    }
-    for (let i = 0; i < prefixHits.length && matchedIndices.length < limit; i++) {
-      matchedIndices.push(prefixHits[i]);
-    }
-    for (let i = 0; i < substringHits.length && matchedIndices.length < limit; i++) {
-      matchedIndices.push(substringHits[i]);
     }
   }
-
-  $('article-count-badge').textContent = terms.length
-    ? `${totalMatches.toLocaleString()} / ${total.toLocaleString()}`
-    : total.toLocaleString();
-
-  if (matchedIndices.length === 0) {
-    ul.innerHTML = `<li class="li-more-row muted">No articles match "${escapeHtml(sidebarFilterQuery.trim())}"</li>`;
-    return;
-  }
-
-  const html = new Array(matchedIndices.length);
-  for (let k = 0; k < matchedIndices.length; k++) {
-    const idx = matchedIndices[k];
-    const a = articles[idx];
-    const inB = workshopCtrl?.hasArticle(a);
-    const inN = workshopCtrl?.hasNegative(a);
-    html[k] = `<li data-idx="${idx}" title="${escapeHtml(a.title)}">` +
-      `<span class="li-title">${escapeHtml(a.title)}</span>` +
-      `<span class="li-actions">` +
-      `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in positive sample collection">${inB ? '✓' : '+'}</button>` +
-      `<button type="button" class="li-neg-btn${inN ? ' in-neg' : ''}" data-idx="${idx}" title="Toggle in negative sample collection">${inN ? '✓' : '−'}</button>` +
-      `</span>` +
-      `</li>`;
-  }
-
-  if (totalMatches > matchedIndices.length) {
-    const remaining = totalMatches - matchedIndices.length;
-    html.push(
-      `<li class="li-more-row"><button type="button" class="btn small" id="btn-sidebar-more">Show ${Math.min(SIDEBAR_PAGE_SIZE, remaining)} more (${remaining.toLocaleString()} left)</button></li>`
-    );
-  }
-
-  ul.innerHTML = html.join('');
-}
-
-function setupSidebarArticleList() {
-  const ul = $('article-list');
-  const filterInput = $('sidebar-article-filter');
-
-  ul.addEventListener('click', (e) => {
-    const moreBtn = e.target.closest('#btn-sidebar-more');
-    if (moreBtn) {
-      sidebarDisplayLimit += SIDEBAR_PAGE_SIZE;
-      renderSidebarList(sidebarDisplayLimit);
-      return;
-    }
-    const basketBtn = e.target.closest('.li-basket-btn');
-    if (basketBtn) {
-      e.stopPropagation();
-      const art = source?.articles?.[Number(basketBtn.dataset.idx)];
-      if (!art || !workshopCtrl) return;
-      const added = workshopCtrl.toggleArticle(art);
-      toast(added ? `Added "${art.title}" to positive samples` : `Removed "${art.title}" from positive samples`, 2000);
-      return;
-    }
-    const negBtn = e.target.closest('.li-neg-btn');
-    if (negBtn) {
-      e.stopPropagation();
-      const art = source?.articles?.[Number(negBtn.dataset.idx)];
-      if (!art || !workshopCtrl) return;
-      const added = workshopCtrl.toggleNegative(art);
-      toast(added ? `Added "${art.title}" to negative samples` : `Removed "${art.title}" from negative samples`, 2000);
-      return;
-    }
-    const li = e.target.closest('li[data-idx]');
-    if (!li) return;
-    const art = source?.articles?.[Number(li.dataset.idx)];
-    if (art) openArticle(art, true);
-  });
-
-  let debounceTimer = null;
-  filterInput.addEventListener('input', () => {
-    sidebarFilterQuery = filterInput.value;
-    sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      renderSidebarList(sidebarDisplayLimit);
-      ul.scrollTop = 0;
-    }, 60);
-  });
-
-  filterInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && filterInput.value) {
-      filterInput.value = '';
-      sidebarFilterQuery = '';
-      sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
-      renderSidebarList(sidebarDisplayLimit);
-      ul.scrollTop = 0;
-    }
-  });
+  syncBasketUi();
 }
 
 async function activateSource(newSource, { silentOnMissing = false } = {}) {
@@ -311,9 +148,6 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
     navHistory = [];
     navIndex = -1;
     currentArticle = null;
-    sidebarFilterQuery = '';
-    sidebarDisplayLimit = SIDEBAR_PAGE_SIZE;
-    $('sidebar-article-filter').value = '';
 
     const ratioStr = info.manifest?.payload_ratio
       ? ` &middot; ${info.manifest.payload_ratio.toFixed(2)}× ratio`
@@ -321,30 +155,45 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
     const redirStr = info.redirectCount
       ? ` &middot; ${info.redirectCount.toLocaleString()} redirects`
       : '';
-    $('source-info').innerHTML =
-      `<strong>${escapeHtml(newSource.label)}</strong><br/>` +
-      `${info.articleCount.toLocaleString()} articles &middot; ${info.codecCount} codecs${redirStr}${ratioStr}`;
+    const sourceInfoEl = $('source-info');
+    if (sourceInfoEl) {
+      sourceInfoEl.innerHTML =
+        `<strong>${escapeHtml(newSource.label)}</strong><br/>` +
+        `${info.articleCount.toLocaleString()} articles &middot; ${info.codecCount} codecs${redirStr}${ratioStr}`;
+    }
+    const sourceBadge = $('source-badge');
+    if (sourceBadge) {
+      sourceBadge.textContent = `${info.articleCount.toLocaleString()} articles`;
+      sourceBadge.title = `${newSource.label} (${info.articleCount.toLocaleString()} articles, ${info.codecCount} codecs)`;
+      sourceBadge.hidden = false;
+    }
 
-    renderSidebarList();
     updateNavButtons();
     hideProgress();
     toast(`Loaded ${info.articleCount.toLocaleString()} articles from ${newSource.label}`);
 
-    // If URL hash already targets an article (or redirect), open it; otherwise open first non-redirect article
-    const hashTarget = parseArticleHash();
-    if (hashTarget) {
+    // If URL targets an article (or redirect), open it; otherwise open first non-redirect article
+    const urlTarget = parseArticleFromUrl();
+    if (urlTarget) {
       const resolved = source.resolveTitle
-        ? source.resolveTitle(hashTarget)
-        : { article: source.findByTitle(hashTarget), redirectedFrom: null };
+        ? source.resolveTitle(urlTarget)
+        : { article: source.findByTitle(urlTarget), redirectedFrom: null };
       if (resolved?.article) {
-        await openArticle(resolved.article, true, { redirectedFrom: resolved.redirectedFrom });
+        await openArticle(resolved.article, true, {
+          redirectedFrom: resolved.redirectedFrom,
+          replaceUrl: true,
+        });
         return;
       }
+    }
+    if (window.location.hash === '#workshop') {
+      showWorkshop(true, { updateUrl: false });
+      return;
     }
     if (source.articles.length > 0) {
       const firstSubstantial =
         source.articles.find((a) => (a.rawBytes ?? 999) > 400) || source.articles[0];
-      await openArticle(firstSubstantial, true);
+      await openArticle(firstSubstantial, true, { replaceUrl: true });
     }
   } catch (err) {
     hideProgress();
@@ -356,15 +205,11 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
   }
 }
 
-function parseArticleHash() {
-  const h = window.location.hash || '';
-  if (h.startsWith('#article/')) {
-    return decodeURIComponent(h.slice('#article/'.length)).replace(/_/g, ' ');
-  }
-  return null;
-}
-
-async function openArticle(article, pushHistory = true, { redirectedFrom = null } = {}) {
+async function openArticle(
+  article,
+  pushHistory = true,
+  { redirectedFrom = null, updateUrl = true, replaceUrl = false } = {}
+) {
   if (!source || !decoder) return;
   currentArticle = article;
   if (pushHistory) {
@@ -380,12 +225,23 @@ async function openArticle(article, pushHistory = true, { redirectedFrom = null 
   $('article-view').hidden = false;
   $('article-title').textContent = article.title;
   $('article-telemetry').innerHTML = `<span>Decoding via ecdc.wasm&hellip;</span>`;
+  document.title = `${article.title} — ecdc Wiki Explorer`;
   syncBasketUi();
 
-  // Update hash without triggering redundant hashchange reload
-  const desiredHash = '#article/' + encodeURIComponent(article.title.replace(/\s+/g, '_'));
-  if (window.location.hash !== desiredHash) {
-    history.replaceState(null, '', desiredHash);
+  // Keep URL synchronized with the currently viewed article
+  const desiredHash = articleHash(article.title);
+  if (updateUrl) {
+    const cleanParams = new URLSearchParams(window.location.search);
+    cleanParams.delete('article');
+    const qs = cleanParams.toString();
+    const desiredUrl = window.location.pathname + (qs ? `?${qs}` : '') + desiredHash;
+    if (window.location.hash !== desiredHash || window.location.search !== (qs ? `?${qs}` : '')) {
+      if (pushHistory && !replaceUrl) {
+        history.pushState({ view: 'article', title: article.title }, '', desiredUrl);
+      } else {
+        history.replaceState({ view: 'article', title: article.title }, '', desiredUrl);
+      }
+    }
   }
 
   try {
@@ -416,7 +272,7 @@ async function openArticle(article, pushHistory = true, { redirectedFrom = null 
       const targetArt = source.findByTitle(parsed.redirectTarget);
       redirEl.hidden = false;
       redirEl.innerHTML = targetArt
-        ? `This page redirects to <a href="#article/${encodeURIComponent(parsed.redirectTarget.replace(/\s+/g, '_'))}">${escapeHtml(parsed.redirectTarget)}</a>.`
+        ? `This page redirects to <a href="${articleHash(parsed.redirectTarget)}">${escapeHtml(parsed.redirectTarget)}</a>.`
         : `Redirects to <strong>${escapeHtml(parsed.redirectTarget)}</strong> (not present in this archive subset).`;
     } else {
       redirEl.hidden = true;
@@ -523,17 +379,47 @@ function setupSearch() {
       return;
     }
     drop.innerHTML = matches
-      .map(
-        (a, i) =>
+      .map((a, i) => {
+        const inB = workshopCtrl?.hasArticle(a);
+        const inN = workshopCtrl?.hasNegative(a);
+        return (
           `<div class="search-item${i === activeIdx ? ' active' : ''}" data-i="${i}">` +
-          `<span>${escapeHtml(a.title)}</span>` +
+          `<a class="search-item-main" href="${articleHash(a.title)}" data-i="${i}">${escapeHtml(a.title)}</a>` +
+          `<span class="search-item-right">` +
           `<span class="meta">${a.sfxBytes ? `${(a.sfxBytes / 1024).toFixed(1)} KB` : ''}</span>` +
+          `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-i="${i}" title="Toggle in positive sample collection">${inB ? '✓' : '+'}</button>` +
+          `<button type="button" class="li-neg-btn${inN ? ' in-neg' : ''}" data-i="${i}" title="Toggle in negative sample collection">${inN ? '✓' : '−'}</button>` +
+          `</span>` +
           `</div>`
-      )
+        );
+      })
       .join('');
     drop.hidden = false;
     drop.querySelectorAll('.search-item[data-i]').forEach((el) => {
       el.addEventListener('mousedown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        const posBtn = e.target.closest('.li-basket-btn');
+        if (posBtn) {
+          e.preventDefault();
+          const art = matches[Number(posBtn.dataset.i)];
+          if (art && workshopCtrl) {
+            const added = workshopCtrl.toggleArticle(art);
+            toast(added ? `Added "${art.title}" to positive samples` : `Removed "${art.title}" from positive samples`, 2000);
+            renderDrop();
+          }
+          return;
+        }
+        const negBtn = e.target.closest('.li-neg-btn');
+        if (negBtn) {
+          e.preventDefault();
+          const art = matches[Number(negBtn.dataset.i)];
+          if (art && workshopCtrl) {
+            const added = workshopCtrl.toggleNegative(art);
+            toast(added ? `Added "${art.title}" to negative samples` : `Removed "${art.title}" from negative samples`, 2000);
+            renderDrop();
+          }
+          return;
+        }
         e.preventDefault();
         const art = matches[Number(el.dataset.i)];
         if (art) {
@@ -650,6 +536,7 @@ async function init() {
         paretoCtrl?.invalidateCustom();
         histogramCtrl?.invalidateCustom();
       },
+      renderMarkdown: renderMarkdownToHtml,
       toast,
     });
     workshopCtrl.setBackButtonHandler(() => showWorkshop(false));
@@ -686,10 +573,8 @@ async function init() {
   }
 
   setupSearch();
-  setupSidebarArticleList();
 
   // Wire buttons
-  $('btn-open-tar').addEventListener('click', pickLocalTar);
   $('welcome-pick-tar').addEventListener('click', pickLocalTar);
   $('modal-pick-tar').addEventListener('click', () => {
     $('source-dialog').close();
@@ -702,7 +587,6 @@ async function init() {
     e.target.value = '';
   });
 
-  $('btn-open-url').addEventListener('click', () => $('source-dialog').showModal());
   $('btn-source-modal').addEventListener('click', () => $('source-dialog').showModal());
 
   $('welcome-load-url').addEventListener('click', () => {
@@ -775,15 +659,23 @@ async function init() {
   $('btn-custom-codec').addEventListener('click', () => {
     showWorkshop(!workshopOpen);
   });
-  $('btn-sidebar-workshop').addEventListener('click', () => {
-    showWorkshop(true);
-  });
 
-  // In-app wikilink hash navigation (resolves redirects.json transparently)
-  window.addEventListener('hashchange', () => {
-    if (!source) return;
-    const target = parseArticleHash();
+  // Intercept normal left-clicks on any #article/... link so navigation works reliably
+  // even when clicking a link to the currently-hashed article (e.g., from workshop or popup),
+  // while preserving middle-click / Ctrl+click / Cmd+click / right-click Copy Link.
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const link = e.target.closest('a[href^="#article/"]');
+    if (!link || !source) return;
+    const href = link.getAttribute('href') || '';
+    let target = '';
+    try {
+      target = decodeURIComponent(href.slice('#article/'.length)).replace(/_/g, ' ').trim();
+    } catch {
+      target = href.slice('#article/'.length).replace(/_/g, ' ').trim();
+    }
     if (!target) return;
+    e.preventDefault();
     const resolved = source.resolveTitle
       ? source.resolveTitle(target)
       : { article: source.findByTitle(target), redirectedFrom: null };
@@ -793,6 +685,33 @@ async function init() {
       toast(`Article "${target}" is not in this archive`);
     }
   });
+
+  // In-app URL navigation (supports browser back/forward and manual hash changes)
+  const syncFromUrl = () => {
+    if (!source) return;
+    if (window.location.hash === '#workshop') {
+      if (!workshopOpen) showWorkshop(true, { updateUrl: false });
+      return;
+    }
+    const target = parseArticleFromUrl();
+    if (!target) return;
+    if (!workshopOpen && currentArticle && currentArticle.title.toLowerCase() === target.toLowerCase()) {
+      return;
+    }
+    const resolved = source.resolveTitle
+      ? source.resolveTitle(target)
+      : { article: source.findByTitle(target), redirectedFrom: null };
+    if (resolved?.article) {
+      openArticle(resolved.article, false, {
+        redirectedFrom: resolved.redirectedFrom,
+        updateUrl: false,
+      });
+    } else {
+      toast(`Article "${target}" is not in this archive`);
+    }
+  };
+  window.addEventListener('hashchange', syncFromUrl);
+  window.addEventListener('popstate', syncFromUrl);
 
   // Drag & drop local .ecdc.tar anywhere on main pane
   const dz = $('drop-zone');

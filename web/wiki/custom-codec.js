@@ -5,6 +5,9 @@
 // 4) One-click re-training on matching articles
 
 import { escHtml, fmtBytes, fmtNum } from './codec-library.js';
+import { articleHash, wikitextToMarkdown } from './wikitext.js';
+
+const textDecoder = new TextDecoder('utf-8');
 
 const DEFAULT_DISPLAY_ROWS = 100;
 const DISPLAY_ROWS_STEP = 100;
@@ -64,6 +67,7 @@ export class CustomCodecWorkshop {
     onOpenArticle,
     onBasketChanged,
     onCodecChanged,
+    renderMarkdown,
     toast,
   }) {
     this.root = rootEl;
@@ -73,6 +77,7 @@ export class CustomCodecWorkshop {
     this.onOpenArticle = onOpenArticle;
     this.onBasketChanged = onBasketChanged;
     this.onCodecChanged = onCodecChanged;
+    this.renderMarkdown = renderMarkdown || ((md) => `<p>${escHtml(md)}</p>`);
     this.toast = toast || (() => {});
 
     this.basket = new Map(); // positive sample collection: article.path -> article
@@ -90,10 +95,18 @@ export class CustomCodecWorkshop {
     this.scanResultsByPath = new Map(); // article.path -> row
     this.displayLimit = DEFAULT_DISPLAY_ROWS;
 
+    this._hoverShowTimer = null;
+    this._hoverHideTimer = null;
+    this._hoverRequestId = 0;
+    this._hoverPath = null;
+    this._popupRow = null;
+    this._popupMode = 'rendered';
+    this._popupRequestId = 0;
+
     this.config = {
       name: 'Custom Wiki Codec',
       strategy: 'range',
-      order: 3,
+      order: 6,
       maxStates: 256,
       alphabet: 'bytes',
       scanLimit: 50,
@@ -116,6 +129,8 @@ export class CustomCodecWorkshop {
 
   resetForNewSource() {
     this.stopScan();
+    this._hideHoverPreview?.(true);
+    this._closePreviewPopup?.();
     this.basket.clear();
     this.negativeBasket.clear();
     this.decodedCache.clear();
@@ -256,7 +271,7 @@ export class CustomCodecWorkshop {
               <button class="btn small" id="cc-clear-basket" disabled>Clear</button>
             </div>
             <div id="cc-basket-empty" class="empty-hint">
-              No positive articles yet. Click <strong>+ Basket</strong> on articles in the sidebar, article header, or scan results to add seed articles.
+              No positive articles yet. Click <strong>+ Basket</strong> on articles in the search bar, article header, or scan results to add seed articles.
             </div>
             <ul id="cc-basket-list" class="basket-list"></ul>
           </section>
@@ -270,7 +285,7 @@ export class CustomCodecWorkshop {
               <button class="btn small" id="cc-clear-neg-basket" disabled>Clear</button>
             </div>
             <div id="cc-neg-basket-empty" class="empty-hint">
-              No negative examples yet. Send off-topic articles here via <strong>− Neg</strong> in the sidebar, article header, or scan results to train a contrastive negative codec.
+              No negative examples yet. Send off-topic articles here via <strong>− Neg</strong> in the search bar, article header, or scan results to train a contrastive negative codec.
             </div>
             <ul id="cc-neg-basket-list" class="basket-list"></ul>
           </section>
@@ -319,10 +334,10 @@ export class CustomCodecWorkshop {
                 <select id="cc-order">
                   <option value="1">1</option>
                   <option value="2">2</option>
-                  <option value="3" selected>3</option>
+                  <option value="3">3</option>
                   <option value="4">4</option>
                   <option value="5">5</option>
-                  <option value="6">6</option>
+                  <option value="6" selected>6</option>
                 </select>
               </label>
               <label class="ctl-label">
@@ -443,21 +458,21 @@ export class CustomCodecWorkshop {
         <div id="cc-scan-kpis" class="kpi-strip" style="margin-top:10px" hidden></div>
 
         <div class="table-scroll" style="margin-top:10px">
-          <table class="data-table">
+          <table class="data-table scan-table">
             <thead>
               <tr>
                 <th style="width:28px"><input type="checkbox" id="cc-select-all-matches" title="Select all scanned rows" /></th>
-                <th>Article (click to browse)</th>
+                <th>Article (hover to preview)</th>
                 <th class="num">Raw</th>
-                <th class="num">Archive .sfx</th>
+                <th class="num">Archive</th>
                 <th class="num" id="cc-col-custom-size">Pos Size</th>
                 <th class="num neg-col" id="cc-col-neg-size" hidden>Neg Size</th>
-                <th class="num">Pos Ratio</th>
-                <th class="num">Bits/Byte</th>
-                <th class="num">Gain vs Archive</th>
-                <th class="num neg-col" id="cc-col-neg-gain" hidden>Pos vs Neg</th>
+                <th class="num">Ratio</th>
+                <th class="num">b/B</th>
+                <th class="num">vs Arch</th>
+                <th class="num neg-col" id="cc-col-neg-gain" hidden>vs Neg</th>
                 <th>Match</th>
-                <th>Sample Set</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="cc-scan-tbody">
@@ -466,6 +481,31 @@ export class CustomCodecWorkshop {
           </table>
         </div>
       </section>
+
+      <!-- Hover preview popover -->
+      <div id="cc-hover-preview" class="cc-hover-preview" hidden></div>
+
+      <!-- Article preview popup div -->
+      <div id="cc-article-popup" class="cc-popup-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="cc-popup-title">
+        <div class="cc-popup-card">
+          <div class="cc-popup-header">
+            <div class="cc-popup-title-wrap">
+              <h2 id="cc-popup-title"></h2>
+              <div id="cc-popup-meta" class="telemetry"></div>
+            </div>
+            <div class="cc-popup-actions">
+              <button type="button" class="btn small active" id="cc-popup-tab-rendered">Rendered</button>
+              <button type="button" class="btn small" id="cc-popup-tab-raw">Raw</button>
+              <button type="button" class="btn small" id="cc-popup-pos-btn">+ Pos</button>
+              <button type="button" class="btn small btn-neg" id="cc-popup-neg-btn">+ Neg</button>
+              <a class="btn small primary" id="cc-popup-open-link" href="#">Open Article</a>
+              <button type="button" class="btn small" id="cc-popup-close" aria-label="Close preview">&times; Close</button>
+            </div>
+          </div>
+          <div id="cc-popup-body" class="cc-popup-body wiki-body"></div>
+          <pre id="cc-popup-raw" class="cc-popup-body raw-box" hidden></pre>
+        </div>
+      </div>
     `;
   }
 
@@ -647,9 +687,18 @@ export class CustomCodecWorkshop {
       }
       const link = e.target.closest('.scan-art-link');
       if (link) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
+        this._hideHoverPreview(true);
         const r = this.scanResultsByPath.get(link.dataset.path);
         if (r) this.onOpenArticle?.(r.article);
+        return;
+      }
+      const showBtn = e.target.closest('.scan-show-btn');
+      if (showBtn) {
+        this._hideHoverPreview(true);
+        const r = this.scanResultsByPath.get(showBtn.dataset.path);
+        if (r) this._openPreviewPopup(r);
         return;
       }
       const basketBtn = e.target.closest('.scan-basket-btn');
@@ -679,6 +728,77 @@ export class CustomCodecWorkshop {
           );
         }
       }
+    });
+
+    // Hover preview on scanner article links
+    tbody.addEventListener('mouseover', (e) => {
+      const link = e.target.closest('.scan-art-link');
+      if (!link) return;
+      const r = this.scanResultsByPath.get(link.dataset.path);
+      if (!r) return;
+      this._scheduleHoverPreview(r, link);
+    });
+    tbody.addEventListener('mouseout', (e) => {
+      const link = e.target.closest('.scan-art-link');
+      if (!link) return;
+      if (e.relatedTarget && link.contains(e.relatedTarget)) return;
+      this._scheduleHideHoverPreview();
+    });
+
+    const hoverEl = this._q('#cc-hover-preview');
+    hoverEl.addEventListener('mouseenter', () => {
+      clearTimeout(this._hoverHideTimer);
+    });
+    hoverEl.addEventListener('mouseleave', () => {
+      this._scheduleHideHoverPreview();
+    });
+
+    // Article preview popup div controls
+    const popupEl = this._q('#cc-article-popup');
+    this._q('#cc-popup-close').addEventListener('click', () => this._closePreviewPopup());
+    popupEl.addEventListener('click', (e) => {
+      if (e.target === popupEl) this._closePreviewPopup();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !popupEl.hidden) {
+        this._closePreviewPopup();
+      }
+    });
+    this._q('#cc-popup-tab-rendered').addEventListener('click', () => {
+      this._popupMode = 'rendered';
+      this._syncPopupTabs();
+    });
+    this._q('#cc-popup-tab-raw').addEventListener('click', () => {
+      this._popupMode = 'raw';
+      this._syncPopupTabs();
+    });
+    this._q('#cc-popup-pos-btn').addEventListener('click', () => {
+      if (!this._popupRow) return;
+      const art = this._popupRow.article;
+      const added = this.toggleArticle(art);
+      this._syncPopupActionButtons();
+      this.toast(
+        added ? `Added "${art.title}" to positive samples` : `Removed "${art.title}" from positive samples`,
+        2000
+      );
+    });
+    this._q('#cc-popup-neg-btn').addEventListener('click', () => {
+      if (!this._popupRow) return;
+      const art = this._popupRow.article;
+      const added = this.toggleNegative(art);
+      this._syncPopupActionButtons();
+      this.toast(
+        added ? `Added "${art.title}" to negative samples` : `Removed "${art.title}" from negative samples`,
+        2000
+      );
+    });
+    this._q('#cc-popup-open-link').addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (!this._popupRow) return;
+      e.preventDefault();
+      const art = this._popupRow.article;
+      this._closePreviewPopup();
+      this.onOpenArticle?.(art);
     });
 
     this._q('#cc-add-matches-btn').addEventListener('click', () => {
@@ -760,6 +880,178 @@ export class CustomCodecWorkshop {
 
   setHasActiveArticle(has) {
     this._q('#cc-back-article').hidden = !has;
+  }
+
+  _extractArticleText(article, bytes) {
+    const raw = textDecoder.decode(bytes);
+    const isMd =
+      article.path.toLowerCase().endsWith('.md.sfx') ||
+      article.title.toLowerCase().endsWith('.md');
+    const markdown = isMd ? raw : wikitextToMarkdown(raw).markdown;
+    return { raw, markdown };
+  }
+
+  _positionHoverPreview(el, anchorRect) {
+    const pad = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = el.getBoundingClientRect();
+    let left = anchorRect.right + 12;
+    if (left + rect.width > vw - pad) {
+      left = Math.max(pad, anchorRect.left - rect.width - 12);
+    }
+    if (left + rect.width > vw - pad) {
+      left = Math.max(pad, vw - rect.width - pad);
+    }
+    let top = anchorRect.top - 10;
+    if (top + rect.height > vh - pad) {
+      top = Math.max(pad, vh - rect.height - pad);
+    }
+    if (top < pad) top = pad;
+    el.style.left = `${Math.round(left)}px`;
+    el.style.top = `${Math.round(top)}px`;
+  }
+
+  _scheduleHoverPreview(row, anchorEl) {
+    clearTimeout(this._hoverHideTimer);
+    clearTimeout(this._hoverShowTimer);
+    const hoverEl = this._q('#cc-hover-preview');
+    if (!hoverEl) return;
+
+    const anchorRect = anchorEl.getBoundingClientRect();
+    if (!hoverEl.hidden && this._hoverPath === row.article.path) {
+      this._positionHoverPreview(hoverEl, anchorRect);
+      return;
+    }
+
+    this._hoverShowTimer = setTimeout(async () => {
+      const source = this.getSource();
+      if (!source) return;
+      const reqId = ++this._hoverRequestId;
+      this._hoverPath = row.article.path;
+
+      const ratioStr = row.customRatio ? `${row.customRatio.toFixed(2)}×` : '—';
+      const gainStr = Number.isFinite(row.gainPct)
+        ? `${row.gainPct >= 0 ? '+' : ''}${row.gainPct.toFixed(1)}%`
+        : '—';
+      hoverEl.innerHTML =
+        `<div class="cc-hover-head"><strong>${escHtml(row.article.title)}</strong>` +
+        `<span class="cc-hover-meta">${row.rawBytes ? fmtBytes(row.rawBytes) : ''} · ${ratioStr} (${gainStr})</span></div>` +
+        `<div class="cc-hover-body muted">Decoding preview&hellip;</div>`;
+      hoverEl.hidden = false;
+      this._positionHoverPreview(hoverEl, anchorRect);
+
+      try {
+        const dec = await this._decodeArticleCached(source, row.article, { cache: true });
+        if (reqId !== this._hoverRequestId || hoverEl.hidden) return;
+        const { markdown } = this._extractArticleText(row.article, dec.bytes);
+        const snippetMd = markdown.length > 900 ? markdown.slice(0, 900).trimEnd() + '…' : markdown;
+        const bodyEl = hoverEl.querySelector('.cc-hover-body');
+        if (bodyEl) {
+          bodyEl.classList.remove('muted');
+          bodyEl.innerHTML = this.renderMarkdown(snippetMd);
+          this._positionHoverPreview(hoverEl, anchorRect);
+        }
+      } catch (err) {
+        if (reqId !== this._hoverRequestId || hoverEl.hidden) return;
+        const bodyEl = hoverEl.querySelector('.cc-hover-body');
+        if (bodyEl) {
+          bodyEl.textContent = `Preview unavailable: ${err.message}`;
+        }
+      }
+    }, 180);
+  }
+
+  _scheduleHideHoverPreview() {
+    clearTimeout(this._hoverShowTimer);
+    clearTimeout(this._hoverHideTimer);
+    this._hoverHideTimer = setTimeout(() => {
+      this._hideHoverPreview(false);
+    }, 180);
+  }
+
+  _hideHoverPreview(immediate = true) {
+    clearTimeout(this._hoverShowTimer);
+    clearTimeout(this._hoverHideTimer);
+    if (immediate) this._hoverRequestId++;
+    this._hoverPath = null;
+    const hoverEl = this._q('#cc-hover-preview');
+    if (hoverEl) hoverEl.hidden = true;
+  }
+
+  _syncPopupTabs() {
+    const isRendered = this._popupMode === 'rendered';
+    this._q('#cc-popup-body').hidden = !isRendered;
+    this._q('#cc-popup-raw').hidden = isRendered;
+    this._q('#cc-popup-tab-rendered').classList.toggle('active', isRendered);
+    this._q('#cc-popup-tab-raw').classList.toggle('active', !isRendered);
+  }
+
+  _syncPopupActionButtons() {
+    if (!this._popupRow) return;
+    const art = this._popupRow.article;
+    const inPos = this.basket.has(art.path);
+    const inNeg = this.negativeBasket.has(art.path);
+    const posBtn = this._q('#cc-popup-pos-btn');
+    const negBtn = this._q('#cc-popup-neg-btn');
+    posBtn.textContent = inPos ? '✓ Pos' : '+ Pos';
+    posBtn.classList.toggle('active-pos', inPos);
+    negBtn.textContent = inNeg ? '✓ Neg' : '+ Neg';
+    negBtn.classList.toggle('active-neg', inNeg);
+  }
+
+  async _openPreviewPopup(row) {
+    const source = this.getSource();
+    if (!source || !row) return;
+    this._popupRow = row;
+    this._popupMode = 'rendered';
+    const reqId = ++this._popupRequestId;
+
+    const popupEl = this._q('#cc-article-popup');
+    const titleEl = this._q('#cc-popup-title');
+    const metaEl = this._q('#cc-popup-meta');
+    const bodyEl = this._q('#cc-popup-body');
+    const rawEl = this._q('#cc-popup-raw');
+    const openLink = this._q('#cc-popup-open-link');
+
+    titleEl.textContent = row.article.title;
+    openLink.setAttribute('href', articleHash(row.article.title));
+    const ratioStr = row.customRatio ? `${row.customRatio.toFixed(2)}×` : '—';
+    const gainStr = Number.isFinite(row.gainPct)
+      ? `${row.gainPct >= 0 ? '+' : ''}${row.gainPct.toFixed(1)}%`
+      : '—';
+    metaEl.innerHTML =
+      `<span>Raw: <strong>${row.rawBytes ? fmtBytes(row.rawBytes) : '—'}</strong></span>` +
+      `<span>Archive: <strong>${row.sfxBytes ? fmtBytes(row.sfxBytes) : '—'}</strong></span>` +
+      `<span>Pos: <strong>${row.customBytes ? fmtBytes(row.customBytes) : '—'}</strong> (${ratioStr}, ${gainStr})</span>` +
+      (row.hasNegative
+        ? `<span>Neg: <strong>${fmtBytes(row.negBytes)}</strong> (${row.negGainPct >= 0 ? '+' : ''}${row.negGainPct.toFixed(1)}%)</span>`
+        : '');
+    bodyEl.innerHTML = `<p class="muted">Decoding article via ecdc.wasm&hellip;</p>`;
+    rawEl.textContent = '';
+    this._syncPopupTabs();
+    this._syncPopupActionButtons();
+    popupEl.hidden = false;
+
+    try {
+      const dec = await this._decodeArticleCached(source, row.article, { cache: true });
+      if (reqId !== this._popupRequestId || popupEl.hidden) return;
+      const { raw, markdown } = this._extractArticleText(row.article, dec.bytes);
+      bodyEl.innerHTML = this.renderMarkdown(markdown);
+      rawEl.textContent = raw;
+      bodyEl.scrollTop = 0;
+      rawEl.scrollTop = 0;
+    } catch (err) {
+      if (reqId !== this._popupRequestId || popupEl.hidden) return;
+      bodyEl.innerHTML = `<p style="color:#f87171">Failed to decode article: ${escHtml(err.message)}</p>`;
+    }
+  }
+
+  _closePreviewPopup() {
+    this._popupRequestId++;
+    this._popupRow = null;
+    const popupEl = this._q('#cc-article-popup');
+    if (popupEl) popupEl.hidden = true;
   }
 
   async _decodeArticleCached(source, article, { cache = true } = {}) {
@@ -1411,7 +1703,7 @@ export class CustomCodecWorkshop {
       .map(
         (a) => `
         <li class="basket-item">
-          <a href="#" class="basket-link" data-path="${escHtml(a.path)}">${escHtml(a.title)}</a>
+          <a href="${articleHash(a.title)}" class="basket-link" data-path="${escHtml(a.path)}">${escHtml(a.title)}</a>
           <span class="basket-right">
             <span class="muted">${a.rawBytes ? fmtBytes(a.rawBytes) : ''}</span>
             <button type="button" class="chip-rm basket-rm" data-path="${escHtml(a.path)}" title="Remove">&times;</button>
@@ -1422,6 +1714,7 @@ export class CustomCodecWorkshop {
 
     ul.querySelectorAll('.basket-link').forEach((el) => {
       el.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
         const art = this.basket.get(el.dataset.path);
         if (art) this.onOpenArticle?.(art);
@@ -1447,7 +1740,7 @@ export class CustomCodecWorkshop {
       .map(
         (a) => `
         <li class="basket-item basket-item-neg">
-          <a href="#" class="basket-link" data-path="${escHtml(a.path)}">${escHtml(a.title)}</a>
+          <a href="${articleHash(a.title)}" class="basket-link" data-path="${escHtml(a.path)}">${escHtml(a.title)}</a>
           <span class="basket-right">
             <span class="muted">${a.rawBytes ? fmtBytes(a.rawBytes) : ''}</span>
             <button type="button" class="chip-rm neg-basket-rm" data-path="${escHtml(a.path)}" title="Remove">&times;</button>
@@ -1458,6 +1751,7 @@ export class CustomCodecWorkshop {
 
     negUl.querySelectorAll('.basket-link').forEach((el) => {
       el.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
         e.preventDefault();
         const art = this.negativeBasket.get(el.dataset.path);
         if (art) this.onOpenArticle?.(art);
@@ -1696,8 +1990,8 @@ export class CustomCodecWorkshop {
       rowsHtml[i] = `
           <tr class="${r.isMatch ? 'scan-match' : r.hasNegative && r.negGainPct < 0 ? 'scan-neg-match' : ''}">
             <td><input type="checkbox" class="scan-chk" data-path="${pathAttr}" ${r.selected ? 'checked' : ''} /></td>
-            <td>
-              <a href="#" class="scan-art-link" data-path="${pathAttr}"><strong>${escHtml(r.article.title)}</strong></a>
+            <td class="scan-title-cell">
+              <a href="${articleHash(r.article.title)}" class="scan-art-link" data-path="${pathAttr}"><strong>${escHtml(r.article.title)}</strong></a>
               ${r.inTraining ? ' <span class="pill pill-green">Pos Trained</span>' : ''}
               ${r.inNegativeTraining ? ' <span class="pill pill-red">Neg Trained</span>' : ''}
             </td>
@@ -1711,6 +2005,7 @@ export class CustomCodecWorkshop {
             ${negGainCell}
             <td>${matchPill}</td>
             <td class="scan-action-cell">
+              <button type="button" class="btn small scan-show-btn" data-path="${pathAttr}" title="Preview article in popup">Show</button>
               <button type="button" class="btn small scan-basket-btn${inBasket ? ' active-pos' : ''}" data-path="${pathAttr}" title="Add or remove from positive sample collection">${inBasket ? '✓ Pos' : '+ Pos'}</button>
               <button type="button" class="btn small scan-neg-btn${inNeg ? ' active-neg' : ''}" data-path="${pathAttr}" title="Add or remove from negative sample collection">${inNeg ? '✓ Neg' : '+ Neg'}</button>
             </td>

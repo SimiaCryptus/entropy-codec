@@ -10,25 +10,95 @@
   <header>
     <div class="brand">
       <div>
-        <h1>ecdc &middot; Entropy Codec Studio</h1>
+        <h1><a href="./" id="brand-home-link" style="color:inherit;text-decoration:none">ecdc &middot; Entropy Codec Studio</a></h1>
         <div class="subtitle">Compressive Markov Prefix-Free Code Mapping</div>
       </div>
       <span id="backend-badge" class="badge">Connecting…</span>
     </div>
     <div class="header-actions">
-      <select id="prebuilt-codec-select" class="btn" hidden aria-label="Load prebuilt codec">
-        <option value="">Prebuilt Codecs…</option>
-      </select>
-      <a class="btn" id="btn-library" href="./library/">Codec Library</a>
-      <a class="btn" id="btn-wiki" href="./wiki/">Wiki Reader</a>
-      <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
-      <button class="btn" id="btn-import-ecdc">Import .ecdc</button>
-      <button class="btn" id="btn-export-ecdc" disabled>Export .ecdc</button>
-      <button class="btn" id="btn-export-bpe" hidden>Export .bpe</button>
+      <nav class="mode-nav" aria-label="Application modes">
+        <button type="button" class="btn active" id="nav-home">Home</button>
+        <a class="btn" id="btn-library" href="./library/">Codec Library</a>
+        <a class="btn" id="btn-wiki" href="./wiki/">Wiki Explorer</a>
+        <button type="button" class="btn" id="nav-workbench">Utility Workbench</button>
+      </nav>
+      <div class="workbench-actions" id="workbench-header-actions" hidden>
+        <select id="prebuilt-codec-select" class="btn" hidden aria-label="Load prebuilt codec">
+          <option value="">Prebuilt Codecs…</option>
+        </select>
+        <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
+        <button class="btn" id="btn-import-ecdc">Import .ecdc</button>
+        <button class="btn" id="btn-export-ecdc" disabled>Export .ecdc</button>
+        <button class="btn" id="btn-export-bpe" hidden>Export .bpe</button>
+      </div>
     </div>
   </header>
 
   <main>
+    <section id="mode-selector" class="mode-selector" aria-label="Select application mode">
+      <div class="landing-hero">
+        <h2>Choose Your Workspace</h2>
+        <p>
+          Explore prebuilt Markov and neural entropy codecs, browse compressed Wikipedia archives directly in WebAssembly,
+          or open the interactive utility workbench to train and analyze custom codecs.
+        </p>
+      </div>
+
+      <div class="mode-cards">
+        <a class="mode-card featured" href="./library/" id="card-library">
+          <div>
+            <span class="mode-card-tag">Catalog &amp; Benchmarks</span>
+            <h3>Codec Library</h3>
+            <p>
+              Browse prebuilt Markov and neural <code>.ecdc</code> models with interactive Pareto frontiers and
+              cross-entropy evaluation matrices.
+            </p>
+            <ul class="mode-card-features">
+              <li>Filterable model catalog across languages, code &amp; data</li>
+              <li>Interactive Pareto front &amp; cross-entropy reports</li>
+              <li>One-click load into the workbench or download <code>.ecdc</code></li>
+            </ul>
+          </div>
+          <span class="mode-card-cta">Open Codec Library &rarr;</span>
+        </a>
+
+        <a class="mode-card featured" href="./wiki/" id="card-wiki">
+          <div>
+            <span class="mode-card-tag">WebAssembly Archive Reader</span>
+            <h3>Wiki Explorer</h3>
+            <p>
+              Browse compressed Wikipedia <code>.ecar</code> and <code>.ecdc.tar</code> archives in-browser,
+              compare codecs per article, and train custom contrastive codecs.
+            </p>
+            <ul class="mode-card-features">
+              <li>Zero-copy local archive &amp; static URL streaming</li>
+              <li>Per-article Pareto plots &amp; token bit-length histograms</li>
+              <li>Custom Codec Workshop with streaming benefit scanner</li>
+            </ul>
+          </div>
+          <span class="mode-card-cta">Open Wiki Explorer &rarr;</span>
+        </a>
+
+        <button type="button" class="mode-card" id="card-workbench">
+          <div>
+            <span class="mode-card-tag">Interactive Lab</span>
+            <h3>Utility Workbench</h3>
+            <p>
+              Train Markov, neural, and LZ77 entropy codecs from custom corpora, inspect surprisal heatmaps,
+              verify sort-preservation, and pack <code>.ecar</code> archives.
+            </p>
+            <ul class="mode-card-features">
+              <li>Train &amp; inspect codecs (Garsia-Wachs, Arithmetic, Range, Neural)</li>
+              <li>Encode/decode round-trip, entropy analysis &amp; benchmarks</li>
+              <li>Language classification lab &amp; <code>.ecar</code> archive packer</li>
+            </ul>
+          </div>
+          <span class="mode-card-cta">Open Utility Workbench &rarr;</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="workbench-view" hidden>
     <div id="codec-status" class="status-bar">
       <span>No active codec loaded yet. Train a model below or import a <strong>.ecdc</strong> file.</span>
     </div>
@@ -42,6 +112,7 @@
       <button class="tab-btn" data-tab="generate">6. Generate</button>
       <button class="tab-btn" data-tab="classify">7. Language Lab</button>
       <button class="tab-btn" data-tab="archive">8. Archive (.ecar)</button>
+      <button class="tab-btn" data-tab="multicodec">9. Multi-Codec Lab</button>
     </nav>
 
     <!-- Tab 1: Train & Inspect -->
@@ -594,6 +665,103 @@ zebra</textarea>
         </div>
       </div>
     </section>
+
+    <!-- Tab 9: Multi-Codec Lab (PCA + Joint Optimizer + Orthogonal LZ77 + Masked EM) -->
+    <section id="tab-multicodec" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Candidate Codec Bank &amp; Input</h2>
+          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
+            Load multiple <code>.ecdc</code> models (or train the built-in 3-regime demo bank) to run
+            cross-codec streaming PCA, joint subset/cycle/interval optimization with orthogonal LZ77,
+            and symbol-level masked EM successor training directly in WebAssembly.
+          </p>
+          <div class="btn-row">
+            <input type="file" id="mc-bank-files" accept=".ecdc,application/octet-stream" multiple hidden />
+            <button class="btn primary" id="btn-mc-demo">Train 3-Regime Demo Bank</button>
+            <button class="btn" id="btn-mc-load">Import .ecdc Files&hellip;</button>
+            <button class="btn" id="btn-mc-clear">Clear Bank</button>
+          </div>
+          <div id="mc-bank-status" style="font-size:0.84rem;color:var(--muted);margin-top:10px">
+            No candidate codecs loaded yet.
+          </div>
+          <label for="mc-input" style="display:block;margin-top:12px;font-weight:600">Mixed-Regime Input Text</label>
+          <textarea id="mc-input" rows="7" placeholder="Paste mixed-regime text (e.g. prose + JSON + code) or click 'Train 3-Regime Demo Bank'..."></textarea>
+        </div>
+
+        <div class="card">
+          <h2>Optimizer, PCA &amp; Masked EM Controls</h2>
+          <div class="form-row">
+            <label>Max K
+              <input type="number" id="mc-max-k" value="3" min="2" max="8" />
+            </label>
+            <label>PCA Preprocess
+              <select id="mc-pca-prep">
+                <option value="row-centered" selected>Row-Centered (Regimes)</option>
+                <option value="excess-over-oracle">Excess over Oracle</option>
+                <option value="column-centered">Column-Centered</option>
+              </select>
+            </label>
+            <label>PCA Window
+              <input type="number" id="mc-pca-win" value="16" min="1" max="256" />
+            </label>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <label style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" id="mc-lz77" checked />
+              Orthogonal LZ77 Layer
+            </label>
+            <label>EM Mode
+              <select id="mc-em-mode">
+                <option value="hard" selected>Hard EM (Viterbi)</option>
+                <option value="soft">Soft EM (Boltzmann)</option>
+              </select>
+            </label>
+            <label>EM Iters
+              <input type="number" id="mc-em-iters" value="4" min="1" max="12" />
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:12px">
+            <button class="btn" id="btn-mc-pca" disabled>Run Bank PCA</button>
+            <button class="btn primary" id="btn-mc-optimize" disabled>Optimize Interleaving</button>
+            <button class="btn" id="btn-mc-em" disabled>Train EM Successors</button>
+            <button class="btn" id="btn-mc-download" disabled>Download .ecic</button>
+          </div>
+          <div id="mc-metrics" class="metrics-grid" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Per-Codec Bank Statistics</h2>
+          <div style="overflow-x:auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Codec</th>
+                  <th>Bits</th>
+                  <th>BPB</th>
+                  <th>Oracle Win%</th>
+                  <th>Unique Bits</th>
+                </tr>
+              </thead>
+              <tbody id="mc-stats-body">
+                <tr><td colspan="5" style="color:var(--muted)">Run Bank PCA or Optimize Interleaving to view per-codec stats.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Cross-Codec PCA Spectrum</h2>
+          <div id="mc-pca-summary" style="font-size:0.86rem;color:var(--muted)">
+            Run Bank PCA or Optimize Interleaving to inspect explained variance and effective regime dimensionality.
+          </div>
+          <div id="mc-pca-bars" style="margin-top:10px"></div>
+        </div>
+      </div>
+    </section>
+    </div>
   </main>
 
   <div id="toast" class="toast"></div>

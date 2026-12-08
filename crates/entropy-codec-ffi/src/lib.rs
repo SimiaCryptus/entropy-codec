@@ -1,12 +1,17 @@
 use core::slice;
 use entropy_codec::{
     evaluate_codec_bytes, AlphabetKind, CodeStrategy, CodecConfig, CodecError, CompiledCodec,
-    Framing, HistogramFormat, Lz77Config, MarkovConfig, MarkovTrainer,
+    Framing, HistogramFormat, InterleavedCodec, Lz77Config, MarkovConfig, MarkovTrainer,
 };
 
 /// Opaque handle to a compiled entropy codec.
 pub struct EcdcCodec {
     inner: CompiledCodec,
+}
+
+/// Opaque handle to a compiled interleaved composite codec (`.ecic` v1/v2).
+pub struct EcdcInterleaved {
+    inner: InterleavedCodec,
 }
 
 /// C-ABI status codes.
@@ -488,6 +493,105 @@ pub unsafe extern "C" fn ecdc_encode_histogram(
             }
             if !bytes.is_empty() {
                 slice::from_raw_parts_mut(out_ptr, bytes.len()).copy_from_slice(bytes);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Interleaved Composite Codec (`.ecic` v1/v2 with optional orthogonal LZ77)
+// ---------------------------------------------------------------------------
+
+/// Loads a serialized `.ecic` interleaved codec bundle (v1 or v2 with orthogonal LZ77).
+/// Caller owns the returned handle and must free it with `ecdc_interleaved_free`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_interleaved_load(
+    buf_ptr: *const u8,
+    buf_len: usize,
+    out_codec: *mut *mut EcdcInterleaved,
+) -> EcdcStatus {
+    if out_codec.is_null() || buf_ptr.is_null() || buf_len == 0 {
+        return EcdcStatus::NullPointer;
+    }
+    let data = slice::from_raw_parts(buf_ptr, buf_len);
+    match InterleavedCodec::from_bytes(data) {
+        Ok(inner) => {
+            *out_codec = Box::into_raw(Box::new(EcdcInterleaved { inner }));
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Frees an `EcdcInterleaved` handle allocated by `ecdc_interleaved_load`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_interleaved_free(codec: *mut EcdcInterleaved) {
+    if !codec.is_null() {
+        drop(Box::from_raw(codec));
+    }
+}
+
+/// Encodes a byte slice in EOS-delimited mode using an `EcdcInterleaved` bundle.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_interleaved_encode_eos(
+    codec: *const EcdcInterleaved,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    match (*codec).inner.encode_bytes_eos(input) {
+        Ok(encoded) => {
+            *out_len = encoded.len();
+            if out_ptr.is_null() || out_cap < encoded.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !encoded.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, encoded.len()).copy_from_slice(&encoded);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Decodes an EOS-delimited byte stream using an `EcdcInterleaved` bundle.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_interleaved_decode_eos(
+    codec: *const EcdcInterleaved,
+    in_ptr: *const u8,
+    in_len: usize,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if codec.is_null() || out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let encoded = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    match (*codec).inner.decode_bytes_eos(encoded) {
+        Ok(decoded) => {
+            *out_len = decoded.len();
+            if out_ptr.is_null() || out_cap < decoded.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !decoded.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, decoded.len()).copy_from_slice(&decoded);
             }
             EcdcStatus::Ok
         }

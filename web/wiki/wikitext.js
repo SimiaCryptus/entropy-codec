@@ -1,7 +1,30 @@
 // Lightweight MediaWiki wikitext -> Markdown converter for rendering with `marked.js`.
 
+export function articleHash(target) {
+  const encoded = encodeURIComponent(String(target || '').trim().replace(/\s+/g, '_'))
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29');
+  return '#article/' + encoded;
+}
+
+export function parseArticleFromUrl(loc = window.location) {
+  const h = loc?.hash || '';
+  if (h.startsWith('#article/')) {
+    try {
+      return decodeURIComponent(h.slice('#article/'.length)).replace(/_/g, ' ').trim() || null;
+    } catch {
+      return h.slice('#article/'.length).replace(/_/g, ' ').trim() || null;
+    }
+  }
+  const q = new URLSearchParams(loc?.search || '').get('article');
+  if (q) {
+    return q.replace(/_/g, ' ').trim() || null;
+  }
+  return null;
+}
+
 function encodeWikiTarget(target) {
-  return '#article/' + encodeURIComponent(target.trim().replace(/\s+/g, '_'));
+  return articleHash(target);
 }
 
 function stripBalancedTemplates(text, onInfobox) {
