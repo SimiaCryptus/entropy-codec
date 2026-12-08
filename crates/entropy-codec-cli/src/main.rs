@@ -12,9 +12,10 @@ use entropy_codec::{
     analyze_bytes, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
     trace_surprisal, trace_word_surprisal, AlphabetKind, ByteBpeTokenizer, ByteCode, CodeStrategy,
     CodecConfig, CompiledCodec, Framing, HistogramFormat, InterleaveContextPolicy,
-    InterleavedCodec, InterleavedConfig, Lz77Config, MarkovConfig, MarkovTrainer,
-    NeuralActivation, NeuralConfig, OutputFormat, Tokenizer, Transcoder, Utf8Code, VarIntCode,
-    WordDictionary, ECIC_MAGIC,
+    InterleavedCodec, InterleavedConfig, Lz77Config, MarkovConfig, MarkovTrainer, MixtureCoder,
+    NeuralActivation, NeuralConfig, OutputFormat, ThermoMixConfig, ThermoMixedCodec, Tokenizer,
+    Transcoder, Utf8Code, VarIntCode, WordDictionary, DEFAULT_DECAY, DEFAULT_TEMPERATURE,
+    ECIC_MAGIC, ECMC_MAGIC,
 };
 
 fn main() {
@@ -44,6 +45,10 @@ USAGE:
   ecdc interleave-encode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>] [--length-declared]
   ecdc interleave-decode (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--length <N>]
   ecdc interleave-trace (--codec <bundle.ecic> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--context <lockstep|resume|reset>] [--golomb-k <N>] [--lookahead <N>]
+  ecdc mix-build --codecs <a.ecdc,b.ecdc,...> -o <bundle.ecmc> [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length-declared]
+  ecdc mix-encode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length-declared]
+  ecdc mix-decode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length <N>]
+  ecdc mix-trace (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>]
   ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
 
 TRAIN OPTIONS:
@@ -117,6 +122,10 @@ fn is_known_subcommand(s: &str) -> bool {
             | "interleave-encode"
             | "interleave-decode"
             | "interleave-trace"
+            | "mix-build"
+            | "mix-encode"
+            | "mix-decode"
+            | "mix-trace"
             | "ui"
     )
 }
@@ -320,6 +329,10 @@ fn run() -> Result<(), String> {
         "interleave-encode" => cmd_interleave_encode(&args[1..]),
         "interleave-decode" => cmd_interleave_decode(&args[1..]),
         "interleave-trace" => cmd_interleave_trace(&args[1..]),
+        "mix-build" => cmd_mix_build(&args[1..]),
+        "mix-encode" => cmd_mix_encode(&args[1..]),
+        "mix-decode" => cmd_mix_decode(&args[1..]),
+        "mix-trace" => cmd_mix_trace(&args[1..]),
         "ui" => cmd_ui(&args[1..]),
         other => {
             if std::path::Path::new(other).is_file() {
@@ -1634,6 +1647,31 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
         }
         return Ok(());
     }
+    if raw.starts_with(ECMC_MAGIC) {
+        let mc = ThermoMixedCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
+        let cfg = mc.config();
+        println!("File:             {} ({} bytes on disk)", path, raw.len());
+        println!("Format:           ECMC (Thermodynamic Mixture Codec)");
+        println!("Codecs (K):       {}", mc.num_codecs());
+        println!("Alphabet:         {:?}", mc.alphabet());
+        println!("Framing:          {:?}", cfg.framing);
+        println!("Coder:            {:?} (resolved: {:?})", cfg.coder, mc.resolved_strategy());
+        println!("Temperature (T):  {:.4}", cfg.temperature);
+        println!("Decay (gamma):    {:.4}", cfg.decay);
+        println!("CDF bits:         {}", cfg.cdf_bits);
+        println!("Sort-preserving:  {}", mc.is_sort_preserving());
+        for (idx, c) in mc.codecs().iter().enumerate() {
+            println!(
+                "  Codec [{}]:      {:?}, order={}, states={}, mem={} bytes",
+                idx,
+                c.strategy(),
+                c.order(),
+                c.num_states(),
+                c.memory_footprint_bytes()
+            );
+        }
+        return Ok(());
+    }
     let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
 
     println!("File:             {} ({} bytes on disk)", path, raw.len());
@@ -2579,4 +2617,539 @@ mod sfx_tests {
         let raw = b"\x23\x22not a shebang";
         assert_eq!(strip_shebang_line(raw, true), raw.as_slice());
     }
+}
+
+// ---------------------------------------------------------------------------
+// Thermodynamic Predictive Model Mixing CLI commands
+// ---------------------------------------------------------------------------
+
+fn parse_mixture_coder(s: &str) -> Result<MixtureCoder, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "auto" => Ok(MixtureCoder::Auto),
+        "range" => Ok(MixtureCoder::Range),
+        "arith" | "arithmetic" => Ok(MixtureCoder::Arithmetic),
+        other => Err(format!(
+            "unknown --coder '{}'; expected auto, range, or arithmetic",
+            other
+        )),
+    }
+}
+
+fn load_mixed_codec(
+    bundle_path: Option<&str>,
+    codec_paths: &[String],
+    framing: Framing,
+    coder: MixtureCoder,
+    temperature: f64,
+    decay: f64,
+) -> Result<ThermoMixedCodec, String> {
+    if let Some(path) = bundle_path {
+        let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+        return ThermoMixedCodec::from_bytes(&raw).map_err(|e| e.to_string());
+    }
+    if codec_paths.len() < 2 {
+        return Err(
+            "provide either --codec <bundle.ecmc> or --codecs <a.ecdc,b.ecdc,...> (at least 2)"
+                .to_string(),
+        );
+    }
+    let mut codecs = Vec::with_capacity(codec_paths.len());
+    for p in codec_paths {
+        codecs.push(load_codec_file(p)?);
+    }
+    let cfg = ThermoMixConfig::default()
+        .with_framing(framing)
+        .with_coder(coder)
+        .with_temperature(temperature)
+        .with_decay(decay);
+    ThermoMixedCodec::new(codecs, cfg).map_err(|e| e.to_string())
+}
+
+fn cmd_mix_build(args: &[String]) -> Result<(), String> {
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut output_path: Option<String> = None;
+    let mut framing = Framing::EosDelimited;
+    let mut coder = MixtureCoder::Auto;
+    let mut temperature = DEFAULT_TEMPERATURE;
+    let mut decay = DEFAULT_DECAY;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "--coder" => {
+                i += 1;
+                coder = parse_mixture_coder(args.get(i).ok_or("missing value for --coder")?)?;
+            }
+            "--temperature" | "-T" => {
+                i += 1;
+                temperature = args
+                    .get(i)
+                    .ok_or("missing value for --temperature")?
+                    .parse()
+                    .map_err(|_| "invalid --temperature")?;
+            }
+            "--decay" => {
+                i += 1;
+                decay = args
+                    .get(i)
+                    .ok_or("missing value for --decay")?
+                    .parse()
+                    .map_err(|_| "invalid --decay")?;
+            }
+            "--length-declared" => framing = Framing::LengthDeclared,
+            flag => return Err(format!("unknown flag '{}'", flag)),
+        }
+        i += 1;
+    }
+
+    let out_path = output_path.ok_or("missing required -o <bundle.ecmc>")?;
+    let mc = load_mixed_codec(None, &codec_paths, framing, coder, temperature, decay)?;
+    let bytes = mc.to_bytes();
+    fs::write(&out_path, &bytes).map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
+    eprintln!(
+        "Built {} ({} bytes): K={} codecs, alphabet={:?}, coder={:?}, T={:.3}, decay={:.3}, framing={:?}",
+        out_path,
+        bytes.len(),
+        mc.num_codecs(),
+        mc.alphabet(),
+        mc.resolved_strategy(),
+        mc.config().temperature,
+        mc.config().decay,
+        mc.config().framing
+    );
+    Ok(())
+}
+
+fn cmd_mix_encode(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut format = OutputFormat::Binary;
+    let mut framing = Framing::EosDelimited;
+    let mut coder = MixtureCoder::Auto;
+    let mut temperature = DEFAULT_TEMPERATURE;
+    let mut decay = DEFAULT_DECAY;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "--format" | "-f" => {
+                i += 1;
+                format = parse_output_format(args.get(i).ok_or("missing value for --format")?)?;
+            }
+            "--coder" => {
+                i += 1;
+                coder = parse_mixture_coder(args.get(i).ok_or("missing value for --coder")?)?;
+            }
+            "--temperature" | "-T" => {
+                i += 1;
+                temperature = args
+                    .get(i)
+                    .ok_or("missing value for --temperature")?
+                    .parse()
+                    .map_err(|_| "invalid --temperature")?;
+            }
+            "--decay" => {
+                i += 1;
+                decay = args
+                    .get(i)
+                    .ok_or("missing value for --decay")?
+                    .parse()
+                    .map_err(|_| "invalid --decay")?;
+            }
+            "--length-declared" => framing = Framing::LengthDeclared,
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let mc = load_mixed_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        framing,
+        coder,
+        temperature,
+        decay,
+    )?;
+    let input = read_input(input_path.as_deref())?;
+    let use_eos = mc.config().framing == Framing::EosDelimited;
+
+    let encoded = match mc.alphabet() {
+        AlphabetKind::Bytes => {
+            if use_eos {
+                mc.encode_bytes_eos(&input)
+            } else {
+                mc.encode_bytes(&input)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Utf8 => {
+            let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
+            if use_eos {
+                mc.encode_str_eos(text)
+            } else {
+                mc.encode_str(text)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = bpe.encode_bytes(&input);
+            if use_eos {
+                mc.encode_symbols_eos(&syms)
+            } else {
+                mc.encode_symbols(&syms)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => {
+            if use_eos {
+                mc.encode_words_eos(&input)
+            } else {
+                mc.encode_words(&input)
+            }
+            .map_err(|e| e.to_string())?
+        }
+    };
+
+    let wire = format.encode(&encoded);
+    write_output(output_path.as_deref(), &wire)
+}
+
+fn cmd_mix_decode(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut output_path: Option<String> = None;
+    let mut format = OutputFormat::Binary;
+    let mut expected_len: Option<usize> = None;
+    let mut coder = MixtureCoder::Auto;
+    let mut temperature = DEFAULT_TEMPERATURE;
+    let mut decay = DEFAULT_DECAY;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "-o" | "--output" => {
+                i += 1;
+                output_path = Some(args.get(i).ok_or("missing -o output path")?.clone());
+            }
+            "--format" | "-f" => {
+                i += 1;
+                format = parse_output_format(args.get(i).ok_or("missing value for --format")?)?;
+            }
+            "--length" | "-n" => {
+                i += 1;
+                let n: usize = args
+                    .get(i)
+                    .ok_or("missing value for --length")?
+                    .parse()
+                    .map_err(|_| "invalid --length")?;
+                expected_len = Some(n);
+            }
+            "--coder" => {
+                i += 1;
+                coder = parse_mixture_coder(args.get(i).ok_or("missing value for --coder")?)?;
+            }
+            "--temperature" | "-T" => {
+                i += 1;
+                temperature = args
+                    .get(i)
+                    .ok_or("missing value for --temperature")?
+                    .parse()
+                    .map_err(|_| "invalid --temperature")?;
+            }
+            "--decay" => {
+                i += 1;
+                decay = args
+                    .get(i)
+                    .ok_or("missing value for --decay")?
+                    .parse()
+                    .map_err(|_| "invalid --decay")?;
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let framing = if expected_len.is_some() {
+        Framing::LengthDeclared
+    } else {
+        Framing::EosDelimited
+    };
+    let mc = load_mixed_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        framing,
+        coder,
+        temperature,
+        decay,
+    )?;
+    let raw_in = read_input(input_path.as_deref())?;
+    let encoded = format.decode(&raw_in).map_err(|e| e.to_string())?;
+
+    let decoded: Vec<u8> = match mc.alphabet() {
+        AlphabetKind::Bytes => {
+            if let Some(n) = expected_len {
+                mc.decode_bytes_exact(&encoded, n)
+            } else {
+                mc.decode_bytes_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Utf8 => {
+            let s = if let Some(n) = expected_len {
+                mc.decode_str_exact(&encoded, n)
+            } else {
+                mc.decode_str_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?;
+            s.into_bytes()
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = if let Some(n) = expected_len {
+                mc.decode_symbols_exact(&encoded, n)
+            } else {
+                mc.decode_symbols_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?;
+            bpe.decode_bytes(&syms).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => {
+            if let Some(n) = expected_len {
+                mc.decode_words_exact(&encoded, n)
+            } else {
+                mc.decode_words_eos(&encoded)
+            }
+            .map_err(|e| e.to_string())?
+        }
+    };
+
+    write_output(output_path.as_deref(), &decoded)
+}
+
+fn cmd_mix_trace(args: &[String]) -> Result<(), String> {
+    let mut bundle_path: Option<String> = None;
+    let mut codec_paths: Vec<String> = Vec::new();
+    let mut bpe_path: Option<String> = None;
+    let mut input_path: Option<String> = None;
+    let mut json_out = false;
+    let mut coder = MixtureCoder::Auto;
+    let mut temperature = DEFAULT_TEMPERATURE;
+    let mut decay = DEFAULT_DECAY;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--codec" | "-c" => {
+                i += 1;
+                bundle_path = Some(args.get(i).ok_or("missing value for --codec")?.clone());
+            }
+            "--codecs" => {
+                i += 1;
+                let list = args.get(i).ok_or("missing value for --codecs")?;
+                for part in list.split(',') {
+                    let trimmed = part.trim();
+                    if !trimmed.is_empty() {
+                        codec_paths.push(trimmed.to_string());
+                    }
+                }
+            }
+            "--bpe" => {
+                i += 1;
+                bpe_path = Some(args.get(i).ok_or("missing value for --bpe")?.clone());
+            }
+            "--json" => json_out = true,
+            "--coder" => {
+                i += 1;
+                coder = parse_mixture_coder(args.get(i).ok_or("missing value for --coder")?)?;
+            }
+            "--temperature" | "-T" => {
+                i += 1;
+                temperature = args
+                    .get(i)
+                    .ok_or("missing value for --temperature")?
+                    .parse()
+                    .map_err(|_| "invalid --temperature")?;
+            }
+            "--decay" => {
+                i += 1;
+                decay = args
+                    .get(i)
+                    .ok_or("missing value for --decay")?
+                    .parse()
+                    .map_err(|_| "invalid --decay")?;
+            }
+            flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+            positional => {
+                if input_path.is_none() {
+                    input_path = Some(positional.to_string());
+                } else {
+                    return Err(format!("unexpected argument '{}'", positional));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let mc = load_mixed_codec(
+        bundle_path.as_deref(),
+        &codec_paths,
+        Framing::EosDelimited,
+        coder,
+        temperature,
+        decay,
+    )?;
+    let input = read_input(input_path.as_deref())?;
+
+    let trace = match mc.alphabet() {
+        AlphabetKind::Bytes => mc.trace_bytes(&input).map_err(|e| e.to_string())?,
+        AlphabetKind::Utf8 => {
+            let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
+            mc.trace_str(text).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Tokens { .. } => {
+            let bpe_file = bpe_path.ok_or("Tokens alphabet requires --bpe <merges.txt>")?;
+            let bpe = load_bpe_file(&bpe_file)?;
+            let syms = bpe.encode_bytes(&input);
+            mc.trace_symbols(&syms).map_err(|e| e.to_string())?
+        }
+        AlphabetKind::Words { .. } => mc.trace_words(&input).map_err(|e| e.to_string())?,
+    };
+
+    if json_out {
+        let single_strs: Vec<String> = trace
+            .single_codec_bits
+            .iter()
+            .map(|b| format!("{:.2}", b))
+            .collect();
+        let mean_w_strs: Vec<String> = trace
+            .mean_weights
+            .iter()
+            .map(|w| format!("{:.6}", w))
+            .collect();
+        let final_w_strs: Vec<String> = trace
+            .final_weights
+            .iter()
+            .map(|w| format!("{:.6}", w))
+            .collect();
+        println!("{{");
+        println!("  \"total_symbols\": {},", trace.total_symbols);
+        println!("  \"encoded_bytes\": {},", trace.encoded_bytes);
+        println!("  \"mixed_bits\": {:.2},", trace.mixed_bits);
+        println!("  \"single_codec_bits\": [{}],", single_strs.join(", "));
+        println!("  \"mean_weights\": [{}],", mean_w_strs.join(", "));
+        println!("  \"final_weights\": [{}],", final_w_strs.join(", "));
+        println!("  \"mean_weight_entropy\": {:.6},", trace.mean_weight_entropy);
+        println!("  \"temperature\": {:.4},", trace.temperature);
+        println!("  \"decay\": {:.4}", trace.decay);
+        println!("}}");
+    } else {
+        let best_single_bits = trace
+            .single_codec_bits
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let mixed_actual_bits = (trace.encoded_bytes * 8) as f64;
+        let saved_bits = best_single_bits - mixed_actual_bits;
+        let ratio = if trace.encoded_bytes > 0 {
+            (input.len() as f64) / (trace.encoded_bytes as f64)
+        } else {
+            0.0
+        };
+        println!("Thermodynamic Mixture Trace (K={}, T={:.3}, decay={:.3}):", mc.num_codecs(), trace.temperature, trace.decay);
+        println!("  Input bytes:         {}", input.len());
+        println!("  Total symbols:       {}", trace.total_symbols);
+        println!("  Encoded bytes:       {} ({:.2}x ratio)", trace.encoded_bytes, ratio);
+        println!("  Mixed surprisal:     {:.2} bits", trace.mixed_bits);
+        println!("  Mean weight entropy: {:.4} bits", trace.mean_weight_entropy);
+        println!(
+            "  Best single codec:   {:.1} bits ({:+.1} bits saved by mixing)",
+            best_single_bits, saved_bits
+        );
+        for ci in 0..mc.num_codecs() {
+            println!(
+                "  Codec [{}]:          mean_weight={:5.1}%  final_weight={:5.1}%  standalone={:.1} bits",
+                ci,
+                trace.mean_weights[ci] * 100.0,
+                trace.final_weights[ci] * 100.0,
+                trace.single_codec_bits[ci]
+            );
+        }
+    }
+    Ok(())
 }

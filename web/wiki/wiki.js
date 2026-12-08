@@ -84,28 +84,54 @@ function updateNavButtons() {
 
 function syncBasketUi() {
   const count = workshopCtrl?.getBasketCount() ?? 0;
+  const negCount = workshopCtrl?.getNegativeCount() ?? 0;
   const custom = workshopCtrl?.getCustomCodec();
-  $('topbar-basket-badge').textContent = custom ? `v${custom.generation} · ${count}` : String(count);
+  const negCodec = workshopCtrl?.getNegativeCodec();
+  const countStr = negCount > 0 ? `+${count} / -${negCount}` : String(count);
+  $('topbar-basket-badge').textContent = custom ? `v${custom.generation} · ${countStr}` : countStr;
   $('btn-custom-codec').classList.toggle('active', workshopOpen);
-  $('sidebar-codec-status').textContent = custom ? `v${custom.generation} Active` : 'Idle';
+  $('sidebar-codec-status').textContent = custom
+    ? negCodec
+      ? `v${custom.generation} / -v${negCodec.generation}`
+      : `v${custom.generation} Active`
+    : negCodec
+    ? `-v${negCodec.generation} Neg`
+    : 'Idle';
+  const listSummary =
+    negCount > 0
+      ? `${count} positive · ${negCount} negative`
+      : `${count} article${count === 1 ? '' : 's'} in shopping list.`;
   $('sidebar-basket-summary').innerHTML = custom
-    ? `<strong>${escapeHtml(custom.name)}</strong> (v${custom.generation})<br/>${count} in shopping list`
-    : `${count} article${count === 1 ? '' : 's'} in shopping list.`;
+    ? `<strong>${escapeHtml(custom.name)}</strong> (v${custom.generation})<br/>${listSummary}`
+    : listSummary;
 
   if (currentArticle) {
     const inBasket = workshopCtrl?.hasArticle(currentArticle);
+    const inNeg = workshopCtrl?.hasNegative(currentArticle);
     const btn = $('btn-article-basket');
     btn.textContent = inBasket ? '✓ In Basket' : '+ Basket';
     btn.classList.toggle('primary', !!inBasket);
+    const negBtn = $('btn-article-negative');
+    if (negBtn) {
+      negBtn.textContent = inNeg ? '✓ In Neg' : '− Neg';
+      negBtn.classList.toggle('active-neg', !!inNeg);
+    }
   }
 
-  // Sync sidebar list + / ✓ buttons
+  // Sync sidebar list + / ✓ and - / ⊘ buttons
   document.querySelectorAll('#article-list .li-basket-btn').forEach((btn) => {
     const idx = Number(btn.dataset.idx);
     const art = source?.articles?.[idx];
     const inB = art ? workshopCtrl?.hasArticle(art) : false;
     btn.textContent = inB ? '✓' : '+';
     btn.classList.toggle('in-basket', !!inB);
+  });
+  document.querySelectorAll('#article-list .li-neg-btn').forEach((btn) => {
+    const idx = Number(btn.dataset.idx);
+    const art = source?.articles?.[idx];
+    const inN = art ? workshopCtrl?.hasNegative(art) : false;
+    btn.textContent = inN ? '✓' : '−';
+    btn.classList.toggle('in-neg', !!inN);
   });
 }
 
@@ -190,9 +216,13 @@ function renderSidebarList(limit = sidebarDisplayLimit) {
     const idx = matchedIndices[k];
     const a = articles[idx];
     const inB = workshopCtrl?.hasArticle(a);
+    const inN = workshopCtrl?.hasNegative(a);
     html[k] = `<li data-idx="${idx}" title="${escapeHtml(a.title)}">` +
       `<span class="li-title">${escapeHtml(a.title)}</span>` +
-      `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in codec shopping list">${inB ? '✓' : '+'}</button>` +
+      `<span class="li-actions">` +
+      `<button type="button" class="li-basket-btn${inB ? ' in-basket' : ''}" data-idx="${idx}" title="Toggle in positive sample collection">${inB ? '✓' : '+'}</button>` +
+      `<button type="button" class="li-neg-btn${inN ? ' in-neg' : ''}" data-idx="${idx}" title="Toggle in negative sample collection">${inN ? '✓' : '−'}</button>` +
+      `</span>` +
       `</li>`;
   }
 
@@ -223,7 +253,16 @@ function setupSidebarArticleList() {
       const art = source?.articles?.[Number(basketBtn.dataset.idx)];
       if (!art || !workshopCtrl) return;
       const added = workshopCtrl.toggleArticle(art);
-      toast(added ? `Added "${art.title}" to codec shopping list` : `Removed "${art.title}" from shopping list`, 2000);
+      toast(added ? `Added "${art.title}" to positive samples` : `Removed "${art.title}" from positive samples`, 2000);
+      return;
+    }
+    const negBtn = e.target.closest('.li-neg-btn');
+    if (negBtn) {
+      e.stopPropagation();
+      const art = source?.articles?.[Number(negBtn.dataset.idx)];
+      if (!art || !workshopCtrl) return;
+      const added = workshopCtrl.toggleNegative(art);
+      toast(added ? `Added "${art.title}" to negative samples` : `Removed "${art.title}" from negative samples`, 2000);
       return;
     }
     const li = e.target.closest('li[data-idx]');
@@ -716,8 +755,19 @@ async function init() {
     const added = workshopCtrl.toggleArticle(currentArticle);
     toast(
       added
-        ? `Added "${currentArticle.title}" to codec shopping list`
-        : `Removed "${currentArticle.title}" from shopping list`,
+        ? `Added "${currentArticle.title}" to positive samples`
+        : `Removed "${currentArticle.title}" from positive samples`,
+      2000
+    );
+  });
+
+  $('btn-article-negative').addEventListener('click', () => {
+    if (!currentArticle || !workshopCtrl) return;
+    const added = workshopCtrl.toggleNegative(currentArticle);
+    toast(
+      added
+        ? `Added "${currentArticle.title}" to negative samples`
+        : `Removed "${currentArticle.title}" from negative samples`,
       2000
     );
   });

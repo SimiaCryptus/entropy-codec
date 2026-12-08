@@ -417,4 +417,37 @@ export class WasmBackend {
     if (rc < 0) throw new Error(this._readError());
     return JSON.parse(decoder.decode(this._readResultBytes()));
   }
+
+  /**
+   * Evaluates thermodynamic predictive model mixing of two compatible arithmetic/range codecs
+   * (`handleA`, `handleB`) on `inputBytes`.
+   * Returns `{ total_symbols, encoded_bytes, mixed_bits, single_codec_bits, mean_weights, final_weights, mean_weight_entropy, temperature, decay }`.
+   */
+  async thermoMixTrace(
+    handleA,
+    handleB,
+    inputBytes,
+    { useEos = true, coder = 'auto', temperature = 1.0, decay = 0.96 } = {}
+  ) {
+    if (!this.exp.ecdc_wasm_thermo_mix_trace) {
+      throw new Error(
+        'WASM binary does not export ecdc_wasm_thermo_mix_trace; rebuild web/ecdc.wasm'
+      );
+    }
+    const coderId = coder === 'range' ? 1 : coder === 'arithmetic' ? 2 : 0;
+    const rc = this._withInputBytes(inputBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_thermo_mix_trace(
+        handleA,
+        handleB,
+        ptr,
+        len,
+        useEos ? 1 : 0,
+        coderId,
+        temperature,
+        decay
+      )
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
 }

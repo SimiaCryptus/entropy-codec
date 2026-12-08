@@ -27,6 +27,7 @@ pub mod format;
 pub mod histogram;
 pub mod interleaved;
 pub mod lz77;
+pub mod mixture;
 pub mod model;
 pub mod neural;
 pub mod wire;
@@ -63,6 +64,10 @@ pub use interleaved::{
 pub use lz77::{
     Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH, DEFAULT_LZ77_MIN_MATCH,
     DEFAULT_LZ77_WINDOW_SIZE, MAX_LZ77_MATCH_LIMIT, MAX_LZ77_WINDOW_SIZE, MIN_LZ77_WINDOW_SIZE,
+};
+pub use mixture::{
+    MixtureCoder, ThermoMixConfig, ThermoMixTrace, ThermoMixedCodec, DEFAULT_DECAY,
+    DEFAULT_TEMPERATURE, ECMC_MAGIC, ECMC_VERSION,
 };
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};

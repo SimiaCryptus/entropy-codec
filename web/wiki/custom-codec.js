@@ -75,14 +75,18 @@ export class CustomCodecWorkshop {
     this.onCodecChanged = onCodecChanged;
     this.toast = toast || (() => {});
 
-    this.basket = new Map(); // article.path -> article
+    this.basket = new Map(); // positive sample collection: article.path -> article
+    this.negativeBasket = new Map(); // negative sample collection: article.path -> article
     this.decodedCache = new Map(); // article.path -> { bytes, rawBytes, sfxBytes, codecId }
     this.customCodec = null;
+    this.negativeCodec = null;
     this.generation = 0;
+    this.negativeGeneration = 0;
+    this.userChangedMatchRule = false;
 
     this.scanToken = 0;
     this.scanning = false;
-    this.scanResults = []; // sorted descending by gainPct
+    this.scanResults = []; // sorted descending by active score
     this.scanResultsByPath = new Map(); // article.path -> row
     this.displayLimit = DEFAULT_DISPLAY_ROWS;
 
@@ -93,10 +97,12 @@ export class CustomCodecWorkshop {
       maxStates: 256,
       alphabet: 'bytes',
       scanLimit: 50,
-      matchRule: 'beats-archive', // 'beats-archive' | 'ratio-1.8' | 'ratio-2.0' | 'top-half'
+      matchRule: 'beats-archive', // 'beats-archive' | 'beats-negative' | 'beats-both' | 'ratio-1.6' | 'ratio-2.0' | 'top-half'
       titleFilter: '',
       includeTrained: false,
-      interleaveWithOriginal: false,
+      combineMode: 'standalone', // 'standalone' | 'interleave' | 'thermo'
+      thermoTemperature: 1.0,
+      thermoDecay: 0.96,
     };
 
     this._renderShell();
@@ -111,6 +117,7 @@ export class CustomCodecWorkshop {
   resetForNewSource() {
     this.stopScan();
     this.basket.clear();
+    this.negativeBasket.clear();
     this.decodedCache.clear();
     this.scanResults = [];
     this.scanResultsByPath.clear();
@@ -118,8 +125,17 @@ export class CustomCodecWorkshop {
     if (this.customCodec?.handle > 0) {
       this.wasm.ecarFreeCodec(this.customCodec.handle);
     }
+    if (this.negativeCodec?.handle > 0) {
+      this.wasm.ecarFreeCodec(this.negativeCodec.handle);
+    }
     this.customCodec = null;
+    this.negativeCodec = null;
     this.generation = 0;
+    this.negativeGeneration = 0;
+    this.userChangedMatchRule = false;
+    this.config.matchRule = 'beats-archive';
+    const mrSel = this._q('#cc-match-rule');
+    if (mrSel) mrSel.value = 'beats-archive';
     this.render();
     this.onBasketChanged?.();
     this.onCodecChanged?.(null);
@@ -129,9 +145,27 @@ export class CustomCodecWorkshop {
     return !!article && this.basket.has(article.path);
   }
 
+  hasNegative(article) {
+    return !!article && this.negativeBasket.has(article.path);
+  }
+
   addArticle(article) {
-    if (!article || this.basket.has(article.path)) return false;
+    if (!article) return false;
+    const removedNeg = this.negativeBasket.delete(article.path);
+    const alreadyPos = this.basket.has(article.path);
+    if (alreadyPos && !removedNeg) return false;
     this.basket.set(article.path, article);
+    this.render();
+    this.onBasketChanged?.();
+    return true;
+  }
+
+  addNegative(article) {
+    if (!article) return false;
+    const removedPos = this.basket.delete(article.path);
+    const alreadyNeg = this.negativeBasket.has(article.path);
+    if (alreadyNeg && !removedPos) return false;
+    this.negativeBasket.set(article.path, article);
     this.render();
     this.onBasketChanged?.();
     return true;
@@ -139,6 +173,13 @@ export class CustomCodecWorkshop {
 
   removeArticle(articlePath) {
     if (!this.basket.delete(articlePath)) return false;
+    this.render();
+    this.onBasketChanged?.();
+    return true;
+  }
+
+  removeNegative(articlePath) {
+    if (!this.negativeBasket.delete(articlePath)) return false;
     this.render();
     this.onBasketChanged?.();
     return true;
@@ -152,7 +193,23 @@ export class CustomCodecWorkshop {
       this.onBasketChanged?.();
       return false;
     }
+    this.negativeBasket.delete(article.path);
     this.basket.set(article.path, article);
+    this.render();
+    this.onBasketChanged?.();
+    return true;
+  }
+
+  toggleNegative(article) {
+    if (!article) return false;
+    if (this.negativeBasket.has(article.path)) {
+      this.negativeBasket.delete(article.path);
+      this.render();
+      this.onBasketChanged?.();
+      return false;
+    }
+    this.basket.delete(article.path);
+    this.negativeBasket.set(article.path, article);
     this.render();
     this.onBasketChanged?.();
     return true;
@@ -162,8 +219,16 @@ export class CustomCodecWorkshop {
     return this.basket.size;
   }
 
+  getNegativeCount() {
+    return this.negativeBasket.size;
+  }
+
   getCustomCodec() {
     return this.customCodec;
+  }
+
+  getNegativeCodec() {
+    return this.negativeCodec;
   }
 
   _renderShell() {
@@ -172,37 +237,56 @@ export class CustomCodecWorkshop {
         <div>
           <h1>Custom Codec Workshop</h1>
           <p class="muted">
-            Build a shopping list of Wikipedia articles, train a single custom <code>ecdc.wasm</code> codec in your browser,
-            stream-scan the archive for other articles that benefit from it, and re-train on the discovered cluster.
+            Curate positive and negative Wikipedia sample collections, train custom <code>ecdc.wasm</code> codecs in your browser,
+            stream-scan the archive with contrastive filtering, and route results to either positive or negative training sets.
           </p>
         </div>
         <button class="btn small" id="cc-back-article" hidden>&larr; Back to Article</button>
       </div>
 
       <div class="workshop-grid">
-        <!-- 1. Shopping List (Training Basket) -->
-        <section class="workshop-card">
-          <div class="card-head">
-            <div>
-              <h3>1. Article Shopping List</h3>
-              <span id="cc-basket-meta" class="muted">0 articles selected</span>
+        <!-- 1. Sample Collections (Positive & Negative) -->
+        <div class="workshop-samples-col">
+          <section class="workshop-card sample-card-pos">
+            <div class="card-head">
+              <div>
+                <h3>1a. Positive Samples <span class="pill pill-green" style="margin-left:6px">Include</span></h3>
+                <span id="cc-basket-meta" class="muted">0 articles selected</span>
+              </div>
+              <button class="btn small" id="cc-clear-basket" disabled>Clear</button>
             </div>
-            <button class="btn small" id="cc-clear-basket" disabled>Clear</button>
-          </div>
-          <div id="cc-basket-empty" class="empty-hint">
-            No articles in your shopping list yet. Click <strong>+ Basket</strong> on articles in the sidebar or article header to add seed articles for training.
-          </div>
-          <ul id="cc-basket-list" class="basket-list"></ul>
-        </section>
+            <div id="cc-basket-empty" class="empty-hint">
+              No positive articles yet. Click <strong>+ Basket</strong> on articles in the sidebar, article header, or scan results to add seed articles.
+            </div>
+            <ul id="cc-basket-list" class="basket-list"></ul>
+          </section>
 
-        <!-- 2. Prototype Codec Trainer -->
+          <section class="workshop-card sample-card-neg">
+            <div class="card-head">
+              <div>
+                <h3>1b. Negative Samples <span class="pill pill-red" style="margin-left:6px">Exclude</span></h3>
+                <span id="cc-neg-basket-meta" class="muted">0 negative articles</span>
+              </div>
+              <button class="btn small" id="cc-clear-neg-basket" disabled>Clear</button>
+            </div>
+            <div id="cc-neg-basket-empty" class="empty-hint">
+              No negative examples yet. Send off-topic articles here via <strong>− Neg</strong> in the sidebar, article header, or scan results to train a contrastive negative codec.
+            </div>
+            <ul id="cc-neg-basket-list" class="basket-list"></ul>
+          </section>
+        </div>
+
+        <!-- 2. Prototype Codec Trainer (Positive + Negative) -->
         <section class="workshop-card">
           <div class="card-head">
             <div>
-              <h3>2. Prototype Custom Codec</h3>
-              <span class="muted">Single active custom slot (browser memory-bounded)</span>
+              <h3>2. Prototype Custom Codecs</h3>
+              <span class="muted">Browser-trained positive &amp; contrastive negative codecs</span>
             </div>
-            <span id="cc-status-pill" class="pill pill-muted">Not Trained</span>
+            <div class="status-pills">
+              <span id="cc-status-pill" class="pill pill-muted">Not Trained</span>
+              <span id="cc-neg-status-pill" class="pill pill-muted">Neg: Not Trained</span>
+            </div>
           </div>
 
           <div class="trainer-form">
@@ -255,11 +339,17 @@ export class CustomCodecWorkshop {
             <div class="btn-row">
               <button class="btn primary" id="cc-train-btn" disabled>Train Custom Codec</button>
               <button class="btn" id="cc-download-btn" disabled>Download .ecdc</button>
-              <button class="btn" id="cc-discard-btn" disabled>Discard</button>
+              <button class="btn" id="cc-discard-btn" disabled>Discard Pos</button>
+            </div>
+            <div class="btn-row" style="margin-top:4px">
+              <button class="btn btn-neg" id="cc-train-neg-btn" disabled>Train Negative Codec</button>
+              <button class="btn" id="cc-download-neg-btn" disabled>Download Neg .ecdc</button>
+              <button class="btn" id="cc-discard-neg-btn" disabled>Discard Neg</button>
             </div>
           </div>
 
           <div id="cc-codec-summary" class="kpi-strip" style="margin-top:12px" hidden></div>
+          <div id="cc-neg-codec-summary" class="kpi-strip kpi-strip-neg" style="margin-top:10px" hidden></div>
         </section>
       </div>
 
@@ -269,12 +359,14 @@ export class CustomCodecWorkshop {
           <div>
             <h3>3. Streaming Article Benefit Scanner</h3>
             <span class="muted">
-              Streams through archive articles in <code>ecdc.wasm</code> to find new articles that compress better with your custom codec.
+              Streams through archive articles in <code>ecdc.wasm</code> to find articles that compress better with your positive codec (and contrast against your negative codec when trained).
             </span>
           </div>
           <div class="toolbar-actions" style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn small" id="cc-add-matches-btn" disabled>Add Selected to Basket</button>
-            <button class="btn primary small" id="cc-retrain-matches-btn" disabled>Re-train on Selected Articles</button>
+            <button class="btn small" id="cc-add-matches-btn" disabled>Add Selected &rarr; Pos</button>
+            <button class="btn small btn-neg" id="cc-add-negatives-btn" disabled>Add Selected &rarr; Neg</button>
+            <button class="btn primary small" id="cc-retrain-matches-btn" disabled>Re-train Pos on Selected</button>
+            <button class="btn small btn-neg" id="cc-retrain-negatives-btn" disabled>Re-train Neg on Selected</button>
           </div>
         </div>
 
@@ -297,6 +389,8 @@ export class CustomCodecWorkshop {
             Match Rule
             <select id="cc-match-rule">
               <option value="beats-archive" selected>Beats archive codec (&gt; 0% gain)</option>
+              <option value="beats-negative">Beats negative codec (Pos &lt; Neg)</option>
+              <option value="beats-both">Beats archive &amp; negative</option>
               <option value="ratio-1.6">High compression (&ge; 1.6× ratio)</option>
               <option value="ratio-2.0">Very high compression (&ge; 2.0× ratio)</option>
               <option value="top-half">Top 50% of scanned</option>
@@ -305,8 +399,32 @@ export class CustomCodecWorkshop {
           <label class="ctl-check" style="margin-bottom:6px">
             <input type="checkbox" id="cc-include-trained" /> Include training articles
           </label>
-          <label class="ctl-check" style="margin-bottom:6px" title="Cyclically interleave each article's original archive codec with your custom codec (requires matching alphabet/tokenizer)">
-            <input type="checkbox" id="cc-interleave-original" /> Interleave with original codec
+          <label class="ctl-label" title="How to combine your custom codec with each article's original archive codec during scanning">
+            Combine Mode
+            <select id="cc-combine-mode">
+              <option value="standalone" selected>Standalone (custom only)</option>
+              <option value="interleave">Interleave with original codec</option>
+              <option value="thermo">Thermodynamic mix (arith/range)</option>
+            </select>
+          </label>
+          <label class="ctl-label" id="cc-thermo-temp-wrap" hidden title="Boltzmann temperature T = 1/β (1.0 = exact Bayesian weighting; lower = sharper winner-take-all)">
+            Temp (T)
+            <select id="cc-thermo-temp">
+              <option value="0.25">0.25 (sharp)</option>
+              <option value="0.5">0.50</option>
+              <option value="1.0" selected>1.00 (Bayesian)</option>
+              <option value="2.0">2.00</option>
+              <option value="4.0">4.00 (smooth)</option>
+            </select>
+          </label>
+          <label class="ctl-label" id="cc-thermo-decay-wrap" hidden title="Per-symbol energy decay γ (1.0 = stationary; < 1.0 tracks local regime shifts)">
+            Decay (&gamma;)
+            <select id="cc-thermo-decay">
+              <option value="0.90">0.90 (fast)</option>
+              <option value="0.96" selected>0.96 (local)</option>
+              <option value="0.99">0.99 (slow)</option>
+              <option value="1.0">1.00 (stationary)</option>
+            </select>
           </label>
           <div class="btn-row" style="margin-top:0">
             <button class="btn primary small" id="cc-scan-btn" disabled>Start Streaming Scan</button>
@@ -332,12 +450,14 @@ export class CustomCodecWorkshop {
                 <th>Article (click to browse)</th>
                 <th class="num">Raw</th>
                 <th class="num">Archive .sfx</th>
-                <th class="num" id="cc-col-custom-size">Custom Size</th>
-                <th class="num">Custom Ratio</th>
+                <th class="num" id="cc-col-custom-size">Pos Size</th>
+                <th class="num neg-col" id="cc-col-neg-size" hidden>Neg Size</th>
+                <th class="num">Pos Ratio</th>
                 <th class="num">Bits/Byte</th>
                 <th class="num">Gain vs Archive</th>
+                <th class="num neg-col" id="cc-col-neg-gain" hidden>Pos vs Neg</th>
                 <th>Match</th>
-                <th></th>
+                <th>Sample Set</th>
               </tr>
             </thead>
             <tbody id="cc-scan-tbody">
@@ -355,6 +475,9 @@ export class CustomCodecWorkshop {
       if (this.customCodec) {
         this.customCodec.name = this.config.name;
         this.onCodecChanged?.(this.customCodec);
+      }
+      if (this.negativeCodec) {
+        this.negativeCodec.name = `${this.config.name} (Negative)`;
       }
     });
     this._q('#cc-strategy').addEventListener('change', (e) => {
@@ -383,18 +506,36 @@ export class CustomCodecWorkshop {
     });
     this._q('#cc-match-rule').addEventListener('change', (e) => {
       this.config.matchRule = e.target.value;
+      this.userChangedMatchRule = true;
+      this._sortScanResults();
       this._recomputeMatches(true);
       this._renderScanTable();
     });
     this._q('#cc-include-trained').addEventListener('change', (e) => {
       this.config.includeTrained = e.target.checked;
     });
-    this._q('#cc-interleave-original').addEventListener('change', (e) => {
-      this.config.interleaveWithOriginal = e.target.checked;
+    this._q('#cc-combine-mode').addEventListener('change', (e) => {
+      this.config.combineMode = e.target.value;
+      const isThermo = this.config.combineMode === 'thermo';
+      const tempWrap = this._q('#cc-thermo-temp-wrap');
+      const decayWrap = this._q('#cc-thermo-decay-wrap');
+      if (tempWrap) tempWrap.hidden = !isThermo;
+      if (decayWrap) decayWrap.hidden = !isThermo;
       const colHead = this._q('#cc-col-custom-size');
       if (colHead) {
-        colHead.textContent = e.target.checked ? 'Interleaved Size' : 'Custom Size';
+        colHead.textContent =
+          this.config.combineMode === 'thermo'
+            ? 'Mixed Size'
+            : this.config.combineMode === 'interleave'
+            ? 'Interleaved Size'
+            : 'Pos Size';
       }
+    });
+    this._q('#cc-thermo-temp').addEventListener('change', (e) => {
+      this.config.thermoTemperature = Number(e.target.value) || 1.0;
+    });
+    this._q('#cc-thermo-decay').addEventListener('change', (e) => {
+      this.config.thermoDecay = Number(e.target.value) || 0.96;
     });
 
     this._q('#cc-clear-basket').addEventListener('click', () => {
@@ -403,26 +544,28 @@ export class CustomCodecWorkshop {
       this.onBasketChanged?.();
     });
 
+    this._q('#cc-clear-neg-basket').addEventListener('click', () => {
+      this.negativeBasket.clear();
+      this.render();
+      this.onBasketChanged?.();
+    });
+
     this._q('#cc-train-btn').addEventListener('click', () => {
       this.trainOnBasket();
     });
 
+    this._q('#cc-train-neg-btn').addEventListener('click', () => {
+      this.trainNegativeCodec();
+    });
+
     this._q('#cc-download-btn').addEventListener('click', async () => {
       if (!this.customCodec?.handle) return;
-      try {
-        const bytes = await this.wasm.saveCodec(this.customCodec.handle);
-        const blob = new Blob([bytes], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const slug = this.customCodec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom-wiki-codec';
-        a.href = url;
-        a.download = `${slug}.ecdc`;
-        a.click();
-        URL.revokeObjectURL(url);
-        this.toast(`Downloaded ${slug}.ecdc (${fmtBytes(bytes.length)})`);
-      } catch (err) {
-        this.toast(`Download failed: ${err.message}`, 4500);
-      }
+      await this._downloadCodec(this.customCodec, 'custom-wiki-codec');
+    });
+
+    this._q('#cc-download-neg-btn').addEventListener('click', async () => {
+      if (!this.negativeCodec?.handle) return;
+      await this._downloadCodec(this.negativeCodec, 'custom-wiki-codec-negative');
     });
 
     this._q('#cc-discard-btn').addEventListener('click', () => {
@@ -436,7 +579,32 @@ export class CustomCodecWorkshop {
       this.displayLimit = DEFAULT_DISPLAY_ROWS;
       this.render();
       this.onCodecChanged?.(null);
-      this.toast('Discarded custom codec');
+      this.toast('Discarded positive custom codec');
+    });
+
+    this._q('#cc-discard-neg-btn').addEventListener('click', () => {
+      this.stopScan();
+      if (this.negativeCodec?.handle > 0) {
+        this.wasm.ecarFreeCodec(this.negativeCodec.handle);
+      }
+      this.negativeCodec = null;
+      if (this.config.matchRule === 'beats-negative' || this.config.matchRule === 'beats-both') {
+        this.config.matchRule = 'beats-archive';
+        const mrSel = this._q('#cc-match-rule');
+        if (mrSel) mrSel.value = 'beats-archive';
+      }
+      for (const r of this.scanResults) {
+        r.negBytes = null;
+        r.negRatio = null;
+        r.negGainPct = -Infinity;
+        r.negBitsDelta = null;
+        r.hasNegative = false;
+      }
+      this._sortScanResults();
+      this._recomputeMatches(false);
+      this.render();
+      this.onCodecChanged?.(this.customCodec);
+      this.toast('Discarded negative codec');
     });
 
     this._q('#cc-scan-btn').addEventListener('click', () => this.startScan());
@@ -488,8 +656,27 @@ export class CustomCodecWorkshop {
       if (basketBtn) {
         const r = this.scanResultsByPath.get(basketBtn.dataset.path);
         if (r) {
-          this.toggleArticle(r.article);
-          this._renderScanTable();
+          const added = this.toggleArticle(r.article);
+          this.toast(
+            added
+              ? `Added "${r.article.title}" to positive samples`
+              : `Removed "${r.article.title}" from positive samples`,
+            2000
+          );
+        }
+        return;
+      }
+      const negBtn = e.target.closest('.scan-neg-btn');
+      if (negBtn) {
+        const r = this.scanResultsByPath.get(negBtn.dataset.path);
+        if (r) {
+          const added = this.toggleNegative(r.article);
+          this.toast(
+            added
+              ? `Added "${r.article.title}" to negative samples`
+              : `Removed "${r.article.title}" from negative samples`,
+            2000
+          );
         }
       }
     });
@@ -499,6 +686,7 @@ export class CustomCodecWorkshop {
       if (!selected.length) return;
       let added = 0;
       for (const r of selected) {
+        this.negativeBasket.delete(r.article.path);
         if (!this.basket.has(r.article.path)) {
           this.basket.set(r.article.path, r.article);
           added++;
@@ -506,18 +694,63 @@ export class CustomCodecWorkshop {
       }
       this.render();
       this.onBasketChanged?.();
-      this.toast(`Added ${added} matching article${added === 1 ? '' : 's'} to shopping list`);
+      this.toast(`Added ${added} article${added === 1 ? '' : 's'} to positive sample collection`);
+    });
+
+    this._q('#cc-add-negatives-btn').addEventListener('click', () => {
+      const selected = this.scanResults.filter((r) => r.selected);
+      if (!selected.length) return;
+      let added = 0;
+      for (const r of selected) {
+        this.basket.delete(r.article.path);
+        if (!this.negativeBasket.has(r.article.path)) {
+          this.negativeBasket.set(r.article.path, r.article);
+          added++;
+        }
+      }
+      this.render();
+      this.onBasketChanged?.();
+      this.toast(`Added ${added} article${added === 1 ? '' : 's'} to negative sample collection`);
     });
 
     this._q('#cc-retrain-matches-btn').addEventListener('click', async () => {
       const selected = this.scanResults.filter((r) => r.selected);
       if (!selected.length) return;
       for (const r of selected) {
+        this.negativeBasket.delete(r.article.path);
         this.basket.set(r.article.path, r.article);
       }
       this.onBasketChanged?.();
-      await this.trainOnBasket();
+      await this.trainOnBasket({ includeNegative: false });
     });
+
+    this._q('#cc-retrain-negatives-btn').addEventListener('click', async () => {
+      const selected = this.scanResults.filter((r) => r.selected);
+      if (!selected.length) return;
+      for (const r of selected) {
+        this.basket.delete(r.article.path);
+        this.negativeBasket.set(r.article.path, r.article);
+      }
+      this.onBasketChanged?.();
+      await this.trainNegativeCodec();
+    });
+  }
+
+  async _downloadCodec(codec, fallbackSlug) {
+    try {
+      const bytes = await this.wasm.saveCodec(codec.handle);
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = codec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallbackSlug;
+      a.href = url;
+      a.download = `${slug}.ecdc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.toast(`Downloaded ${slug}.ecdc (${fmtBytes(bytes.length)})`);
+    } catch (err) {
+      this.toast(`Download failed: ${err.message}`, 4500);
+    }
   }
 
   setBackButtonHandler(fn) {
@@ -544,7 +777,7 @@ export class CustomCodecWorkshop {
     if (cache) {
       if (this.decodedCache.size >= MAX_DECODED_CACHE) {
         for (const key of this.decodedCache.keys()) {
-          if (!this.basket.has(key)) {
+          if (!this.basket.has(key) && !this.negativeBasket.has(key)) {
             this.decodedCache.delete(key);
             break;
           }
@@ -559,7 +792,57 @@ export class CustomCodecWorkshop {
     return entry;
   }
 
-  async trainOnBasket() {
+  async _trainCodecFromArticles(source, articles, { id, name, shortName }) {
+    const chunks = [];
+    for (const art of articles) {
+      const dec = await this._decodeArticleCached(source, art);
+      chunks.push(dec.bytes);
+    }
+    const corpusBytes = concatCorpus(chunks);
+    if (!corpusBytes.length) {
+      throw new Error('Selected articles produced an empty training corpus');
+    }
+
+    const t0 = performance.now();
+    const info = await this.wasm.train(corpusBytes, {
+      order: this.config.order,
+      max_states: this.config.maxStates,
+      alphabet: this.config.alphabet,
+      strategy: this.config.strategy,
+      framing: 'eos_delimited',
+    });
+    const trainMs = performance.now() - t0;
+
+    const saved = await this.wasm.saveCodec(info.handle);
+    return {
+      id,
+      name,
+      shortName,
+      handle: info.handle,
+      info,
+      ecdcBytesLen: saved.length,
+      strategy: this.config.strategy,
+      encoding: this.config.alphabet === 'tokens' ? 'bpe-tokens' : this.config.alphabet,
+      depth: this.config.order,
+      trainedOnPaths: new Set(articles.map((a) => a.path)),
+      trainedArticleCount: articles.length,
+      trainedBytes: corpusBytes.length,
+      trainMs,
+    };
+  }
+
+  _isNegativeCodecStale() {
+    if (this.negativeBasket.size === 0) return false;
+    if (!this.negativeCodec) return true;
+    const trained = this.negativeCodec.trainedOnPaths;
+    if (trained.size !== this.negativeBasket.size) return true;
+    for (const path of this.negativeBasket.keys()) {
+      if (!trained.has(path)) return true;
+    }
+    return false;
+  }
+
+  async trainOnBasket({ includeNegative = true } = {}) {
     const source = this.getSource();
     if (!source || this.basket.size === 0) return;
 
@@ -572,53 +855,30 @@ export class CustomCodecWorkshop {
 
     try {
       const articles = [...this.basket.values()];
-      const chunks = [];
-      for (const art of articles) {
-        const dec = await this._decodeArticleCached(source, art);
-        chunks.push(dec.bytes);
-      }
-      const corpusBytes = concatCorpus(chunks);
-      if (!corpusBytes.length) {
-        throw new Error('Selected articles produced an empty training corpus');
-      }
-
-      const t0 = performance.now();
-      const info = await this.wasm.train(corpusBytes, {
-        order: this.config.order,
-        max_states: this.config.maxStates,
-        alphabet: this.config.alphabet,
-        strategy: this.config.strategy,
-        framing: 'eos_delimited',
+      const name = this._q('#cc-name').value.trim() || 'Custom Wiki Codec';
+      const trained = await this._trainCodecFromArticles(source, articles, {
+        id: 'custom-wiki-codec',
+        name,
+        shortName: `★ ${name}`,
       });
-      const trainMs = performance.now() - t0;
-
-      const saved = await this.wasm.saveCodec(info.handle);
 
       if (this.customCodec?.handle > 0) {
         this.wasm.ecarFreeCodec(this.customCodec.handle);
       }
 
       this.generation++;
-      const name = this._q('#cc-name').value.trim() || 'Custom Wiki Codec';
-      this.customCodec = {
-        id: 'custom-wiki-codec',
-        name,
-        shortName: `★ ${name}`,
-        handle: info.handle,
-        info,
-        ecdcBytesLen: saved.length,
-        strategy: this.config.strategy,
-        encoding: this.config.alphabet === 'tokens' ? 'bpe-tokens' : this.config.alphabet,
-        depth: this.config.order,
-        trainedOnPaths: new Set(articles.map((a) => a.path)),
-        trainedArticleCount: articles.length,
-        trainedBytes: corpusBytes.length,
-        trainMs,
-        generation: this.generation,
-      };
+      this.customCodec = { ...trained, generation: this.generation };
+
+      let extraMsg = '';
+      if (includeNegative && this.negativeBasket.size > 0 && this._isNegativeCodecStale()) {
+        await this._trainNegativeCodecInternal(source, { silent: true });
+        if (this.negativeCodec) {
+          extraMsg = ` + Negative (v${this.negativeGeneration})`;
+        }
+      }
 
       this.toast(
-        `Trained "${name}" (v${this.generation}) on ${articles.length} articles (${fmtBytes(corpusBytes.length)}) in ${trainMs.toFixed(0)} ms`
+        `Trained "${name}" (v${this.generation}) on ${articles.length} articles (${fmtBytes(trained.trainedBytes)}) in ${trained.trainMs.toFixed(0)} ms${extraMsg}`
       );
       this.render();
       this.onCodecChanged?.(this.customCodec);
@@ -631,12 +891,101 @@ export class CustomCodecWorkshop {
     }
   }
 
-  _evalMatch(row, medianGain = 0) {
+  async _trainNegativeCodecInternal(source, { silent = false } = {}) {
+    const articles = [...this.negativeBasket.values()];
+    if (!articles.length) return null;
+
+    const baseName = this._q('#cc-name').value.trim() || 'Custom Wiki Codec';
+    const name = `${baseName} (Negative)`;
+    const trained = await this._trainCodecFromArticles(source, articles, {
+      id: 'custom-wiki-codec-negative',
+      name,
+      shortName: `⊘ ${name}`,
+    });
+
+    if (this.negativeCodec?.handle > 0) {
+      this.wasm.ecarFreeCodec(this.negativeCodec.handle);
+    }
+
+    const wasUntrained = !this.negativeCodec;
+    this.negativeGeneration++;
+    this.negativeCodec = { ...trained, generation: this.negativeGeneration };
+
+    // Auto-switch match rule to contrastive negative filtering when first training negative codec
+    if (wasUntrained && !this.userChangedMatchRule && this.config.matchRule === 'beats-archive') {
+      this.config.matchRule = 'beats-negative';
+      const mrSel = this._q('#cc-match-rule');
+      if (mrSel) mrSel.value = 'beats-negative';
+    }
+
+    if (!silent) {
+      this.toast(
+        `Trained negative codec (v${this.negativeGeneration}) on ${articles.length} article${articles.length === 1 ? '' : 's'} (${fmtBytes(trained.trainedBytes)}) in ${trained.trainMs.toFixed(0)} ms`
+      );
+    }
+    return this.negativeCodec;
+  }
+
+  async trainNegativeCodec() {
+    const source = this.getSource();
+    if (!source || this.negativeBasket.size === 0) return;
+
+    this.stopScan();
+    const negBtn = this._q('#cc-train-neg-btn');
+    const retrainNegBtn = this._q('#cc-retrain-negatives-btn');
+    negBtn.disabled = true;
+    retrainNegBtn.disabled = true;
+    negBtn.textContent = 'Training Neg…';
+
+    try {
+      await this._trainNegativeCodecInternal(source, { silent: false });
+      this.render();
+      this.onCodecChanged?.(this.customCodec);
+    } catch (err) {
+      this.toast(`Negative training failed: ${err.message}`, 5000);
+      console.error(err);
+    } finally {
+      this.render();
+    }
+  }
+
+  _usesNegativeScore() {
+    const hasNegData = !!this.negativeCodec || this.scanResults.some((r) => r.hasNegative);
+    if (!hasNegData) return false;
+    return (
+      this.config.matchRule === 'beats-negative' ||
+      this.config.matchRule === 'beats-both' ||
+      this.config.matchRule === 'top-half'
+    );
+  }
+
+  _getRowScore(row) {
+    if (this._usesNegativeScore() && row.hasNegative && Number.isFinite(row.negGainPct)) {
+      return row.negGainPct;
+    }
+    return row.gainPct;
+  }
+
+  _sortScanResults() {
+    this.scanResults.sort((a, b) => this._getRowScore(b) - this._getRowScore(a));
+  }
+
+  _evalMatch(row, medianScore = 0) {
     if (row.encodeError || !Number.isFinite(row.gainPct)) {
       return false;
     }
+    const beatsArchive =
+      row.gainPct > 0 && (!(row.interleaved || row.thermoMixed) || row.customSharePct > 0);
+    const beatsNegative = row.hasNegative && Number.isFinite(row.negGainPct) && row.negGainPct > 0;
+
     if (this.config.matchRule === 'beats-archive') {
-      return row.gainPct > 0 && (!row.interleaved || row.customSharePct > 0);
+      return beatsArchive;
+    }
+    if (this.config.matchRule === 'beats-negative') {
+      return row.hasNegative ? beatsNegative : beatsArchive;
+    }
+    if (this.config.matchRule === 'beats-both') {
+      return row.hasNegative ? beatsArchive && beatsNegative : beatsArchive;
     }
     if (this.config.matchRule === 'ratio-1.6') {
       return row.customRatio >= 1.6;
@@ -645,20 +994,20 @@ export class CustomCodecWorkshop {
       return row.customRatio >= 2.0;
     }
     if (this.config.matchRule === 'top-half') {
-      return row.gainPct >= medianGain;
+      return this._getRowScore(row) >= medianScore;
     }
-    return row.gainPct > 0;
+    return beatsArchive;
   }
 
   _insertScanRowSorted(row) {
     this.scanResultsByPath.set(row.article.path, row);
     const arr = this.scanResults;
-    const g = row.gainPct;
+    const score = this._getRowScore(row);
     let lo = 0;
     let hi = arr.length;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
-      if (arr[mid].gainPct >= g) {
+      if (this._getRowScore(arr[mid]) >= score) {
         lo = mid + 1;
       } else {
         hi = mid;
@@ -675,26 +1024,115 @@ export class CustomCodecWorkshop {
 
   _recomputeMatches(resetSelections = false) {
     if (!this.scanResults.length) return;
-    let medianGain = 0;
+    let medianScore = 0;
     if (this.config.matchRule === 'top-half') {
       const finiteCount = this.scanResults.reduce(
-        (n, r) => n + (Number.isFinite(r.gainPct) ? 1 : 0),
+        (n, r) => n + (Number.isFinite(this._getRowScore(r)) ? 1 : 0),
         0
       );
       if (finiteCount > 0) {
         // scanResults is sorted descending, so finite values occupy [0..finiteCount-1]
-        medianGain = this.scanResults[Math.floor((finiteCount - 1) / 2)]?.gainPct ?? 0;
+        medianScore = this._getRowScore(this.scanResults[Math.floor((finiteCount - 1) / 2)]) ?? 0;
       }
     }
     for (const r of this.scanResults) {
-      r.isMatch = this._evalMatch(r, medianGain);
+      r.isMatch = this._evalMatch(r, medianScore);
       if (resetSelections) {
         r.userToggled = false;
       }
       if (!r.userToggled) {
-        r.selected = r.isMatch && !r.inTraining;
+        r.selected = r.isMatch && !r.inTraining && !r.inNegativeTraining;
       }
     }
+  }
+
+  async _encodeWithMode(codecHandle, useEos, dec, combineMode, thermoTemp, thermoDecay, token) {
+    let encodedBytes = null;
+    let interleaved = false;
+    let thermoMixed = false;
+    let switches = 0;
+    let customSharePct = 100;
+    let thermoEntropy = 0;
+    let combineFallback = null;
+    let encodeError = null;
+
+    if (dec.bytes.length === 0) {
+      return {
+        encodedBytes,
+        interleaved,
+        thermoMixed,
+        switches,
+        customSharePct,
+        thermoEntropy,
+        combineFallback,
+        encodeError: 'Empty article',
+      };
+    }
+
+    if (combineMode === 'interleave') {
+      if (dec.codecHandle > 0) {
+        try {
+          const trace = await this.wasm.interleaveTrace(
+            dec.codecHandle,
+            codecHandle,
+            dec.bytes,
+            { useEos }
+          );
+          if (token !== this.scanToken) return null;
+          encodedBytes = trace.encoded_bytes;
+          interleaved = true;
+          switches = trace.switches || 0;
+          const totalSyms = trace.total_symbols || 0;
+          const customSyms = trace.codec_symbol_counts?.[1] || 0;
+          customSharePct = totalSyms > 0 ? (customSyms / totalSyms) * 100 : 0;
+        } catch (ilErr) {
+          combineFallback = ilErr?.message || 'Incompatible alphabet';
+        }
+      } else {
+        combineFallback = 'No original archive codec';
+      }
+    } else if (combineMode === 'thermo') {
+      if (dec.codecHandle > 0) {
+        try {
+          const trace = await this.wasm.thermoMixTrace(
+            dec.codecHandle,
+            codecHandle,
+            dec.bytes,
+            { useEos, temperature: thermoTemp, decay: thermoDecay }
+          );
+          if (token !== this.scanToken) return null;
+          encodedBytes = trace.encoded_bytes;
+          thermoMixed = true;
+          customSharePct = (trace.mean_weights?.[1] || 0) * 100;
+          thermoEntropy = trace.mean_weight_entropy || 0;
+        } catch (mixErr) {
+          combineFallback = mixErr?.message || 'Requires compatible arithmetic/range codecs';
+        }
+      } else {
+        combineFallback = 'No original archive codec';
+      }
+    }
+
+    if (!interleaved && !thermoMixed) {
+      try {
+        const enc = await this.wasm.encode(codecHandle, dec.bytes, useEos);
+        if (token !== this.scanToken) return null;
+        encodedBytes = enc.bytes.length;
+      } catch (encErr) {
+        encodeError = encErr?.message || 'Encode failed';
+      }
+    }
+
+    return {
+      encodedBytes,
+      interleaved,
+      thermoMixed,
+      switches,
+      customSharePct,
+      thermoEntropy,
+      combineFallback,
+      encodeError,
+    };
   }
 
   stopScan() {
@@ -717,6 +1155,17 @@ export class CustomCodecWorkshop {
     const source = this.getSource();
     if (!source || !this.customCodec?.handle) return;
 
+    // If negative samples were accumulated but negative codec hasn't been trained yet (or is stale),
+    // automatically train/update it so the filtered search uses the latest negative examples.
+    if (this.negativeBasket.size > 0 && this._isNegativeCodecStale()) {
+      try {
+        await this._trainNegativeCodecInternal(source, { silent: false });
+        this._renderCodecStatus();
+      } catch (err) {
+        this.toast(`Negative codec auto-train failed: ${err.message}`, 4500);
+      }
+    }
+
     const token = ++this.scanToken;
     this.scanning = true;
     this.scanResults = [];
@@ -736,10 +1185,11 @@ export class CustomCodecWorkshop {
     this._renderScanTable();
 
     const trainedPaths = this.customCodec.trainedOnPaths;
+    const negTrainedPaths = this.negativeCodec?.trainedOnPaths ?? new Set();
     const filterTerms = parseTitleFilterTerms(this.config.titleFilter);
     const candidates = source.articles.filter(
       (a) =>
-        (this.config.includeTrained || !trainedPaths.has(a.path)) &&
+        (this.config.includeTrained || (!trainedPaths.has(a.path) && !negTrainedPaths.has(a.path))) &&
         matchesTitleFilter(a.title, filterTerms)
     );
     const totalCandidates = candidates.length;
@@ -764,7 +1214,18 @@ export class CustomCodecWorkshop {
     for (let k = 0; k < totalCandidates; k++) pool[k] = k;
 
     const useEos = this.customCodec.info?.framing === 'eos_delimited';
-    const interleaveOriginal = !!this.config.interleaveWithOriginal;
+    const negCodec = this.negativeCodec?.handle > 0 ? this.negativeCodec : null;
+    const negUseEos = negCodec?.info?.framing === 'eos_delimited';
+    const combineMode = this.config.combineMode;
+    const thermoTemp = this.config.thermoTemperature;
+    const thermoDecay = this.config.thermoDecay;
+    const modePrefix =
+      (negCodec ? 'contrastive ' : '') +
+      (combineMode === 'interleave'
+        ? 'interleaved '
+        : combineMode === 'thermo'
+        ? 'thermo-mixed '
+        : '');
     let lastYieldAt = performance.now();
     let lastRenderAt = 0;
 
@@ -778,7 +1239,7 @@ export class CustomCodecWorkshop {
       const now = performance.now();
       if (i === 0 || now - lastYieldAt >= SCAN_YIELD_INTERVAL_MS) {
         const pct = Math.round((i / Math.max(1, limit)) * 100);
-        progText.textContent = `Random ${interleaveOriginal ? 'interleaved ' : ''}scan ${i + 1}/${limit}: ${art.title}…`;
+        progText.textContent = `Random ${modePrefix}scan ${i + 1}/${limit}: ${art.title}…`;
         progPct.textContent = `${pct}%`;
         progFill.style.width = `${Math.max(3, pct)}%`;
         await yieldToBrowser();
@@ -787,86 +1248,89 @@ export class CustomCodecWorkshop {
       }
 
       const inTraining = trainedPaths.has(art.path);
+      const inNegativeTraining = negTrainedPaths.has(art.path);
       try {
-        // Avoid filling decodedCache during large scans unless already in basket
+        // Avoid filling decodedCache during large scans unless already in positive or negative basket
         const dec = await this._decodeArticleCached(source, art, {
-          cache: this.basket.has(art.path),
+          cache: this.basket.has(art.path) || this.negativeBasket.has(art.path),
         });
         if (token !== this.scanToken) return;
 
         const rawBytes = dec.bytes.length;
         const sfxBytes = dec.sfxBytes || rawBytes;
-        let customBytes = null;
-        let interleaved = false;
-        let switches = 0;
-        let customSharePct = 100;
-        let interleaveFallback = null;
-        let encodeError = null;
 
-        if (rawBytes === 0) {
-          encodeError = 'Empty article';
-        } else {
-          if (interleaveOriginal && dec.codecHandle > 0) {
-            try {
-              const trace = await this.wasm.interleaveTrace(
-                dec.codecHandle,
-                this.customCodec.handle,
-                dec.bytes,
-                { useEos }
-              );
-              if (token !== this.scanToken) return;
-              customBytes = trace.encoded_bytes;
-              interleaved = true;
-              switches = trace.switches || 0;
-              const totalSyms = trace.total_symbols || 0;
-              const customSyms = trace.codec_symbol_counts?.[1] || 0;
-              customSharePct = totalSyms > 0 ? (customSyms / totalSyms) * 100 : 0;
-            } catch (ilErr) {
-              interleaveFallback = ilErr?.message || 'Incompatible alphabet';
-            }
-          } else if (interleaveOriginal) {
-            interleaveFallback = 'No original archive codec';
-          }
+        const posEnc = await this._encodeWithMode(
+          this.customCodec.handle,
+          useEos,
+          dec,
+          combineMode,
+          thermoTemp,
+          thermoDecay,
+          token
+        );
+        if (!posEnc) return;
 
-          if (!interleaved) {
-            try {
-              const enc = await this.wasm.encode(this.customCodec.handle, dec.bytes, useEos);
-              if (token !== this.scanToken) return;
-              customBytes = enc.bytes.length;
-            } catch (encErr) {
-              encodeError = encErr?.message || 'Encode failed';
-            }
-          }
+        let negBytes = null;
+        let negEncodeError = null;
+        if (negCodec && rawBytes > 0) {
+          const negEnc = await this._encodeWithMode(
+            negCodec.handle,
+            negUseEos,
+            dec,
+            combineMode,
+            thermoTemp,
+            thermoDecay,
+            token
+          );
+          if (!negEnc) return;
+          negBytes = negEnc.encodedBytes;
+          negEncodeError = negEnc.encodeError;
         }
 
+        const customBytes = posEnc.encodedBytes;
+        const encodeError = posEnc.encodeError;
         const hasCustom = customBytes != null && encodeError == null;
+        const hasNegative = hasCustom && negBytes != null && negEncodeError == null;
         const customRatio = hasCustom ? rawBytes / Math.max(1, customBytes) : null;
+        const negRatio = hasNegative ? rawBytes / Math.max(1, negBytes) : null;
         const archiveRatio = rawBytes / Math.max(1, sfxBytes);
         const bitsPerByte = hasCustom ? (customBytes * 8) / Math.max(1, rawBytes) : null;
         const gainPct = hasCustom ? ((sfxBytes - customBytes) / Math.max(1, sfxBytes)) * 100 : -Infinity;
+        const negGainPct = hasNegative ? ((negBytes - customBytes) / Math.max(1, negBytes)) * 100 : -Infinity;
+        const negBitsDelta = hasNegative ? ((negBytes - customBytes) * 8) / Math.max(1, rawBytes) : null;
 
         const row = {
           article: art,
           rawBytes,
           sfxBytes,
           customBytes,
+          negBytes,
+          hasNegative,
           customRatio,
+          negRatio,
           archiveRatio,
           bitsPerByte,
           gainPct,
+          negGainPct,
+          negBitsDelta,
           inTraining,
-          interleaved,
-          switches,
-          customSharePct,
-          interleaveFallback,
+          inNegativeTraining,
+          interleaved: posEnc.interleaved,
+          thermoMixed: posEnc.thermoMixed,
+          switches: posEnc.switches,
+          customSharePct: posEnc.customSharePct,
+          thermoTemp,
+          thermoEntropy: posEnc.thermoEntropy,
+          combineFallback: posEnc.combineFallback,
           encodeError,
+          negEncodeError,
           isMatch: false,
           selected: false,
           userToggled: false,
         };
         if (this.config.matchRule !== 'top-half') {
           row.isMatch = this._evalMatch(row);
-          row.selected = row.isMatch && !row.inTraining;
+          row.selected = row.isMatch && !row.inTraining && !row.inNegativeTraining;
         }
         this._insertScanRowSorted(row);
       } catch (err) {
@@ -876,16 +1340,26 @@ export class CustomCodecWorkshop {
           rawBytes: art.rawBytes ?? 0,
           sfxBytes: art.sfxBytes ?? 0,
           customBytes: null,
+          negBytes: null,
+          hasNegative: false,
           customRatio: null,
+          negRatio: null,
           archiveRatio: null,
           bitsPerByte: null,
           gainPct: -Infinity,
+          negGainPct: -Infinity,
+          negBitsDelta: null,
           inTraining,
+          inNegativeTraining,
           interleaved: false,
+          thermoMixed: false,
           switches: 0,
           customSharePct: 0,
-          interleaveFallback: null,
+          thermoTemp,
+          thermoEntropy: 0,
+          combineFallback: null,
           encodeError: err?.message || 'Decode failed',
+          negEncodeError: null,
           isMatch: false,
           selected: false,
           userToggled: false,
@@ -912,7 +1386,7 @@ export class CustomCodecWorkshop {
     progFill.style.width = '100%';
     progPct.textContent = '100%';
     const matches = this.scanResults.filter((r) => r.isMatch).length;
-    progText.textContent = `Scan complete: ${matches} of ${this.scanResults.length} randomly scanned articles match.`;
+    progText.textContent = `Scan complete: ${matches} of ${this.scanResults.length} randomly scanned articles match${negCodec ? ' (contrastive vs negative codec)' : ''}.`;
     this._renderScanTable();
   }
 
@@ -923,6 +1397,7 @@ export class CustomCodecWorkshop {
   }
 
   _renderBasket() {
+    // Positive sample collection
     const items = [...this.basket.values()];
     const count = items.length;
     const totalRaw = items.reduce((acc, a) => acc + (a.rawBytes || 0), 0);
@@ -957,6 +1432,42 @@ export class CustomCodecWorkshop {
         this.removeArticle(btn.dataset.path);
       });
     });
+
+    // Negative sample collection
+    const negItems = [...this.negativeBasket.values()];
+    const negCount = negItems.length;
+    const negTotalRaw = negItems.reduce((acc, a) => acc + (a.rawBytes || 0), 0);
+    this._q('#cc-neg-basket-meta').textContent = `${negCount} negative article${negCount === 1 ? '' : 's'}${negTotalRaw > 0 ? ` · ~${fmtBytes(negTotalRaw)}` : ''}`;
+    this._q('#cc-clear-neg-basket').disabled = negCount === 0;
+    this._q('#cc-train-neg-btn').disabled = negCount === 0;
+    this._q('#cc-neg-basket-empty').hidden = negCount > 0;
+
+    const negUl = this._q('#cc-neg-basket-list');
+    negUl.innerHTML = negItems
+      .map(
+        (a) => `
+        <li class="basket-item basket-item-neg">
+          <a href="#" class="basket-link" data-path="${escHtml(a.path)}">${escHtml(a.title)}</a>
+          <span class="basket-right">
+            <span class="muted">${a.rawBytes ? fmtBytes(a.rawBytes) : ''}</span>
+            <button type="button" class="chip-rm neg-basket-rm" data-path="${escHtml(a.path)}" title="Remove">&times;</button>
+          </span>
+        </li>`
+      )
+      .join('');
+
+    negUl.querySelectorAll('.basket-link').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        const art = this.negativeBasket.get(el.dataset.path);
+        if (art) this.onOpenArticle?.(art);
+      });
+    });
+    negUl.querySelectorAll('.neg-basket-rm').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.removeNegative(btn.dataset.path);
+      });
+    });
   }
 
   _renderCodecStatus() {
@@ -975,40 +1486,84 @@ export class CustomCodecWorkshop {
       discBtn.disabled = true;
       scanBtn.disabled = true;
       trainBtn.textContent = 'Train Custom Codec';
-      return;
+    } else {
+      const c = this.customCodec;
+      pill.textContent = `Active · v${c.generation}`;
+      pill.className = 'pill pill-green';
+      dlBtn.disabled = false;
+      discBtn.disabled = false;
+      scanBtn.disabled = this.scanning;
+      trainBtn.textContent = 'Re-train on Basket';
+
+      summary.hidden = false;
+      summary.innerHTML = [
+        ['Positive Codec', `v${c.generation}`, c.name],
+        ['Positive Set', `${c.trainedArticleCount} articles`, fmtBytes(c.trainedBytes)],
+        ['Model Size', fmtBytes(c.ecdcBytesLen), `${c.strategy} · n=${c.depth}`],
+        ['Train Time', `${c.trainMs.toFixed(0)} ms`, `${c.encoding}`],
+      ]
+        .map(
+          ([k, v, sub]) =>
+            `<div class="kpi-card"><div class="kpi-label">${escHtml(k)}</div><div class="kpi-val">${escHtml(v)}</div><div class="kpi-sub">${escHtml(sub)}</div></div>`
+        )
+        .join('');
     }
 
-    const c = this.customCodec;
-    pill.textContent = `Active · v${c.generation}`;
-    pill.className = 'pill pill-green';
-    dlBtn.disabled = false;
-    discBtn.disabled = false;
-    scanBtn.disabled = this.scanning;
-    trainBtn.textContent = 'Re-train on Basket';
+    const negPill = this._q('#cc-neg-status-pill');
+    const negSummary = this._q('#cc-neg-codec-summary');
+    const negDlBtn = this._q('#cc-download-neg-btn');
+    const negDiscBtn = this._q('#cc-discard-neg-btn');
+    const negTrainBtn = this._q('#cc-train-neg-btn');
+    const negStale = this._isNegativeCodecStale();
 
-    summary.hidden = false;
-    summary.innerHTML = [
-      ['Version', `v${c.generation}`, c.name],
-      ['Training Set', `${c.trainedArticleCount} articles`, fmtBytes(c.trainedBytes)],
-      ['Model Size', fmtBytes(c.ecdcBytesLen), `${c.strategy} · n=${c.depth}`],
-      ['Train Time', `${c.trainMs.toFixed(0)} ms`, `${c.encoding}`],
-    ]
-      .map(
-        ([k, v, sub]) =>
-          `<div class="kpi-card"><div class="kpi-label">${escHtml(k)}</div><div class="kpi-val">${escHtml(v)}</div><div class="kpi-sub">${escHtml(sub)}</div></div>`
-      )
-      .join('');
+    if (!this.negativeCodec) {
+      negPill.textContent = this.negativeBasket.size > 0 ? `Neg: ${this.negativeBasket.size} Queued` : 'Neg: Not Trained';
+      negPill.className = this.negativeBasket.size > 0 ? 'pill pill-amber' : 'pill pill-muted';
+      negSummary.hidden = true;
+      negDlBtn.disabled = true;
+      negDiscBtn.disabled = true;
+      negTrainBtn.textContent = 'Train Negative Codec';
+    } else {
+      const nc = this.negativeCodec;
+      negPill.textContent = negStale ? `Neg: v${nc.generation} (Stale)` : `Neg: Active · v${nc.generation}`;
+      negPill.className = negStale ? 'pill pill-amber' : 'pill pill-red';
+      negDlBtn.disabled = false;
+      negDiscBtn.disabled = false;
+      negTrainBtn.textContent = negStale ? 'Re-train Negative (Updated)' : 'Re-train Negative Codec';
+
+      negSummary.hidden = false;
+      negSummary.innerHTML = [
+        ['Negative Codec', `v${nc.generation}`, nc.name],
+        ['Negative Set', `${nc.trainedArticleCount} articles`, fmtBytes(nc.trainedBytes)],
+        ['Neg Model Size', fmtBytes(nc.ecdcBytesLen), `${nc.strategy} · n=${nc.depth}`],
+        ['Train Time', `${nc.trainMs.toFixed(0)} ms`, `${nc.encoding}`],
+      ]
+        .map(
+          ([k, v, sub]) =>
+            `<div class="kpi-card kpi-card-neg"><div class="kpi-label">${escHtml(k)}</div><div class="kpi-val">${escHtml(v)}</div><div class="kpi-sub">${escHtml(sub)}</div></div>`
+        )
+        .join('');
+    }
   }
 
   _renderScanTable() {
     const tbody = this._q('#cc-scan-tbody');
     const kpis = this._q('#cc-scan-kpis');
     const addBtn = this._q('#cc-add-matches-btn');
+    const addNegBtn = this._q('#cc-add-negatives-btn');
     const retrainBtn = this._q('#cc-retrain-matches-btn');
+    const retrainNegBtn = this._q('#cc-retrain-negatives-btn');
 
     const totalScanned = this.scanResults.length;
     const filtered = this._getFilteredScanResults();
     const hasFilter = parseTitleFilterTerms(this.config.titleFilter).length > 0;
+    const showNegCols = !!this.negativeCodec || this.scanResults.some((r) => r.hasNegative);
+    const colSpan = showNegCols ? 12 : 10;
+
+    const negSizeTh = this._q('#cc-col-neg-size');
+    const negGainTh = this._q('#cc-col-neg-gain');
+    if (negSizeTh) negSizeTh.hidden = !showNegCols;
+    if (negGainTh) negGainTh.hidden = !showNegCols;
 
     let selectedCount = 0;
     let matchCount = 0;
@@ -1036,13 +1591,17 @@ export class CustomCodecWorkshop {
       selectAllChk.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filtered.length;
     }
     addBtn.disabled = selectedCount === 0;
+    addNegBtn.disabled = selectedCount === 0;
     retrainBtn.disabled = selectedCount === 0;
-    addBtn.textContent = selectedCount > 0 ? `Add Selected (${selectedCount}) to Basket` : 'Add Selected to Basket';
-    retrainBtn.textContent = selectedCount > 0 ? `Re-train on Selected (${selectedCount})` : 'Re-train on Selected Articles';
+    retrainNegBtn.disabled = selectedCount === 0;
+    addBtn.textContent = selectedCount > 0 ? `Add (${selectedCount}) → Pos` : 'Add Selected → Pos';
+    addNegBtn.textContent = selectedCount > 0 ? `Add (${selectedCount}) → Neg` : 'Add Selected → Neg';
+    retrainBtn.textContent = selectedCount > 0 ? `Re-train Pos (${selectedCount})` : 'Re-train Pos on Selected';
+    retrainNegBtn.textContent = selectedCount > 0 ? `Re-train Neg (${selectedCount})` : 'Re-train Neg on Selected';
 
     if (!totalScanned) {
       kpis.hidden = true;
-      tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">${
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;padding:18px">${
         this.scanning
           ? 'Streaming random articles through ecdc.wasm…'
           : 'Train a prototype custom codec above, then run a streaming scan to discover matching articles.'
@@ -1051,17 +1610,22 @@ export class CustomCodecWorkshop {
     }
 
     const avgRatio = encodedCount > 0 ? ratioSum / encodedCount : null;
+    const useNeg = this._usesNegativeScore();
 
     kpis.hidden = false;
     kpis.innerHTML = [
       [
         'Scanned',
         `${totalScanned} articles`,
-        hasFilter ? `${filtered.length} match title filter · ${matchCount} benefit` : `${matchCount} matching`,
+        hasFilter ? `${filtered.length} match title filter · ${matchCount} match` : `${matchCount} matching`,
       ],
       [
-        'Best Gain',
-        best ? `${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%` : '—',
+        useNeg ? 'Best Pos vs Neg' : 'Best Gain',
+        best
+          ? useNeg && best.hasNegative
+            ? `${best.negGainPct >= 0 ? '+' : ''}${best.negGainPct.toFixed(1)}%`
+            : `${best.gainPct >= 0 ? '+' : ''}${best.gainPct.toFixed(1)}%`
+          : '—',
         best ? best.article.title : 'No encodable articles',
       ],
       [
@@ -1072,7 +1636,7 @@ export class CustomCodecWorkshop {
       [
         'Mean Ratio',
         avgRatio != null ? `${fmtNum(avgRatio, 2)}×` : '—',
-        `${selectedCount} selected for re-train`,
+        `${selectedCount} selected`,
       ],
     ]
       .map(
@@ -1083,12 +1647,13 @@ export class CustomCodecWorkshop {
 
     const colHead = this._q('#cc-col-custom-size');
     if (colHead) {
-      const anyInterleaved = this.config.interleaveWithOriginal || this.scanResults.some((r) => r.interleaved);
-      colHead.textContent = anyInterleaved ? 'Interleaved Size' : 'Custom Size';
+      const anyThermo = this.config.combineMode === 'thermo' || this.scanResults.some((r) => r.thermoMixed);
+      const anyInterleaved = this.config.combineMode === 'interleave' || this.scanResults.some((r) => r.interleaved);
+      colHead.textContent = anyThermo ? 'Mixed Size' : anyInterleaved ? 'Interleaved Size' : 'Pos Size';
     }
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">No scanned articles match filter "${escHtml(this.config.titleFilter.trim())}". Click <strong>Start Streaming Scan</strong> to sample matching articles from the archive.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted" style="text-align:center;padding:18px">No scanned articles match filter "${escHtml(this.config.titleFilter.trim())}". Click <strong>Start Streaming Scan</strong> to sample matching articles from the archive.</td></tr>`;
       return;
     }
 
@@ -1098,37 +1663,56 @@ export class CustomCodecWorkshop {
       const r = filtered[i];
       const pathAttr = escHtml(r.article.path);
       const inBasket = this.basket.has(r.article.path);
+      const inNeg = this.negativeBasket.has(r.article.path);
       const hasCustom = !r.encodeError && Number.isFinite(r.gainPct);
       const gainStr = hasCustom ? `${r.gainPct >= 0 ? '+' : ''}${r.gainPct.toFixed(1)}%` : 'N/A';
       const gainCls = hasCustom ? (r.gainPct > 0 ? 'gain-pos' : 'gain-neg') : 'muted';
+      const negGainStr = r.hasNegative
+        ? `${r.negGainPct >= 0 ? '+' : ''}${r.negGainPct.toFixed(1)}%`
+        : '—';
+      const negGainCls = r.hasNegative ? (r.negGainPct > 0 ? 'gain-pos' : 'gain-neg') : 'muted';
       const sizeSub = r.encodeError
         ? `<div class="muted" style="font-size:11px" title="${escHtml(r.encodeError)}">unencodable</div>`
+        : r.thermoMixed
+        ? `<div class="muted" style="font-size:11px" title="Boltzmann thermodynamic mix · mean weight entropy ${r.thermoEntropy.toFixed(2)} bits">${r.customSharePct.toFixed(0)}% custom · T=${r.thermoTemp}</div>`
         : r.interleaved
         ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
-        : r.interleaveFallback
-        ? `<div class="muted" style="font-size:11px" title="${escHtml(r.interleaveFallback)}">standalone</div>`
+        : r.combineFallback
+        ? `<div class="muted" style="font-size:11px" title="${escHtml(r.combineFallback)}">standalone</div>`
         : '';
       const matchPill = r.encodeError
         ? `<span class="pill pill-muted" title="${escHtml(r.encodeError)}">Incompatible</span>`
         : r.isMatch
-        ? '<span class="pill pill-green">Benefit</span>'
+        ? `<span class="pill pill-green">${showNegCols ? 'Pos Match' : 'Benefit'}</span>`
+        : r.hasNegative && r.negGainPct < 0
+        ? '<span class="pill pill-red">Neg Match</span>'
         : '<span class="pill pill-muted">Below</span>';
+      const negSizeCell = showNegCols
+        ? `<td class="num">${r.hasNegative ? fmtBytes(r.negBytes) : '—'}</td>`
+        : '';
+      const negGainCell = showNegCols
+        ? `<td class="num ${negGainCls}"${r.hasNegative ? ` title="Positive saves ${r.negBitsDelta.toFixed(2)} bits/byte vs Negative"` : ''}>${negGainStr}</td>`
+        : '';
       rowsHtml[i] = `
-          <tr class="${r.isMatch ? 'scan-match' : ''}">
+          <tr class="${r.isMatch ? 'scan-match' : r.hasNegative && r.negGainPct < 0 ? 'scan-neg-match' : ''}">
             <td><input type="checkbox" class="scan-chk" data-path="${pathAttr}" ${r.selected ? 'checked' : ''} /></td>
             <td>
               <a href="#" class="scan-art-link" data-path="${pathAttr}"><strong>${escHtml(r.article.title)}</strong></a>
-              ${r.inTraining ? ' <span class="pill pill-muted">Trained</span>' : ''}
+              ${r.inTraining ? ' <span class="pill pill-green">Pos Trained</span>' : ''}
+              ${r.inNegativeTraining ? ' <span class="pill pill-red">Neg Trained</span>' : ''}
             </td>
             <td class="num">${r.rawBytes ? fmtBytes(r.rawBytes) : '—'}</td>
             <td class="num">${r.sfxBytes ? fmtBytes(r.sfxBytes) : '—'}</td>
             <td class="num">${hasCustom ? `<strong>${fmtBytes(r.customBytes)}</strong>` : '—'}${sizeSub}</td>
+            ${negSizeCell}
             <td class="num">${hasCustom ? `<strong>${r.customRatio.toFixed(2)}×</strong>` : '—'}</td>
             <td class="num">${hasCustom ? r.bitsPerByte.toFixed(2) : '—'}</td>
             <td class="num ${gainCls}"${r.encodeError ? ` title="${escHtml(r.encodeError)}"` : ''}>${gainStr}</td>
+            ${negGainCell}
             <td>${matchPill}</td>
-            <td>
-              <button type="button" class="btn small scan-basket-btn" data-path="${pathAttr}">${inBasket ? '✓ In Basket' : '+ Basket'}</button>
+            <td class="scan-action-cell">
+              <button type="button" class="btn small scan-basket-btn${inBasket ? ' active-pos' : ''}" data-path="${pathAttr}" title="Add or remove from positive sample collection">${inBasket ? '✓ Pos' : '+ Pos'}</button>
+              <button type="button" class="btn small scan-neg-btn${inNeg ? ' active-neg' : ''}" data-path="${pathAttr}" title="Add or remove from negative sample collection">${inNeg ? '✓ Neg' : '+ Neg'}</button>
             </td>
           </tr>`;
     }
@@ -1137,8 +1721,8 @@ export class CustomCodecWorkshop {
       const remaining = filtered.length - visibleCount;
       rowsHtml.push(`
         <tr class="scan-more-row">
-          <td colspan="10" style="text-align:center;padding:12px">
-            <span class="muted" style="margin-right:10px">Showing top ${visibleCount} of ${filtered.length} results (sorted by gain)</span>
+          <td colspan="${colSpan}" style="text-align:center;padding:12px">
+            <span class="muted" style="margin-right:10px">Showing top ${visibleCount} of ${filtered.length} results (sorted by ${useNeg ? 'Pos vs Neg margin' : 'gain'})</span>
             <button type="button" class="btn small" id="cc-show-more-btn">Show ${Math.min(DISPLAY_ROWS_STEP, remaining)} more</button>
             <button type="button" class="btn small" id="cc-show-all-btn" style="margin-left:6px">Show all (${filtered.length})</button>
           </td>

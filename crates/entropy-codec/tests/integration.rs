@@ -1546,3 +1546,117 @@ fn interleaved_binary_and_kway_fuzz_roundtrip_and_non_degradation() {
         }
     }
 }
+
+
+#[test]
+fn thermo_mixed_binary_and_kway_fuzz_roundtrip_and_non_degradation() {
+    use entropy_codec::{AlphabetKind, MixtureCoder, ThermoMixConfig, ThermoMixedCodec};
+
+    let corpora: [&[u8]; 4] = [
+        b"The quick brown fox jumps over the lazy dog in natural English prose. ",
+        br#"{"id":42,"ok":true,"tags":["alpha","beta","gamma"],"score":99.5} "#,
+        b"0123456789abcdef0123456789abcdefdeadbeefcafebabe0011223344556677 ",
+        b"ACGTACGTACGTTTTAAACCCGGGACGTACGTACGTTTTAAACCCGGGACGTACGTACGT ",
+    ];
+
+    let train = |corpus: &[u8], strategy: CodeStrategy| {
+        let mut tr = MarkovTrainer::new(MarkovConfig {
+            alphabet: AlphabetKind::Bytes,
+            order: 2,
+            max_states: 128,
+            min_context_count: 1,
+            ..MarkovConfig::default()
+        })
+        .unwrap();
+        tr.feed_bytes(&corpus.repeat(10));
+        let model = tr.build().unwrap();
+        CompiledCodec::compile(
+            &model,
+            CodecConfig::default()
+                .with_strategy(strategy)
+                .with_framing(Framing::EosDelimited),
+        )
+        .unwrap()
+    };
+
+    // 1. Binary Range thermodynamic mixture beats both individual codecs on alternating prose/JSON
+    let r_prose = train(corpora[0], CodeStrategy::Range);
+    let r_json = train(corpora[1], CodeStrategy::Range);
+    let mix_range = ThermoMixedCodec::new(
+        vec![r_prose.clone(), r_json.clone()],
+        ThermoMixConfig::default()
+            .with_framing(Framing::EosDelimited)
+            .with_temperature(1.0)
+            .with_decay(0.96),
+    )
+    .unwrap();
+
+    let mut alternating = Vec::new();
+    for _ in 0..5 {
+        alternating.extend_from_slice(corpora[0]);
+        alternating.extend_from_slice(corpora[1]);
+    }
+    let enc_mix = mix_range.encode_bytes_eos(&alternating).unwrap();
+    assert_eq!(mix_range.decode_bytes_eos(&enc_mix).unwrap(), alternating);
+    let enc_prose = r_prose.encode_bytes_eos(&alternating).unwrap();
+    let enc_json = r_json.encode_bytes_eos(&alternating).unwrap();
+    assert!(
+        enc_mix.len() < enc_prose.len() && enc_mix.len() < enc_json.len(),
+        "thermo range mix ({}) should beat prose ({}) and json ({})",
+        enc_mix.len(),
+        enc_prose.len(),
+        enc_json.len()
+    );
+
+    // 2. 4-way thermodynamic fuzz roundtrip across Range & Arithmetic coders + .ecmc serialization
+    let r4: Vec<CompiledCodec> = corpora
+        .iter()
+        .map(|c| train(c, CodeStrategy::Range))
+        .collect();
+    let a4: Vec<CompiledCodec> = corpora
+        .iter()
+        .map(|c| train(c, CodeStrategy::Arithmetic))
+        .collect();
+
+    let mix4_range = ThermoMixedCodec::new(
+        r4,
+        ThermoMixConfig::default()
+            .with_coder(MixtureCoder::Range)
+            .with_temperature(0.8)
+            .with_decay(0.95),
+    )
+    .unwrap();
+    let mix4_arith = ThermoMixedCodec::new(
+        a4,
+        ThermoMixConfig::default()
+            .with_coder(MixtureCoder::Arithmetic)
+            .with_temperature(1.2)
+            .with_decay(0.98),
+    )
+    .unwrap();
+
+    let mut ecmc_bytes = mix4_range.to_bytes();
+    let reloaded = ThermoMixedCodec::from_bytes(&ecmc_bytes).unwrap();
+    ecmc_bytes[12] ^= 0x55;
+    assert!(ThermoMixedCodec::from_bytes(&ecmc_bytes).is_err());
+
+    let mut rng = Rng(0x7E43_0BAD_CAFE_9999);
+    for _ in 0..20 {
+        let mut payload = Vec::new();
+        let blocks = 1 + rng.range(6);
+        for _ in 0..blocks {
+            let src = corpora[rng.range(4)];
+            let start = rng.range(src.len());
+            let len = 1 + rng.range(src.len() - start);
+            payload.extend_from_slice(&src[start..start + len]);
+        }
+
+        for m in [&reloaded, &mix4_arith] {
+            let enc = m.encode_bytes(&payload).unwrap();
+            assert_eq!(m.decode_bytes_exact(&enc, payload.len()).unwrap(), payload);
+
+            let enc_eos = m.encode_bytes_eos(&payload).unwrap();
+            assert_eq!(m.decode_bytes_eos(&enc_eos).unwrap(), payload);
+        }
+    }
+}

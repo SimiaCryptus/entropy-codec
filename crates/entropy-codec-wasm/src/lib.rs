@@ -13,8 +13,9 @@ use entropy_codec::{
     pack_archive_entries, parse_archive_header, trace_surprisal, trace_word_surprisal,
     AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig, CompiledCodec, Framing,
     HistogramFormat, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, Lz77Config,
-    MarkovConfig, MarkovTrainer, NeuralActivation, NeuralConfig, Tokenizer, WordDictionary,
-    DEFAULT_LENGTH_GOLOMB_K, ECAR_FLAG_EXECUTABLE,
+    MarkovConfig, MarkovTrainer, MixtureCoder, NeuralActivation, NeuralConfig, ThermoMixConfig,
+    ThermoMixedCodec, Tokenizer, WordDictionary, DEFAULT_DECAY, DEFAULT_LENGTH_GOLOMB_K,
+    DEFAULT_TEMPERATURE, ECAR_FLAG_EXECUTABLE,
 };
 
 #[derive(Clone)]
@@ -853,6 +854,110 @@ pub unsafe extern "C" fn ecdc_wasm_interleave_trace(
         );
     }
     json.push_str("]}");
+    set_result(json.into_bytes())
+}
+
+/// Evaluates thermodynamic predictive model mixing of two compatible arithmetic/range codecs
+/// (`handle_a`, `handle_b`) on `input`, returning JSON with `total_symbols`, `encoded_bytes`,
+/// `mixed_bits`, `single_codec_bits`, `mean_weights`, `final_weights`, `mean_weight_entropy`,
+/// `temperature`, and `decay`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_thermo_mix_trace(
+    handle_a: i32,
+    handle_b: i32,
+    in_ptr: *const u8,
+    in_len: usize,
+    use_eos: u32,
+    coder: u32,
+    temperature: f64,
+    decay: f64,
+) -> i32 {
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    let (entry_a, entry_b) = {
+        let st = STATE.lock().unwrap();
+        let Some(a) = st.codecs.get(&handle_a).cloned() else {
+            return set_error("invalid first codec handle");
+        };
+        let Some(b) = st.codecs.get(&handle_b).cloned() else {
+            return set_error("invalid second codec handle");
+        };
+        (a, b)
+    };
+
+    let framing = if use_eos != 0 {
+        Framing::EosDelimited
+    } else {
+        Framing::LengthDeclared
+    };
+    let mix_coder = match coder {
+        1 => MixtureCoder::Range,
+        2 => MixtureCoder::Arithmetic,
+        _ => MixtureCoder::Auto,
+    };
+    let temp = if temperature.is_finite() && temperature > 0.0 {
+        temperature
+    } else {
+        DEFAULT_TEMPERATURE
+    };
+    let dec = if decay.is_finite() && decay > 0.0 && decay <= 1.0 {
+        decay
+    } else {
+        DEFAULT_DECAY
+    };
+
+    let cfg = ThermoMixConfig::default()
+        .with_framing(framing)
+        .with_coder(mix_coder)
+        .with_temperature(temp)
+        .with_decay(dec);
+
+    let mc = match ThermoMixedCodec::new(vec![entry_a.codec, entry_b.codec], cfg) {
+        Ok(c) => c,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let trace = match mc.alphabet() {
+        AlphabetKind::Bytes => mc.trace_bytes(input),
+        AlphabetKind::Utf8 => match std::str::from_utf8(input) {
+            Ok(s) => mc.trace_str(s),
+            Err(_) => return set_error("input is not valid UTF-8"),
+        },
+        AlphabetKind::Tokens { .. } => {
+            let Some(ref bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
+                return set_error("Tokens alphabet requires a loaded BPE tokenizer");
+            };
+            let syms = bpe.encode_bytes(input);
+            mc.trace_symbols(&syms)
+        }
+        AlphabetKind::Words { .. } => mc.trace_words(input),
+    };
+
+    let trace = match trace {
+        Ok(t) => t,
+        Err(e) => return set_error(e.to_string()),
+    };
+
+    let mut json = String::with_capacity(256);
+    let _ = write!(
+        json,
+        "{{\"total_symbols\":{},\"encoded_bytes\":{},\"mixed_bits\":{:.2},\"single_codec_bits\":[{:.2},{:.2}],\"mean_weights\":[{:.6},{:.6}],\"final_weights\":[{:.6},{:.6}],\"mean_weight_entropy\":{:.6},\"temperature\":{:.4},\"decay\":{:.4}}}",
+        trace.total_symbols,
+        trace.encoded_bytes,
+        trace.mixed_bits,
+        trace.single_codec_bits.first().copied().unwrap_or(0.0),
+        trace.single_codec_bits.get(1).copied().unwrap_or(0.0),
+        trace.mean_weights.first().copied().unwrap_or(0.0),
+        trace.mean_weights.get(1).copied().unwrap_or(0.0),
+        trace.final_weights.first().copied().unwrap_or(0.0),
+        trace.final_weights.get(1).copied().unwrap_or(0.0),
+        trace.mean_weight_entropy,
+        trace.temperature,
+        trace.decay,
+    );
     set_result(json.into_bytes())
 }
 
