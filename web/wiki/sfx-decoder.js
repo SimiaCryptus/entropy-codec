@@ -85,6 +85,7 @@ export class WasmSfxDecoder {
     this.wasm = wasm;
     this.codecHandles = new Map(); // codecPath -> { handle, info }
     this.loadingPromises = new Map();
+    this.aliasCache = new Map(); // aliasId -> codecPath
   }
 
   static async init(wasmUrl = '../ecdc.wasm') {
@@ -95,6 +96,7 @@ export class WasmSfxDecoder {
   clearCache() {
     this.codecHandles.clear();
     this.loadingPromises.clear();
+    this.aliasCache.clear();
   }
 
   async loadArchiveCodec(source, codecPath) {
@@ -132,21 +134,29 @@ export class WasmSfxDecoder {
     const parsed = parseSfxBuffer(sfxBytes);
     let codecPath = parsed.codecPath;
     if (!codecPath && parsed.aliasId) {
-      const aliased = source.manifest?.codec_aliases?.[parsed.aliasId];
-      if (aliased) {
-        codecPath =
-          source.manifest?.codec_files?.[aliased] || `codecs/${aliased}.ecdc`;
+      if (this.aliasCache.has(parsed.aliasId)) {
+        codecPath = this.aliasCache.get(parsed.aliasId);
       } else {
-        // Fallback: read the runnable alias wrapper script (`0`, `1`, ...) from the archive
-        try {
-          const wrapperBytes = await source.readBytes(parsed.aliasId);
-          const wrapperText = textDecoder.decode(wrapperBytes);
-          const m = wrapperText.match(
-            /--codec\s+["']?(?:\$\(dirname "\$0"\)\/)?([^\s"']+\.(?:ecdc|ecic))["']?/
-          );
-          if (m) codecPath = m[1];
-        } catch {
-          // Fall through to index.json codecId
+        const aliased = source.manifest?.codec_aliases?.[parsed.aliasId];
+        if (aliased) {
+          codecPath =
+            source.manifest?.codec_files?.[aliased] || `codecs/${aliased}.ecdc`;
+          this.aliasCache.set(parsed.aliasId, codecPath);
+        } else {
+          // Read the runnable alias wrapper script (`0`, `1`, ...) directly from the archive
+          try {
+            const wrapperBytes = await source.readBytes(parsed.aliasId);
+            const wrapperText = textDecoder.decode(wrapperBytes);
+            const m = wrapperText.match(
+              /--codec\s+["']?(?:\$\(dirname "\$0"\)\/)?([^\s"']+\.(?:ecdc|ecic))["']?/
+            );
+            if (m) {
+              codecPath = m[1];
+              this.aliasCache.set(parsed.aliasId, codecPath);
+            }
+          } catch {
+            // Fall through to article.codecId if present
+          }
         }
       }
     }
@@ -183,7 +193,7 @@ export class WasmSfxDecoder {
     );
     const decodeMs = performance.now() - tDec0;
     const text = textDecoder.decode(res.bytes);
-    const codecId = codecPath.split('/').pop().replace(/\.ecdc$/i, '');
+    const codecId = codecPath.split('/').pop().replace(/\.(?:ecdc|ecic)$/i, '');
 
     return {
       text,

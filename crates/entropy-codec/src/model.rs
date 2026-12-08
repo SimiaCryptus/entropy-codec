@@ -144,6 +144,32 @@ impl MarkovTrainer {
         self.feed_symbols(&syms);
     }
 
+    #[inline]
+    fn record_symbol(&mut self, ctx: &[u32], sym: u32, count: u64) {
+        if let Some(entry) = self.contexts.get_mut(ctx) {
+            entry.total += count;
+            *entry.symbols.entry(sym).or_insert(0) += count;
+        } else {
+            let mut entry = RawStateCounts::default();
+            entry.total = count;
+            entry.symbols.insert(sym, count);
+            self.contexts.insert(ctx.to_vec(), entry);
+        }
+    }
+
+    #[inline]
+    fn record_eos(&mut self, ctx: &[u32]) {
+        if let Some(entry) = self.contexts.get_mut(ctx) {
+            entry.total += 1;
+            entry.eos_count += 1;
+        } else {
+            let mut entry = RawStateCounts::default();
+            entry.total = 1;
+            entry.eos_count = 1;
+            self.contexts.insert(ctx.to_vec(), entry);
+        }
+    }
+
     /// Feeds an arbitrary symbol sequence as one training document/record.
     pub fn feed_symbols(&mut self, symbols: &[u32]) {
         self.total_sequences += 1;
@@ -155,9 +181,7 @@ impl MarkovTrainer {
             let max_ctx_len = order.min(i);
             for ctx_len in 0..=max_ctx_len {
                 let ctx = &symbols[i - ctx_len..i];
-                let entry = self.contexts.entry(ctx.to_vec()).or_default();
-                entry.total += 1;
-                *entry.symbols.entry(sym).or_insert(0) += 1;
+                self.record_symbol(ctx, sym, 1);
             }
         }
 
@@ -165,9 +189,7 @@ impl MarkovTrainer {
         let max_ctx_len = order.min(symbols.len());
         for ctx_len in 0..=max_ctx_len {
             let ctx = &symbols[symbols.len() - ctx_len..];
-            let entry = self.contexts.entry(ctx.to_vec()).or_default();
-            entry.total += 1;
-            entry.eos_count += 1;
+            self.record_eos(ctx);
         }
     }
 
@@ -201,9 +223,7 @@ impl MarkovTrainer {
             let max_ctx_len = order.min(i);
             for ctx_len in 0..=max_ctx_len {
                 let ctx = &symbols[i - ctx_len..i];
-                let entry = self.contexts.entry(ctx.to_vec()).or_default();
-                entry.total += 1;
-                *entry.symbols.entry(sym).or_insert(0) += 1;
+                self.record_symbol(ctx, sym, 1);
             }
         }
 
@@ -211,9 +231,7 @@ impl MarkovTrainer {
             let max_ctx_len = order.min(symbols.len());
             for ctx_len in 0..=max_ctx_len {
                 let ctx = &symbols[symbols.len() - ctx_len..];
-                let entry = self.contexts.entry(ctx.to_vec()).or_default();
-                entry.total += 1;
-                entry.eos_count += 1;
+                self.record_eos(ctx);
             }
         }
     }
@@ -249,9 +267,7 @@ impl MarkovTrainer {
             let max_ctx_len = order.min(i);
             for ctx_len in 0..=max_ctx_len {
                 let ctx = &symbols[i - ctx_len..i];
-                let entry = self.contexts.entry(ctx.to_vec()).or_default();
-                entry.total += count;
-                *entry.symbols.entry(sym).or_insert(0) += count;
+                self.record_symbol(ctx, sym, count);
             }
         }
 
@@ -259,9 +275,7 @@ impl MarkovTrainer {
             let max_ctx_len = order.min(symbols.len());
             for ctx_len in 0..=max_ctx_len {
                 let ctx = &symbols[symbols.len() - ctx_len..];
-                let entry = self.contexts.entry(ctx.to_vec()).or_default();
-                entry.total += 1;
-                entry.eos_count += 1;
+                self.record_eos(ctx);
             }
         }
     }

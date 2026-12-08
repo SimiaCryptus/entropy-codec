@@ -288,7 +288,7 @@ ecar em-refine enwik9.ecar -o enwik9-refined.ecar \
 
 1. **Copy once:** Copies `<input.ecar>` to a single working scratch file `<output>.em-work` (cleaned up automatically via RAII guard).
 2. **In-place monotonic-shrink overwrite:** Indexes each `.sfx` slot's `(data_offset, current_len, allocated_capacity)` via seek-scan; on each EM iteration, retrains per-cluster successor `.ecdc` codecs + an optional symbol-level Hard EM `.ecic` bundle, and overwrites any slot in-place whenever `new_sfx.len() < current_len` (guaranteed `<= allocated_capacity`).
-3. **Final compaction:** Prunes unreferenced codecs/aliases, updates `manifest.json` (`em_refined`, `codecs`, `codec_files`, `codec_aliases`), and stream-copies `[data_offset .. data_offset + current_len]` directly into the compacted output `.ecar` with zero slack bytes.
+3. **Final compaction:** Prunes unreferenced codecs/aliases, strips any legacy UI-only `index.json`/`manifest.json` entries, and stream-copies `[data_offset .. data_offset + current_len]` directly into the compacted output `.ecar` with zero slack bytes.
 
 ### 11.2 C-ABI FFI, WebAssembly, Wiki Reader & Studio UI
 

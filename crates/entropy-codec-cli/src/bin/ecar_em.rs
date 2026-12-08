@@ -771,34 +771,35 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             &alias_to_codec,
         )?;
 
-        // Seed 0: general archive-wide order-6 model on the pool
-        let mut gen_slices: Vec<&[u8]> = Vec::new();
+        // Lightweight baseline model (order<=4, 512 states, 1 MB cap) ONLY for ranking
+        // outlier seeds — NOT entered into Gen 1 competition so 1-article seeds aren't starved!
+        let mut base_slices: Vec<&[u8]> = Vec::new();
         let mut acc = 0usize;
+        let base_cap = max_train_bytes.min(1_048_576);
         for (_, plain, _) in &pool_docs {
-            if acc + plain.len() > max_train_bytes && acc > 0 {
+            if acc + plain.len() > base_cap && acc > 0 {
                 break;
             }
-            gen_slices.push(plain.as_slice());
+            base_slices.push(plain.as_slice());
             acc += plain.len();
         }
-        let general_em = train_model_and_compile(
-            &gen_slices,
-            order,
-            max_states.min(2048),
+        let baseline_scorer = train_model_and_compile(
+            &base_slices,
+            order.min(4),
+            512,
             strategy,
             None,
             4,
         )?;
-        cluster_models.push(("general".to_string(), general_em));
 
-        // Track best per-article surprisal across all seeded cluster models (fast, no LZ77!)
+        // Track best per-article surprisal across baseline + picked outlier seeds (fast, no LZ77!)
         let mut best_bits: Vec<f64> = {
             let n_docs = pool_docs.len();
             let chunk_sz = (n_docs + workers - 1) / workers;
             thread::scope(|s| {
                 let mut hs = Vec::new();
                 for chunk in pool_docs.chunks(chunk_sz.max(1)) {
-                    let g_ref = &cluster_models[0].1;
+                    let g_ref = &baseline_scorer;
                     hs.push(s.spawn(move || {
                         chunk
                             .iter()
@@ -813,6 +814,39 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 merged
             })
         };
+
+        // Seed 0 (`general`): pick a balanced ~64 KB sample of typical well-compressed articles
+        // so `general` starts at the EXACT same data scale as each outlier seed in Gen 1!
+        let mut typical_order: Vec<(usize, f64)> = pool_docs
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, plain, _))| plain.len() >= 1024)
+            .map(|(p, (_, plain, _))| (p, best_bits[p] / (plain.len() as f64)))
+            .collect();
+        typical_order.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mid_start = typical_order.len() / 3;
+        let mut general_seed_slices: Vec<&[u8]> = Vec::new();
+        let mut gen_seed_bytes = 0usize;
+        for &(p, _) in typical_order.iter().skip(mid_start) {
+            let plain = pool_docs[p].1.as_slice();
+            if gen_seed_bytes + plain.len() > 65_536 && gen_seed_bytes > 0 {
+                break;
+            }
+            general_seed_slices.push(plain);
+            gen_seed_bytes += plain.len();
+        }
+        if general_seed_slices.is_empty() && !pool_docs.is_empty() {
+            general_seed_slices.push(pool_docs[0].1.as_slice());
+        }
+        let general_em = train_model_and_compile(
+            &general_seed_slices,
+            order,
+            max_states.min(512),
+            strategy,
+            None,
+            2,
+        )?;
+        cluster_models.push(("general".to_string(), general_em));
 
         let mut picked: BTreeSet<usize> = BTreeSet::new();
         for s_idx in 0..effective_seeds {
@@ -840,7 +874,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             let seed_m = train_model_and_compile(
                 &[seed_plain.as_slice()],
                 order,
-                max_states.min(1024),
+                max_states.min(512),
                 strategy,
                 None,
                 2,
@@ -889,7 +923,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
         if !quiet {
             eprintln!(
-                "[seed] initialized {} EM cluster models (1 general + {} outlier seeds) in {:.1}s",
+                "[seed] initialized {} equal-scale EM cluster seeds (1 general + {} outliers) in {:.1}s",
                 cluster_models.len(),
                 cluster_models.len().saturating_sub(1),
                 t_seed.elapsed().as_secs_f64()
@@ -898,9 +932,14 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     }
 
     // 4. Stage B: Fast Surprisal-Clustered Expanding-Sample EM (`2k -> 50k`, 8 generations)
-    //    Partitioning the sample *among the EM clusters themselves* lets every outlier seed
-    //    attract thousands of matching articles and mature into a high-order domain specialist!
-    let mut final_cluster_docs: Vec<(String, Vec<Vec<u8>>)> = Vec::new();
+    //    Gen 1 uses mean-centered surprisal across equal-scale seeds so every outlier seed
+    //    captures its natural domain neighborhood; Gen 2..G use exact raw surprisal!
+    let mut final_cluster_docs: Vec<(String, usize, Vec<Vec<u8>>)> = Vec::new();
+    let mut final_corpus_docs: Vec<Vec<u8>> = Vec::new();
+    let mut final_sample_total = 0usize;
+    let em_train_cap = max_train_bytes.min(1_572_864); // 1.5 MB per cluster during fast EM
+    let em_states = max_states.min(1024);
+
     for gen in 1..=generations {
         if cluster_models.is_empty() {
             break;
@@ -936,37 +975,92 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
         // Parallel fast surprisal E-step across all EM cluster models (~10x faster than LZ77!)
         let n_docs = samp_docs.len();
-        let chunk_sz = (n_docs + workers - 1) / workers;
-        let assign: Vec<(usize, f64, f64)> = thread::scope(|s| {
-            let mut hs = Vec::new();
-            for chunk in samp_docs.chunks(chunk_sz.max(1)) {
-                let cm_ref = &cluster_models;
-                hs.push(s.spawn(move || {
-                    let mut local = Vec::with_capacity(chunk.len());
-                    for (_, plain, _) in chunk {
-                        let base_b = fast_surprisal_bits(&cm_ref[0].1, plain);
-                        let mut best_k = 0usize;
-                        let mut best_b = base_b;
-                        for (k, (_, m)) in cm_ref.iter().enumerate().skip(1) {
-                            let b = fast_surprisal_bits(m, plain);
-                            if b < best_b {
-                                best_b = b;
-                                best_k = k;
-                            }
-                        }
-                        local.push((best_k, best_b, base_b));
-                    }
-                    local
-                }));
-            }
-            let mut merged = Vec::with_capacity(n_docs);
-            for h in hs {
-                merged.extend(h.join().unwrap_or_default());
-            }
-            merged
-        });
-
         let k_cur = cluster_models.len();
+        let chunk_sz = (n_docs + workers - 1) / workers;
+        let assign: Vec<(usize, f64, f64)> = if gen == 1 && k_cur >= 2 {
+            // Gen 1 warm-start: compute full bpb matrix & assign by mean-centered surprisal
+            // so every equal-scale seed captures its genuine nearest-neighbor domain cluster!
+            let bpb_rows: Vec<Vec<f64>> = thread::scope(|s| {
+                let mut hs = Vec::new();
+                for chunk in samp_docs.chunks(chunk_sz.max(1)) {
+                    let cm_ref = &cluster_models;
+                    hs.push(s.spawn(move || {
+                        let mut local = Vec::with_capacity(chunk.len());
+                        for (_, plain, _) in chunk {
+                            let inv = 1.0 / (plain.len().max(1) as f64);
+                            let mut row = Vec::with_capacity(cm_ref.len());
+                            for (_, m) in cm_ref {
+                                row.push(fast_surprisal_bits(m, plain) * inv);
+                            }
+                            local.push(row);
+                        }
+                        local
+                    }));
+                }
+                let mut merged = Vec::with_capacity(n_docs);
+                for h in hs {
+                    merged.extend(h.join().unwrap_or_default());
+                }
+                merged
+            });
+            let mut means = vec![0.0f64; k_cur];
+            for row in &bpb_rows {
+                for (k, &v) in row.iter().enumerate() {
+                    means[k] += v;
+                }
+            }
+            for m in &mut means {
+                *m /= n_docs.max(1) as f64;
+            }
+            bpb_rows
+                .iter()
+                .enumerate()
+                .map(|(dp, row)| {
+                    let raw_len = samp_docs[dp].1.len() as f64;
+                    let base_b = row[0] * raw_len;
+                    let mut best_k = 0usize;
+                    let mut best_centered = f64::INFINITY;
+                    for (k, &v) in row.iter().enumerate() {
+                        let centered = v - means[k];
+                        if centered < best_centered {
+                            best_centered = centered;
+                            best_k = k;
+                        }
+                    }
+                    (best_k, row[best_k] * raw_len, base_b)
+                })
+                .collect()
+        } else {
+            thread::scope(|s| {
+                let mut hs = Vec::new();
+                for chunk in samp_docs.chunks(chunk_sz.max(1)) {
+                    let cm_ref = &cluster_models;
+                    hs.push(s.spawn(move || {
+                        let mut local = Vec::with_capacity(chunk.len());
+                        for (_, plain, _) in chunk {
+                            let base_b = fast_surprisal_bits(&cm_ref[0].1, plain);
+                            let mut best_k = 0usize;
+                            let mut best_b = base_b;
+                            for (k, (_, m)) in cm_ref.iter().enumerate().skip(1) {
+                                let b = fast_surprisal_bits(m, plain);
+                                if b < best_b {
+                                    best_b = b;
+                                    best_k = k;
+                                }
+                            }
+                            local.push((best_k, best_b, base_b));
+                        }
+                        local
+                    }));
+                }
+                let mut merged = Vec::with_capacity(n_docs);
+                for h in hs {
+                    merged.extend(h.join().unwrap_or_default());
+                }
+                merged
+            })
+        };
+
         let mut cluster_pos: Vec<Vec<usize>> = vec![Vec::new(); k_cur];
         let mut total_raw = 0usize;
         let mut total_base_bits = 0.0f64;
@@ -992,12 +1086,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             }
         }
 
-        // Parallel M-step: retrain each surviving cluster at full `order`
-        let em_states = if gen == generations {
-            max_states
-        } else {
-            max_states.min(2048)
-        };
+        // Parallel M-step: retrain each surviving cluster at full `order` with fast EM budget
         let retrained: Vec<(String, Result<CompiledCodec, String>)> = thread::scope(|s| {
             let mut hs = Vec::new();
             for (tag, pos_list) in &train_jobs {
@@ -1007,7 +1096,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     let mut acc = 0usize;
                     for &dp in pos_list {
                         let b = samp_ref[dp].1.as_slice();
-                        if acc + b.len() > max_train_bytes && acc > 0 {
+                        if acc + b.len() > em_train_cap && acc > 0 {
                             break;
                         }
                         slices.push(b);
@@ -1031,7 +1120,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             }
         }
 
-        // Cross-codec PCA redundancy check & deduplication (cos > 0.97 in PC loading space)
+        // Cross-codec PCA redundancy check & deduplication (cos > 0.985 in PC loading space)
         let mut pca_deduped = 0usize;
         let mut pca_dim95 = 0usize;
         let mut pc1_pct = 0.0f64;
@@ -1058,7 +1147,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     pc1_pct = pca.explained_variance_ratio.first().copied().unwrap_or(0.0) * 100.0;
                     pc2_pct = pca.explained_variance_ratio.get(1).copied().unwrap_or(0.0) * 100.0;
                     let rank = pca.rank();
-                    if rank >= 1 {
+                    if rank >= 1 && gen >= 2 {
                         let mut keep = vec![true; next_models.len()];
                         for a in 0..next_models.len() {
                             if !keep[a] {
@@ -1079,7 +1168,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                                     continue;
                                 }
                                 let dot: f64 = la.iter().zip(lb.iter()).map(|(&x, &y)| x * y).sum();
-                                if dot / (na * nb) > 0.975 {
+                                if dot / (na * nb) > 0.985 {
                                     keep[b] = false;
                                     pca_deduped += 1;
                                 }
@@ -1134,8 +1223,10 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         }
 
         if gen == generations {
-            // Save final cluster training docs (capped at max_train_bytes per cluster) for full LZ77 compilation
+            // Save final cluster training docs (capped at max_train_bytes per cluster)
+            // plus a full-corpus sample for the order-N replacement codec.
             final_cluster_docs.clear();
+            final_sample_total = n_docs;
             for ((tag, _), pos_list) in next_models.iter().zip(next_job_positions.iter()) {
                 let mut docs_vec = Vec::new();
                 let mut acc = 0usize;
@@ -1147,14 +1238,24 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     docs_vec.push(d.clone());
                     acc += d.len();
                 }
-                final_cluster_docs.push((tag.clone(), docs_vec));
+                final_cluster_docs.push((tag.clone(), pos_list.len(), docs_vec));
+            }
+            final_corpus_docs.clear();
+            let mut c_acc = 0usize;
+            for (_, plain, _) in &samp_docs {
+                if c_acc + plain.len() > max_train_bytes && c_acc > 0 {
+                    break;
+                }
+                final_corpus_docs.push(plain.clone());
+                c_acc += plain.len();
             }
         }
 
         cluster_models = next_models;
     }
 
-    // 4b. Compile mature order-6, max_states (4096) cluster codecs with 64K LZ77
+    // 4b. Compile mature order-6 cluster codecs with MDL-adaptive state budgets + 64K LZ77
+    //     + a full-corpus order-6 general replacement codec
     //     + PCA-guided multi-way InterleavedCodec (.ecic) with 64K orthogonal LZ77!
     let mut new_apply_candidates: Vec<(String, Option<CompiledCodec>)> = Vec::new();
     let lz_cfg_opt = if use_lz77 { Some(high_ratio_lz77()) } else { None };
@@ -1163,37 +1264,60 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         let t_comp = Instant::now();
         if !quiet {
             eprintln!(
-                "[compile] compiling {} mature order-{} ({} states, lz77={}) cluster codecs in parallel...",
+                "[compile] compiling {} mature order-{} cluster codecs + 1 full-corpus codec (max_states={}, lz77={}) in parallel...",
                 final_cluster_docs.len(),
                 order,
                 max_states,
                 use_lz77
             );
         }
-        let compiled_clusters: Vec<(String, Result<CompiledCodec, String>)> = thread::scope(|s| {
-            let mut hs = Vec::new();
-            for (tag, docs_vec) in &final_cluster_docs {
-                hs.push(s.spawn(move || {
-                    let slices: Vec<&[u8]> = docs_vec.iter().map(|v| v.as_slice()).collect();
-                    let res = train_model_and_compile(
-                        &slices,
-                        order,
-                        max_states,
-                        strategy,
-                        lz_cfg_opt,
-                        3,
-                    );
-                    (tag.clone(), res)
-                }));
-            }
-            hs.into_iter()
-                .map(|h| h.join().expect("compile worker panicked"))
-                .collect()
-        });
-
-        for ((tag, res), (_, surp_model)) in
-            compiled_clusters.into_iter().zip(cluster_models.iter())
+        // Build compilation jobs: (tag, target_states, docs_ref, surprisal_model_opt)
+        let mut comp_jobs: Vec<(String, usize, &[Vec<u8>], Option<CompiledCodec>)> = Vec::new();
+        for ((tag, count, docs_vec), (_, surp_m)) in
+            final_cluster_docs.iter().zip(cluster_models.iter())
         {
+            let share = (*count as f64) / (final_sample_total.max(1) as f64);
+            let target_states = if share >= 0.25 {
+                max_states
+            } else if share >= 0.10 {
+                (max_states / 2).max(512)
+            } else {
+                (max_states / 4).max(512)
+            };
+            comp_jobs.push((tag.clone(), target_states, docs_vec.as_slice(), Some(surp_m.clone())));
+        }
+        if !final_corpus_docs.is_empty() && final_cluster_docs.len() >= 2 {
+            comp_jobs.push((
+                "corpus".to_string(),
+                max_states,
+                final_corpus_docs.as_slice(),
+                None,
+            ));
+        }
+
+        let compiled_clusters: Vec<(String, usize, Option<CompiledCodec>, Result<CompiledCodec, String>)> =
+            thread::scope(|s| {
+                let mut hs = Vec::new();
+                for (tag, target_states, docs_slice, surp_opt) in comp_jobs {
+                    hs.push(s.spawn(move || {
+                        let slices: Vec<&[u8]> = docs_slice.iter().map(|v| v.as_slice()).collect();
+                        let res = train_model_and_compile(
+                            &slices,
+                            order,
+                            target_states,
+                            strategy,
+                            lz_cfg_opt,
+                            3,
+                        );
+                        (tag, target_states, surp_opt, res)
+                    }));
+                }
+                hs.into_iter()
+                    .map(|h| h.join().expect("compile worker panicked"))
+                    .collect()
+            });
+
+        for (tag, target_states, surp_opt, res) in compiled_clusters {
             if let Ok(c) = res {
                 let cid = format!("{run_prefix}-o{order}-{tag}");
                 if uses_compact_aliases && !codec_to_alias.contains_key(&cid) {
@@ -1202,13 +1326,22 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     alias_to_codec.insert(alias.clone(), cid.clone());
                     codec_to_alias.insert(cid.clone(), alias);
                 }
+                let model_kb = c.to_bytes().len() as f64 / 1024.0;
+                if !quiet {
+                    eprintln!(
+                        "  [compile] {} ({} states, {:.1} KB)",
+                        cid, target_states, model_kb
+                    );
+                }
+                // If no EM surprisal model was paired (e.g., full-corpus), use `c` itself for scoring
+                let surp_for_apply = surp_opt.or_else(|| Some(c.clone()));
                 codecs.insert(cid.clone(), CodecSlot::Single(c));
-                new_apply_candidates.push((cid, Some(surp_model.clone())));
+                new_apply_candidates.push((cid, surp_for_apply));
             }
         }
         if !quiet {
             eprintln!(
-                "  [compile] ready {} cluster codecs in {:.1}s",
+                "  [compile] ready {} codecs in {:.1}s",
                 new_apply_candidates.len(),
                 t_comp.elapsed().as_secs_f64()
             );
@@ -1359,11 +1492,17 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                             let mut best_sfx: Option<Vec<u8>> = None;
                             let mut best_payload: Option<Vec<u8>> = None;
 
-                            // Test top-2 cluster codecs + any PCA multi-way .ecic
+                            // Test top-2 cluster codecs + any PCA multi-way .ecic (only on >= 2 KB files
+                            // where interleaved regime-switching overhead can pay off)
                             let try_ids = scored
                                 .into_iter()
                                 .map(|(ci, _)| cands_ref[ci].0.as_str())
-                                .chain(multi_ref.iter().map(|s| s.as_str()));
+                                .chain(
+                                    multi_ref
+                                        .iter()
+                                        .filter(|_| plain.len() >= 2048)
+                                        .map(|s| s.as_str()),
+                                );
 
                             for cid in try_ids {
                                 let cand_codec = &codecs_ref[cid];
@@ -1574,55 +1713,14 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     }
 
     let mut copy_buf = vec![0u8; 256 * 1024];
+    let mut stripped_json_bytes: u64 = 0;
+    let mut stripped_json_names: Vec<&str> = Vec::new();
     for pt in &passthrough {
-        if pt.name == "manifest.json" {
-            let mut m_json = String::from("{\n");
-            m_json.push_str("  \"em_refined\": true,\n");
-            m_json.push_str(&format!("  \"em_generations\": {},\n", generations));
-            m_json.push_str(&format!("  \"em_seeds\": {effective_seeds},\n"));
-            m_json.push_str(&format!("  \"em_overwrites\": {total_overwrites},\n"));
-            m_json.push_str(&format!("  \"em_bytes_saved\": {total_saved_bytes},\n"));
-            m_json.push_str(&format!("  \"files_written\": {},\n", sfx_slots.len()));
-            m_json.push_str(&format!(
-                "  \"total_sfx_bytes\": {},\n",
-                sfx_slots.iter().map(|s| s.current_len).sum::<usize>()
-            ));
-            m_json.push_str("  \"codecs\": [");
-            for (idx, cid) in surviving_cids.iter().enumerate() {
-                if idx > 0 {
-                    m_json.push_str(", ");
-                }
-                m_json.push_str(&format!("\"{cid}\""));
-            }
-            m_json.push_str("],\n  \"codec_files\": {");
-            for (idx, cid) in surviving_cids.iter().enumerate() {
-                if idx > 0 {
-                    m_json.push_str(", ");
-                }
-                m_json.push_str(&format!("\"{cid}\": \"codecs/{cid}{}\"", codecs[cid].ext()));
-            }
-            m_json.push_str("},\n  \"codec_aliases\": {");
-            let mut first_a = true;
-            for cid in &surviving_cids {
-                if let Some(alias) = codec_to_alias.get(cid) {
-                    if !first_a {
-                        m_json.push_str(", ");
-                    }
-                    first_a = false;
-                    m_json.push_str(&format!("\"{alias}\": \"{cid}\""));
-                }
-            }
-            m_json.push_str("}\n}\n");
-            let m_bytes = m_json.as_bytes();
-            let rec_hdr = encode_archive_record_header(
-                &final_name_codec,
-                &pt.name,
-                m_bytes.len() as u64,
-                false,
-            )
-            .map_err(|e| e.to_string())?;
-            writer.write_all(&rec_hdr).map_err(|e| e.to_string())?;
-            writer.write_all(m_bytes).map_err(|e| e.to_string())?;
+        // Strip legacy UI-only JSON manifests/indexes; .ecar readers page through the archive
+        // directly and build an in-memory file index from the entropy-coded record headers.
+        if pt.name == "manifest.json" || pt.name == "index.json" {
+            stripped_json_bytes += pt.data_len;
+            stripped_json_names.push(pt.name.as_str());
             continue;
         }
         let rec_hdr = encode_archive_record_header(
@@ -1645,6 +1743,14 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             writer.write_all(&copy_buf[..n]).map_err(|e| e.to_string())?;
             rem -= n as u64;
         }
+    }
+
+    if !quiet && !stripped_json_names.is_empty() {
+        eprintln!(
+            "  [compact] stripped legacy JSON ({}) -> saved {:.2} MB",
+            stripped_json_names.join(", "),
+            stripped_json_bytes as f64 / 1e6
+        );
     }
 
     writer.flush().map_err(|e| format!("Flush error: {e}"))?;

@@ -13,7 +13,7 @@ Two-stage single-pass streaming workflow (enabled by default; disable with `--no
      capturing archive-specific syntax (e.g. Wikipedia `{{cite web|`, `[[Category:`, `<ref>`).
   4. Packages ONLY the archive-specific `.ecdc` codecs into `codecs/` inside `.ecdc.tar`,
      encodes the buffered sample + streams the rest of the archive in parallel across all
-     CPU cores, writing executable `#!` `.sfx` files and a final `manifest.json`.
+     CPU cores, writing executable `#!` `.sfx` files into `.ecar` (or `.tar`).
 
 Untarring and executing any `.sfx` file decompresses the exact original file to stdout.
 
@@ -1363,7 +1363,8 @@ def main():
             sample_names = [f"codecs/{c['id']}{c.get('ext', '.ecdc')}" for c in bank]
             if not args.full_shebang:
                 sample_names.extend(codec_aliases.keys())
-            sample_names.extend(["index.json", "redirects.json", "manifest.json"])
+            if redirects:
+                sample_names.append("redirects.json")
             for kind, meta, _ in bootstrap_files:
                 sample_names.append(entry_name_for(kind, meta))
             name_codec_bytes = train_ecar_name_codec(
@@ -1454,18 +1455,15 @@ def main():
             if worker_error:
                 raise worker_error[0]
 
-            # 3. Write compact index.json (for exploded URL hosting & instant browser search)
-            idx_bytes = json.dumps(index_entries, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-            write_archive_entry(out_arch, "index.json", idx_bytes, 0o644, now_ts)
-
-            # 3b. Write separate redirects.json manifest (stripped from dataset & index)
+            # 3. Write redirects.json if redirects were stripped
             if redirects:
                 redir_bytes = json.dumps(redirects, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
                 write_archive_entry(out_arch, "redirects.json", redir_bytes, 0o644, now_ts)
 
-            # 4. Append manifest.json at the end of the archive
+            # 4. Only embed legacy JSON index/manifest in non-.ecar (.tar) archives;
+            #    .ecar readers page through the archive directly and build an in-memory index.
             elapsed = max(1e-6, time.perf_counter() - t_start)
-            manifest = {
+            summary = {
                 "source": args.input,
                 "input_mode": mode,
                 "output_format": "ecar" if is_ecar else "tar",
@@ -1487,13 +1485,16 @@ def main():
                 "verified": args.verify,
                 "codec_wins": dict(win_counts),
             }
-            m_bytes = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
-            write_archive_entry(out_arch, "manifest.json", m_bytes, 0o644, now_ts)
+            if not is_ecar:
+                idx_bytes = json.dumps(index_entries, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                write_archive_entry(out_arch, "index.json", idx_bytes, 0o644, now_ts)
+                m_bytes = (json.dumps(summary, indent=2) + "\n").encode("utf-8")
+                write_archive_entry(out_arch, "manifest.json", m_bytes, 0o644, now_ts)
 
         out_bytes = os.path.getsize(out_path)
-        manifest["output_bytes"] = out_bytes
-        manifest["overall_ratio"] = round(total_raw / max(1, out_bytes), 4)
-        print(json.dumps(manifest, indent=2))
+        summary["output_bytes"] = out_bytes
+        summary["overall_ratio"] = round(total_raw / max(1, out_bytes), 4)
+        print(json.dumps(summary, indent=2))
     finally:
         free_bank(ffi, bank)
 

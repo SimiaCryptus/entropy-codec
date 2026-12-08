@@ -335,14 +335,14 @@ function collectArchiveCodecs({ entries, manifest, articles }) {
   const add = (raw) => {
     if (!raw) return;
     const str = String(raw).replace(/^\.\//, '');
-    const isPath = str.includes('/') || str.endsWith('.ecdc');
-    const path = isPath ? (str.endsWith('.ecdc') ? str : `${str}.ecdc`) : `codecs/${str}.ecdc`;
-    const id = path.split('/').pop().replace(/\.ecdc$/i, '');
+    const isPath = str.includes('/') || /\.(?:ecdc|ecic)$/i.test(str);
+    const path = isPath ? (/\.(?:ecdc|ecic)$/i.test(str) ? str : `${str}.ecdc`) : `codecs/${str}.ecdc`;
+    const id = path.split('/').pop().replace(/\.(?:ecdc|ecic)$/i, '');
     if (id && !map.has(id)) map.set(id, { id, path });
   };
   if (entries) {
     for (const key of entries.keys()) {
-      if (key.startsWith('codecs/') && key.endsWith('.ecdc')) add(key);
+      if (key.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(key)) add(key);
     }
   }
   if (Array.isArray(manifest?.codecs)) {
@@ -415,77 +415,78 @@ export class EcarBlobSource {
     let offset = hdrInfo.records_offset;
     let count = 0;
     let lastReport = 0;
+    let codecCount = 0;
+
+    // Page through the `.ecar` file in 4 MiB chunks to build the in-memory file index
+    // directly from the entropy-coded record headers (no JSON manifest/index required).
+    const PAGE_SIZE = 4 * 1024 * 1024;
+    let pageStart = 0;
+    let pageEnd = 0;
+    let pageBuf = null;
+
+    const ensurePage = async (pos, minBytes) => {
+      if (pageBuf && pos >= pageStart && pos + minBytes <= pageEnd) {
+        return;
+      }
+      const end = Math.min(totalSize, pos + Math.max(PAGE_SIZE, minBytes));
+      pageBuf = new Uint8Array(await this.file.slice(pos, end).arrayBuffer());
+      pageStart = pos;
+      pageEnd = end;
+    };
 
     try {
       while (offset < totalSize) {
-        // Read enough bytes for the record header (flags + varint + encoded name + varint)
-        const peekLen = Math.min(totalSize - offset, 2048);
-        let peek = new Uint8Array(await this.file.slice(offset, offset + peekLen).arrayBuffer());
-        const flags = peek[0];
-        const v1 = decodeVarintU64(peek, 1);
+        // Ensure at least 2 KiB (or remaining bytes) are buffered in the current page
+        const availNeeded = Math.min(totalSize - offset, 2048);
+        await ensurePage(offset, availNeeded);
+
+        let rel = offset - pageStart;
+        const flags = pageBuf[rel];
+        const v1 = decodeVarintU64(pageBuf, rel + 1);
         const encNameLen = v1.val;
         const encNameEnd = v1.next + encNameLen;
 
-        if (encNameEnd + 10 > peek.length && offset + encNameEnd + 10 <= totalSize) {
-          const need = Math.min(totalSize - offset, encNameEnd + 16);
-          peek = new Uint8Array(await this.file.slice(offset, offset + need).arrayBuffer());
+        // Handle unusually long encoded filenames that straddle the page boundary
+        if (encNameEnd + 10 > pageBuf.length && offset + (encNameEnd - rel) + 10 <= totalSize) {
+          const need = Math.min(totalSize - offset, (encNameEnd - rel) + 16);
+          await ensurePage(offset, need);
+          rel = offset - pageStart;
+          const v1b = decodeVarintU64(pageBuf, rel + 1);
+          const encNameEndB = v1b.next + v1b.val;
+          const encName = pageBuf.subarray(v1b.next, encNameEndB);
+          const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
+          const v2 = decodeVarintU64(pageBuf, encNameEndB);
+          const dataLen = v2.val;
+          const dataOffset = offset + (v2.next - rel);
+          offset = dataOffset + dataLen;
+          this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
+          if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
+        } else {
+          const encName = pageBuf.subarray(v1.next, encNameEnd);
+          const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
+          const v2 = decodeVarintU64(pageBuf, encNameEnd);
+          const dataLen = v2.val;
+          const dataOffset = offset + (v2.next - rel);
+          offset = dataOffset + dataLen;
+          this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
+          if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
         }
 
-        const encName = peek.subarray(v1.next, encNameEnd);
-        const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
-        const v2 = decodeVarintU64(peek, encNameEnd);
-        const dataLen = v2.val;
-        const dataOffset = offset + v2.next;
-        offset = dataOffset + dataLen;
-
-        this.entries.set(name, {
-          name,
-          offset: dataOffset,
-          size: dataLen,
-          exec: (flags & 1) !== 0,
-        });
         count++;
         const now = performance.now();
-        if (onProgress && (count % 1000 === 0 || now - lastReport > 120)) {
+        if (onProgress && (count % 2000 === 0 || now - lastReport > 100)) {
           lastReport = now;
           onProgress({ scanned: count, offset, totalSize });
+          // Yield briefly so the browser can paint progress updates during fast paging
+          await new Promise((r) => setTimeout(r, 0));
         }
       }
     } finally {
       this.wasm.ecarFreeCodec(nameCodecHandle);
+      pageBuf = null;
     }
 
     if (onProgress) onProgress({ scanned: count, offset: totalSize, totalSize });
-
-    if (this.entries.has('manifest.json')) {
-      try {
-        const mBytes = await this.readBytes('manifest.json');
-        this.manifest = JSON.parse(textDecoder.decode(mBytes));
-      } catch {
-        this.manifest = null;
-      }
-    }
-
-    if (this.entries.has('index.json')) {
-      const idxBytes = await this.readBytes('index.json');
-      const rows = JSON.parse(textDecoder.decode(idxBytes));
-      for (const row of rows) {
-        const [title, path, rawBytes, sfxBytes, codecId] = row;
-        const normPath = String(path).replace(/^\.\//, '');
-        const art = { title, path: normPath, rawBytes, sfxBytes, codecId };
-        this.articles.push(art);
-        this.titleMap.set(normalizeTitleKey(title), art);
-      }
-    } else {
-      for (const [name, entry] of this.entries.entries()) {
-        if (name.endsWith('.sfx')) {
-          const title = titleFromPath(name);
-          const art = { title, path: name, rawBytes: null, sfxBytes: entry.size, codecId: null };
-          this.articles.push(art);
-          this.titleMap.set(normalizeTitleKey(title), art);
-        }
-      }
-    }
 
     if (this.entries.has('redirects.json')) {
       try {
@@ -498,10 +499,25 @@ export class EcarBlobSource {
 
     return {
       articleCount: this.articles.length,
-      codecCount: [...this.entries.keys()].filter((k) => k.startsWith('codecs/') && k.endsWith('.ecdc')).length,
+      codecCount,
       redirectCount: this.redirects.size,
-      manifest: this.manifest,
+      manifest: null,
     };
+  }
+
+  _indexRecord(name, dataOffset, dataLen, exec) {
+    this.entries.set(name, {
+      name,
+      offset: dataOffset,
+      size: dataLen,
+      exec,
+    });
+    if (name.endsWith('.sfx')) {
+      const title = titleFromPath(name);
+      const art = { title, path: name, rawBytes: null, sfxBytes: dataLen, codecId: null };
+      this.articles.push(art);
+      this.titleMap.set(normalizeTitleKey(title), art);
+    }
   }
 
   async readBytes(path) {

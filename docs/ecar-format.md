@@ -62,8 +62,7 @@ codecs/archive-markov-o2-range-lz77-o3.ecdc
 ...
 0, 1, 2, ...                                       # Compact executable shell wrappers (decode / interleave-decode)
 articles/<aa>/<Title>__<page_id>.sfx               # Self-extracting article files (#!../../<alias>)
-index.json                                         # Article title -> path/size/codec catalog
-manifest.json                                      # Retraining stats, PCA dim95, codec_files, alias map
+redirects.json                                     # Optional Wikipedia redirect map (if redirects were stripped)
 ```
 
 > **Interleaved EM options in `rewrite_archive.py`:** By default, `rewrite_archive.py` also trains a symbol-level Hard EM interleaved + orthogonal LZ77 `.ecic` bundle alongside the single-codec cluster bank (and computes cross-codec PCA `effective_dim_95`). Control this with `--interleave-max-k <K>`, `--interleave-em-iters <N>`, `--interleave-no-lz77`, or disable with `--no-interleave`.
@@ -125,11 +124,11 @@ How `ecar em-refine` avoids rewriting the entire archive on every iteration:
 1. **Copy once:** Copies `<input.ecar>` to a single working scratch file `<output>.em-work` (automatically removed on exit).
 2. **Seek-scan index:** Indexes every `.sfx` entry's `(data_offset, current_len, allocated_capacity)` without buffering payloads in RAM.
 3. **In-place monotonic-shrink overwrite:** Each EM iteration decodes `.sfx` entries to cluster plaintext, retrains per-cluster successor `.ecdc` codecs plus an optional symbol-level Hard EM interleaved `.ecic` bundle (with orthogonal LZ77), and—whenever `new_sfx.len() < current_len` (mathematically guaranteed `<= allocated_capacity`)—seeks directly to `data_offset` and overwrites that slot in-place.
-4. **Final compaction:** Prunes unreferenced codecs/aliases, updates `manifest.json` (`em_refined`, `codecs`, `codec_files`, `codec_aliases`), and stream-copies each entry's exact `[data_offset .. data_offset + current_len]` bytes into `<output.ecar>` with zero slack bytes.
+4. **Final compaction:** Prunes unreferenced codecs/aliases, strips any legacy UI-only `index.json`/`manifest.json` entries, and stream-copies each entry's exact `[data_offset .. data_offset + current_len]` bytes into `<output.ecar>` with zero slack bytes.
 
 ### 1.7 Browse Locally in the WebAssembly UI or Deploy to Static Hosting
 
-- **Local offline browsing (`.ecar` or `.ecdc.tar`)**: Open `web/wiki/` (or `https://ecdc.cognotik.com/wiki/`) and drag-and-drop `enwik9.ecar` onto the page. The browser uses `EcarBlobSource` over zero-copy `File.slice()`—it reads only the embedded filename codec and compact record headers without loading payloads into RAM, then decodes both `.ecdc` and `.ecic` (v1/v2 with orthogonal LZ77) articles on demand in `ecdc.wasm`.
+- **Local offline browsing (`.ecar` or `.ecdc.tar`)**: Open `web/wiki/` (or `https://ecdc.cognotik.com/wiki/`) and drag-and-drop `enwik9.ecar` onto the page. The browser uses `EcarBlobSource` over buffered 4 MiB `File.slice()` pages—it reads the embedded filename codec and pages through the compact record headers to build the in-memory file/article index directly (no `index.json` or `manifest.json` needed), then decodes both `.ecdc` and `.ecic` (v1/v2 with orthogonal LZ77) articles on demand in `ecdc.wasm`.
 - **Packing/unpacking arbitrary `.ecar` archives in the browser**: Open the Studio UI (`web/index.html`) and switch to **Tab 8: Archive (.ecar)** (or **Tab 9: Multi-Codec Lab** for interactive PCA, joint optimization, and masked EM).
 - **Static website deployment**: `./deploy.sh` builds `web/ecdc.wasm`, uploads `web/` + `library/` (both `.ecdc` and `.ecic`), unpacks `./enwik9.ecar`, and syncs exploded articles to S3 under `wiki/data/`. Pass `./deploy.sh --rebuild-wiki` (with `WIKI_SOURCE=./enwik9.zip`) to rebuild `enwik9.ecar` via `rewrite_archive.py` before deploying.
 
