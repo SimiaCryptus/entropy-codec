@@ -35,23 +35,24 @@ Measured on `enwik9.ecar` (`157,499` independently compressed `.sfx` Wikipedia a
 
 | Component | Bytes | MB | Share |
 |---|---:|---:|---:|
-| `.sfx` article payloads (`157,499` files) | 247,304,746 | 247.30 MB | 85.33% |
-| Embedded codec models (`2` files: `o6-corpus` + `o6-general`) | 18,782,494 | 18.78 MB | 6.48% |
-| Container overhead (`.ecar` header + entropy-coded names + 2 aliases) | 3,822,540 | 3.82 MB | 1.32% |
-| Auxiliary metadata (`index.json` + `redirects.json` + `manifest.json`) | 19,925,236 | 19.93 MB | 6.87% |
-| **Total `.ecar` archive (pre-JSON strip)** | **289,835,016** | **289.84 MB** | **100.00%** |
-| **Total `.ecar` archive (after stripping 17.06 MB legacy JSON)** | **~272,774,000** | **~272.77 MB** | — |
+| `.sfx` article payloads (`157,499` files) | 247,304,746 | 247.30 MB | 90.66% |
+| Embedded codec models (`2` files: `o6-corpus` + `o6-general`) | 18,782,494 | 18.78 MB | 6.89% |
+| Container overhead (`.ecar` header + entropy-coded names + 2 aliases) | 3,822,502 | 3.82 MB | 1.40% |
+| Auxiliary metadata (`redirects.json`) | 2,864,033 | 2.86 MB | 1.05% |
+| **Total `.ecar` archive** | **272,773,775** | **272.77 MB** | **100.00%** |
 
 ### 2.2 Compression & Random-Access Performance
 
 - **Raw article plaintext (5,000-article sample estimate)**: `868,694,270` bytes (`868.69 MB`)
 - **Payload-only compression**: **`3.513×`** (`2.277 bpc` on article plaintext)
-- **Whole-archive compression (vs. article plaintext)**: **`2.997×`** (`2.669 bpc`, or **`3.185×` / `2.512 bpc`** after stripping legacy `index.json`/`manifest.json`)
-- **Archive index scan (`seek` headers only)**: **`1.15 s`** for `157,506` records
-- **Codec bank cold-load**: **`170.8 ms`** (`2` codecs, `~18.78 MB` RAM)
+- **Whole-archive compression (vs. article plaintext)**: **`3.185×`** (`2.512 bpc`)
+- **Archive + `ecdc.wasm` (`1.10 MB`)**: `273,875,226` bytes (`273.88 MB`, **`2.191 bpc`** vs. 1 GB `enwik9` XML)
+- **Archive + native `ecdc` (`2.55 MB`)**: `275,319,759` bytes (`275.32 MB`, **`2.203 bpc`** vs. 1 GB `enwik9` XML)
+- **Archive index scan (`seek` headers only)**: **`1.06 s`** for `157,504` records
+- **Codec bank cold-load**: **`164.9 ms`** (`2` codecs, `~18.78 MB` RAM)
 - **$O(1)$ Random-Access single-article seek + decode** (`5,000` random articles):
-  - **p50 = `0.340 ms`**, **p95 = `1.294 ms`**, **p99 = `2.471 ms`**, mean = `0.456 ms`
-  - Throughput: **`11.8 MB/s`** (`2,185 articles/s` single-threaded)
+  - **p50 = `0.292 ms`**, **p95 = `1.033 ms`**, **p99 = `2.067 ms`**, mean = `0.371 ms`
+  - Throughput: **`14.5 MB/s`** (`2,686 articles/s` single-threaded)
 
 ---
 
@@ -65,9 +66,8 @@ Measured on `enwik9.ecar` (`157,499` independently compressed `.sfx` Wikipedia a
 | `phda9v1.8` *(Hutter baseline, Jul 2019)* | Hutter Prize (Pre-prize baseline) | 116,673,681 | 116.67 MB | 0.933 | No (full stream) | Hours | Multi-GB |
 | `xz 5.2.1` *(`-9e`, 1 GiB dict, LTCB)* | General-purpose (LZMA2) | 197,368,568 | 197.37 MB | 1.579 | No (full stream) | ~10 s (full) | ~1 GiB dec / 6 GiB enc |
 | `bzip2 -9` *(LTCB)* | General-purpose (BWT) | 256,127,120 | 256.13 MB | 2.049 | Block (900 KB) | ~20 s (full) | ~4 MB |
-| **`enwik9.ecar` (JSON-stripped) + `ecdc.wasm`** | **Random-access `.ecar` + `.sfx` (WASM)** | **~273,875,000** | **~273.88 MB** | **~2.191** | **Yes ($O(1)$ per article)** | **0.34 ms (p50)** | **~19 MB** |
-| **`enwik9.ecar` + `ecdc.wasm`** | **Random-access `.ecar` + `.sfx` (WASM)** | **290,936,467** | **290.94 MB** | **2.327** | **Yes ($O(1)$ per article)** | **0.34 ms (p50)** | **~19 MB** |
-| **`enwik9.ecar` + `ecdc` CLI** | **Random-access `.ecar` + `.sfx` (Native)** | **292,381,000** | **292.38 MB** | **2.339** | **Yes ($O(1)$ per article)** | **0.34 ms (p50)** | **~19 MB** |
+| **`enwik9.ecar` + `ecdc.wasm`** | **Random-access `.ecar` + `.sfx` (WASM)** | **273,875,226** | **273.88 MB** | **2.191** | **Yes ($O(1)$ per article)** | **0.29 ms (p50)** | **~19 MB** |
+| **`enwik9.ecar` + `ecdc` CLI** | **Random-access `.ecar` + `.sfx` (Native)** | **275,319,759** | **275.32 MB** | **2.203** | **Yes ($O(1)$ per article)** | **0.29 ms (p50)** | **~19 MB** |
 | `gzip -9` *(LTCB)* | General-purpose (DEFLATE) | 309,028,211 | 309.03 MB | 2.472 | No (full stream) | ~5 s (full) | <1 MB |
 
 ---
@@ -87,8 +87,8 @@ Hutter Prize compressors (`fx2-cmix-T`, `fx2-cmix`, `starlit`) achieve `0.80–0
 3. **Hours of single-threaded CPU decompression:** `fx2-cmix` takes tens of hours and gigabytes of RAM to decompress `enwik9`.
 
 By contrast, `enwik9.ecar` sits on a completely different point of the **Ratio × Random-Access × Latency × Memory** Pareto frontier:
-- **Beats `gzip -9`** on total size (`~273–291 MB` vs. `309.03 MB`) while **eliminating full-stream decompression**.
-- **5–7 orders of magnitude faster single-article access**: `0.34 ms` (p50) vs. seconds (`xz`/`bzip2`/`gzip`) or hours (`cmix`/`fx2-cmix-T`).
+- **Beats `gzip -9`** on total size (`273.88 MB` vs. `309.03 MB`) while **eliminating full-stream decompression**.
+- **5–7 orders of magnitude faster single-article access**: `0.29 ms` (p50) vs. seconds (`xz`/`bzip2`/`gzip`) or hours (`cmix`/`fx2-cmix-T`).
 - **Browser-native offline execution**: The entire decompressor (`web/ecdc.wasm`, `1.10 MB`) and codec bank (`~19 MB`) run directly in a web browser over `File.slice()` with 4 MiB buffered paging—no server required.
 
 ---

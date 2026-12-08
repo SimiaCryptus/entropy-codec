@@ -192,7 +192,7 @@ Measured on a 16-core Linux workstation against the full `enwik9` Wikipedia `.ec
 | Unpruned multi-codec bank (before MDL) | **425.28 MB** | 265.73 MB | 19 | Bloated by 18 underutilized models |
 | After `ecar optimize --prune-only` | **303.29 MB** | 265.95 MB | 1 (`o3`, 13.59 MB) | **−121.98 MB** in 13s via Global MDL |
 | After `ecar optimize --verify` (order-6 EM + MDL) | **289.84 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−13.45 MB net** (−18.65 MB payload across 136,147 articles; old `o3` auto-pruned) |
-| + Legacy `index.json` / `manifest.json` stripping | **~272.78 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−17.06 MB** additional savings (total **−30.51 MB** vs. 303.29 MB baseline) |
+| + Legacy `index.json` / `manifest.json` stripping | **272.77 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−17.06 MB** additional savings (`272,773,775 B`; total **−30.51 MB** vs. 303.29 MB baseline) |
 
 ### Surviving Global MDL Codec Bank (`enwik9.ecar`)
 
