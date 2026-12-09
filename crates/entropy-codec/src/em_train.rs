@@ -17,7 +17,8 @@ use crate::alphabet::AlphabetKind;
 use crate::codec::{CodecConfig, CompiledCodec, Framing};
 use crate::error::CodecError;
 use crate::interleaved::{
-    InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, DEFAULT_LENGTH_GOLOMB_K,
+    InterleaveContextPolicy, InterleaveRoutingMode, InterleavedCodec, InterleavedConfig,
+    DEFAULT_LENGTH_GOLOMB_K,
 };
 use crate::lz77::Lz77Config;
 use crate::mixture::{exp_f64, DEFAULT_DECAY, DEFAULT_TEMPERATURE};
@@ -197,6 +198,8 @@ pub fn train_successor_codecs_symbols(
         length_golomb_k: DEFAULT_LENGTH_GOLOMB_K,
         lookahead_window: None,
         lz77: config.lz77,
+        routing_mode: InterleaveRoutingMode::Cyclic,
+        transition_table: None,
     };
 
     let mut current_codecs: Vec<CompiledCodec> = seed_codecs.to_vec();

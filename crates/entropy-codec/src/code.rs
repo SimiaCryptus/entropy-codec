@@ -48,6 +48,39 @@ impl CodeStrategy {
     pub fn is_neural(&self) -> bool {
         matches!(self, CodeStrategy::Neural)
     }
+
+    /// Returns `true` for integer-bit prefix-free strategies where every symbol
+    /// terminates on an exact bit boundary with zero carry propagation.
+    #[inline]
+    pub fn is_prefix_free(&self) -> bool {
+        matches!(
+            self,
+            CodeStrategy::CanonicalHuffman
+                | CodeStrategy::FuzzyHuffman
+                | CodeStrategy::GilbertMoore
+                | CodeStrategy::GarsiaWachs
+        )
+    }
+
+    /// Returns `true` for byte-renormalizing coders that emit whole-byte chunks.
+    #[inline]
+    pub fn is_byte_renormalizing(&self) -> bool {
+        matches!(self, CodeStrategy::Range)
+    }
+
+    /// Short canonical CLI name for this strategy.
+    #[inline]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CodeStrategy::CanonicalHuffman => "huffman",
+            CodeStrategy::FuzzyHuffman => "fuzzy-huffman",
+            CodeStrategy::GilbertMoore => "gilbert-moore",
+            CodeStrategy::GarsiaWachs => "garsia-wachs",
+            CodeStrategy::Arithmetic => "arith",
+            CodeStrategy::Range => "range",
+            CodeStrategy::Neural => "neural",
+        }
+    }
 }
 
 /// A single MSB-first prefix-free codeword (up to 32 bits).

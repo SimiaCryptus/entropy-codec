@@ -218,23 +218,49 @@ Measured on a 16-core Linux workstation against the full `enwik9` Wikipedia `.ec
 | `-o, --output <path>` | *(in-place)* | Output `.ecar` path; omit to atomically replace input |
 | `--num-seeds <N>` | `10` | Outlier cluster codecs seeded from worst-compressed files |
 | `--seed-pool <N>` | `2000` | Random pool size scanned during outlier seeding |
+| `--seed-library <path\|url>` | *(none)* | Codec library `manifest.json`, `catalog.json`, directory, or `http(s)://` URL for read-only initialization oracles |
+| `--library-cache <dir>` | `$XDG_CACHE_HOME/ecar/library` | Local cache directory when `--seed-library` is an `http(s)://` URL |
+| `--max-library-seeds <N>` | `--num-seeds` | Cap on library-oracle-derived seeds (remaining slots are filled by residual archive outliers) |
 | `--generations, --iters <G>` | `8` | Expanding-sample EM generations |
 | `--sample-start <N>` | `2000` | Sample size in generation 1 |
 | `--sample-end <N>` | `50000` | Sample size in final generation $G$ |
 | `--order <k>` | `6` | Markov context length for seed and compiled codecs |
 | `--max-states <n>` | `4096` | Max Markov states for full-capacity compiled codecs |
 | `--max-k <K>` | `4` | Max cyclic codecs $K$ for PCA-guided `.ecic` discovery |
-| `--strategy <name>` | `range` | Entropy coder: `range`, `huffman`, `arith` |
-| `--lz77` / `--no-lz77` | `--lz77` | Enable/disable 64 KiB LZ77 on compiled codecs |
+| `--strategy <name>` | `range` | Force entropy coder: `range`, `huffman`, `fuzzy-huffman`, `arith`, `garsia-wachs` (`gw`), `gilbert-moore` (`gm`) |
+| `--lz77`, `--force-lz77` / `--no-lz77` | auto (`--lz77` for new) | Force LZ77 enabled or disabled across all codecs (retrains non-matching existing codecs) |
 | `--interleave` / `--no-interleave` | `--interleave` | Enable/disable PCA-guided multi-way `.ecic` bundle |
+| `--sortable`, `--sort-preserving` | `false` | Require strict lexicographical sort invariance (disables LZ77, interleaving, and `words`; retrains non-sortable codecs) |
+| `--boundary <any\|bit\|byte>` | `any` | Restrict boundary fidelity (`--bit-boundary` / `--prefix-free` for integer-bit prefix codes; `--byte-boundary` / `--byte-aligned` for byte-renormalizing Range) |
+| `--profile <fast\|balanced\|ratio>` | *(none)* | Speed vs. compression ratio profile (`--fast` / `--max-ratio` shorthands) |
+| `--ban <family[,...]>` | *(none)* | Ban strategy families: `mlp`, `neural`, `arith`, `range`, `prefix`, `interleave` (`--no-mlp` / `--no-neural` shorthand) |
+| `--input-coder <name>` | `auto` | Force input coder: `bytes`, `utf8`, `llm-bpe` (`llm-byte-pairs`), `words` (`--bytes`, `--utf8`, `--llm-bpe`, `--words` shorthands) |
+| `--bpe <merges.txt>` / `--bpe-vocab <N>` | *(trained, 512)* | Pre-trained BPE merges or target vocabulary size for `--llm-bpe` (embedded as `codecs/<id>.bpe.txt`) |
+| `--word-vocab <N>` | `2048` | Target dictionary size when training `--words` codecs |
 | `--max-train-bytes <N>` | `8388608` | Max plaintext training bytes per cluster during final compile |
 | `--min-cluster-files <N>` | `25` | Minimum winning files to retain a grown cluster |
 | `--workers, -j <N>` | `min(CPUs, 16)` | Parallel worker thread count |
 | `--seed <U64>` | `42` | Deterministic PRNG seed |
 | `--verify` | `false` | Verify exact lossless round-trip on every overwrite/migration |
-| `--prune-only` | `false` | Skip EM seeding/training; run Global MDL pruning & compaction only |
+| `--prune-only` | `false` | Skip EM seeding/training; still retrains non-compliant codecs under active restrictions, then runs Global MDL pruning |
 | `--no-mdl-gate` | `false` | Keep all codecs even if `model_bytes > payload_savings` |
 | `-q, --quiet` | `false` | Suppress progress output |
+
+### Codec-Library Initialization Oracles (`--seed-library` & `library/manifest.json`)
+
+To accelerate domain discovery on heterogeneous archives without sacrificing `.ecar` self-containment, `ecar optimize` accepts `--seed-library <path|url>` (alias `--oracle-manifest`):
+
+- **Deployable oracle manifest (`library/manifest.json`):** Generated automatically alongside `library/catalog.json` by `library/build-library.sh` and synced by `deploy.sh` to `https://<bucket>/library/manifest.json`. Each entry selects one fast, compact Markov oracle per `(domain, encoding)` (~14 byte-level domains: English, French, German, Spanish, HTML, JavaScript, Rust, JSON, CSV, Markdown, DNA, Email, Postal, URLs). `--seed-library` also accepts `catalog.json`, a directory of `.ecdc` files, or a remote `http(s)://` manifest URL (cached locally via `curl`).
+- **100% Archive Independence:** External library models are **read-only initialization oracles** — they are **never embedded** into the `.ecar` archive and **never referenced** by `.sfx` headers. During Stage 1 (`[seed]`), the oracles partition the random seed pool by lowest surprisal; for each active domain, `ecar` trains a fresh, archive-native, restriction-compliant equal-scale (~64 KiB) seed strictly on that partition's archive documents, then drops all external oracles before Stage 2 EM begins.
+- **Hybrid Residual Outliers:** Any remaining seed slots (`--num-seeds` minus active library seeds, or controlled via `--max-library-seeds`) are filled using standard residual worst-compressed outlier seeding so archive-specific regimes not in the library are still captured.
+
+### Capability Restrictions & Automatic Retraining
+
+When any restriction flag is passed (`--sortable`, `--boundary`, `--profile`/`--fast`, `--ban`, `--lz77`/`--no-lz77`, `--input-coder`/`--llm-bpe`, or `--strategy`), `ecar optimize` audits every active codec in the archive against `CodecRestrictions`:
+
+- **Retrain instead of discard:** Any existing codec that violates the active restrictions is **retrained on its own owned `.sfx` files** using the downgraded compliant strategy, LZ77 policy, and input coder—preserving its learned domain specialization rather than throwing it out.
+- **Full migration & zero-OOM spill:** Entries owned by non-compliant codecs are unconditionally migrated to their best compliant replacement; if a downgraded payload grows beyond its original slot capacity, it is appended to the working scratch file before final compaction.
+- **Self-contained BPE sidecars:** When `--llm-bpe` is active, each surviving BPE codec embeds its companion `codecs/<id>.bpe.txt` inside the `.ecar` archive and updates `#!` shebangs / alias wrappers with `--bpe` so unpacked `.sfx` entries remain directly executable via `ecdc`.
 
 ### Common Recipes
 
@@ -245,10 +271,18 @@ ecar optimize enwik9.ecar
 # 2. Non-destructive optimization with lossless verification on every overwritten entry
 ecar optimize enwik9.ecar -o enwik9-opt.ecar --verify
 
-# 3. Fast Global MDL pruning & legacy JSON stripping only (~4–15s on 157k entries)
+# 3. Downgrade/retrain existing codecs to sort-preserving, non-LZ77, LLM-BPE
+ecar optimize --sortable --no-lz77 --llm-bpe enwik9.ecar -o enwik9-sortable-bpe.ecar --verify
+
+# 4. Downgrade to fast bit-boundary prefix-free sort-preserving codecs (Garsia-Wachs)
+ecar optimize --sortable --bit-boundary --prune-only enwik9.ecar -o enwik9-gw.ecar --verify
+
+# 5. Ban slow neural/MLP codecs and target fast LUT decoding
+ecar optimize --ban mlp --fast enwik9.ecar -o enwik9-fast.ecar --verify
+
+# 6. Fast Global MDL pruning & legacy JSON stripping only (~4–15s on 157k entries)
 ecar optimize --prune-only enwik9.ecar
 
-# 4. Higher-capacity experimental run (order 6, 8192 states, 16 seeds, 10 generations)
-ecar optimize enwik9.ecar -o enwik9-hi.ecar \
-  --order 6 --max-states 8192 --num-seeds 16 --generations 10 --sample-end 80000
+# 7. Warm-start EM seeding using local or deployed codec-library initialization oracles
+ecar optimize --seed-library ./library/manifest.json enwik9.ecar --verify
 ```

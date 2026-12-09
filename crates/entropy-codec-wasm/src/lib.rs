@@ -9,15 +9,15 @@ use std::slice;
 use std::sync::Mutex;
 
 use entropy_codec::{
-    evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words, list_archive_entries,
-    pack_archive_entries, parse_archive_header, trace_surprisal, trace_word_surprisal,
-    train_successor_codecs_bytes, AlphabetKind, ByteBpeTokenizer, CodeStrategy, CodecConfig,
-    CompiledCodec, CostTable, EmMode, EmTrainConfig, Framing, HistogramFormat,
-    InterleaveContextPolicy, InterleavedCodec, InterleavedConfig, InterleavedOptimizer,
-    Lz77Config, MarkovConfig, MarkovTrainer, MixtureCoder, NeuralActivation, NeuralConfig,
-    OptimizedScheme, OptimizerConfig, PcaConfig, PcaPreprocess, ThermoMixConfig, ThermoMixedCodec,
-    Tokenizer, WordDictionary, DEFAULT_DECAY, DEFAULT_LENGTH_GOLOMB_K, DEFAULT_TEMPERATURE,
-    ECAR_FLAG_EXECUTABLE, ECIC_MAGIC,
+    decode_index_block, evaluate_codec_bytes, evaluate_codec_symbols, evaluate_codec_words,
+    list_archive_entries, pack_archive_entries, parse_archive_header, trace_surprisal,
+    trace_word_surprisal, train_successor_codecs_bytes, AlphabetKind, ByteBpeTokenizer,
+    CodeStrategy, CodecConfig, CompiledCodec, CostTable, EmMode, EmTrainConfig, Framing,
+    HistogramFormat, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig,
+    InterleavedOptimizer, Lz77Config, MarkovConfig, MarkovTrainer, MixtureCoder, NeuralActivation,
+    NeuralConfig, OptimizedScheme, OptimizerConfig, PcaConfig, PcaPreprocess, ThermoMixConfig,
+    ThermoMixedCodec, Tokenizer, WordDictionary, DEFAULT_DECAY, DEFAULT_LENGTH_GOLOMB_K,
+    DEFAULT_TEMPERATURE, ECAR_FLAG_EXECUTABLE, ECIC_MAGIC,
 };
 
 #[derive(Clone)]
@@ -1532,6 +1532,52 @@ pub unsafe extern "C" fn ecdc_wasm_ecar_decode_name(
         Ok(raw) => set_result(raw),
         Err(e) => set_error(e.to_string()),
     }
+}
+
+/// Decodes a single 1024-byte ECAR v2 filename index block using a filename codec handle from
+/// `ecdc_wasm_ecar_parse_header`. Returns JSON:
+/// `{"next_block_offset":u64,"entry_count":usize,"payload_len":usize,"entries":[{"name":"...","exec":bool},...]}`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_wasm_ecar_decode_index_block(
+    codec_handle: i32,
+    ptr: *const u8,
+    len: usize,
+) -> i32 {
+    let block = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        slice::from_raw_parts(ptr, len)
+    };
+    let codec = {
+        let st = STATE.lock().unwrap();
+        match st.codecs.get(&codec_handle) {
+            Some(entry) => entry.codec.clone(),
+            None => return set_error("Invalid ECAR filename codec handle"),
+        }
+    };
+    let parsed = match decode_index_block(&codec, block) {
+        Ok(p) => p,
+        Err(e) => return set_error(e.to_string()),
+    };
+    let mut json = String::with_capacity(96 + parsed.entries.len() * 48);
+    let _ = write!(
+        json,
+        "{{\"next_block_offset\":{},\"entry_count\":{},\"payload_len\":{},\"entries\":[",
+        parsed.next_block_offset, parsed.entry_count, parsed.payload_len
+    );
+    for (i, e) in parsed.entries.iter().enumerate() {
+        if i > 0 {
+            json.push(',');
+        }
+        let _ = write!(
+            json,
+            "{{\"name\":\"{}\",\"exec\":{}}}",
+            escape_json(&e.name),
+            e.is_executable()
+        );
+    }
+    json.push_str("]}");
+    set_result(json.into_bytes())
 }
 
 /// Packs a binary batch of entries into a complete `.ecar` archive.

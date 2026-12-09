@@ -452,50 +452,86 @@ export class EcarBlobSource {
     };
 
     try {
-      while (offset < totalSize) {
-        // Ensure at least 2 KiB (or remaining bytes) are buffered in the current page
-        const availNeeded = Math.min(totalSize - offset, 2048);
-        await ensurePage(offset, availNeeded);
-
-        let rel = offset - pageStart;
-        const flags = pageBuf[rel];
-        const v1 = decodeVarintU64(pageBuf, rel + 1);
-        const encNameLen = v1.val;
-        const encNameEnd = v1.next + encNameLen;
-
-        // Handle unusually long encoded filenames that straddle the page boundary
-        if (encNameEnd + 10 > pageBuf.length && offset + (encNameEnd - rel) + 10 <= totalSize) {
-          const need = Math.min(totalSize - offset, (encNameEnd - rel) + 16);
-          await ensurePage(offset, need);
-          rel = offset - pageStart;
-          const v1b = decodeVarintU64(pageBuf, rel + 1);
-          const encNameEndB = v1b.next + v1b.val;
-          const encName = pageBuf.subarray(v1b.next, encNameEndB);
-          const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
-          const v2 = decodeVarintU64(pageBuf, encNameEndB);
-          const dataLen = v2.val;
-          const dataOffset = offset + (v2.next - rel);
-          offset = dataOffset + dataLen;
-          this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
-          if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
-        } else {
-          const encName = pageBuf.subarray(v1.next, encNameEnd);
-          const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
-          const v2 = decodeVarintU64(pageBuf, encNameEnd);
-          const dataLen = v2.val;
-          const dataOffset = offset + (v2.next - rel);
-          offset = dataOffset + dataLen;
-          this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
-          if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
+      if (hdrInfo.version === 2) {
+        // ECAR v2: jump directly across 1 KiB filename index blocks via next_block_offset
+        // without reading any payload bytes during open().
+        const INDEX_BLOCK_SIZE = 1024;
+        while (offset < totalSize) {
+          if (offset + INDEX_BLOCK_SIZE > totalSize) {
+            throw new Error('Truncated ECAR v2 1 KiB index block');
+          }
+          const blockBuf = new Uint8Array(
+            await this.file.slice(offset, offset + INDEX_BLOCK_SIZE).arrayBuffer()
+          );
+          const blk = this.wasm.ecarDecodeIndexBlock(nameCodecHandle, blockBuf);
+          const blockMeta = {
+            dataStart: offset + INDEX_BLOCK_SIZE,
+            nextBlockOffset: blk.next_block_offset || totalSize,
+            entryCount: blk.entries.length,
+            resolved: null,
+          };
+          for (let idx = 0; idx < blk.entries.length; idx++) {
+            const ent = blk.entries[idx];
+            const name = ent.name.replace(/^\.\//, '');
+            this._indexV2Record(name, blockMeta, idx, ent.exec);
+            if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
+            count++;
+          }
+          const now = performance.now();
+          if (onProgress && (count % 2000 === 0 || now - lastReport > 100)) {
+            lastReport = now;
+            onProgress({ scanned: count, offset: blockMeta.nextBlockOffset, totalSize });
+            await new Promise((r) => setTimeout(r, 0));
+          }
+          if (!blk.next_block_offset) break;
+          offset = blk.next_block_offset;
         }
+      } else {
+        while (offset < totalSize) {
+          // Ensure at least 2 KiB (or remaining bytes) are buffered in the current page
+          const availNeeded = Math.min(totalSize - offset, 2048);
+          await ensurePage(offset, availNeeded);
 
-        count++;
-        const now = performance.now();
-        if (onProgress && (count % 2000 === 0 || now - lastReport > 100)) {
-          lastReport = now;
-          onProgress({ scanned: count, offset, totalSize });
-          // Yield briefly so the browser can paint progress updates during fast paging
-          await new Promise((r) => setTimeout(r, 0));
+          let rel = offset - pageStart;
+          const flags = pageBuf[rel];
+          const v1 = decodeVarintU64(pageBuf, rel + 1);
+          const encNameLen = v1.val;
+          const encNameEnd = v1.next + encNameLen;
+
+          // Handle unusually long encoded filenames that straddle the page boundary
+          if (encNameEnd + 10 > pageBuf.length && offset + (encNameEnd - rel) + 10 <= totalSize) {
+            const need = Math.min(totalSize - offset, (encNameEnd - rel) + 16);
+            await ensurePage(offset, need);
+            rel = offset - pageStart;
+            const v1b = decodeVarintU64(pageBuf, rel + 1);
+            const encNameEndB = v1b.next + v1b.val;
+            const encName = pageBuf.subarray(v1b.next, encNameEndB);
+            const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
+            const v2 = decodeVarintU64(pageBuf, encNameEndB);
+            const dataLen = v2.val;
+            const dataOffset = offset + (v2.next - rel);
+            offset = dataOffset + dataLen;
+            this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
+            if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
+          } else {
+            const encName = pageBuf.subarray(v1.next, encNameEnd);
+            const name = this.wasm.ecarDecodeName(nameCodecHandle, encName).replace(/^\.\//, '');
+            const v2 = decodeVarintU64(pageBuf, encNameEnd);
+            const dataLen = v2.val;
+            const dataOffset = offset + (v2.next - rel);
+            offset = dataOffset + dataLen;
+            this._indexRecord(name, dataOffset, dataLen, (flags & 1) !== 0);
+            if (name.startsWith('codecs/') && /\.(?:ecdc|ecic)$/i.test(name)) codecCount++;
+          }
+
+          count++;
+          const now = performance.now();
+          if (onProgress && (count % 2000 === 0 || now - lastReport > 100)) {
+            lastReport = now;
+            onProgress({ scanned: count, offset, totalSize });
+            // Yield briefly so the browser can paint progress updates during fast paging
+            await new Promise((r) => setTimeout(r, 0));
+          }
         }
       }
     } finally {
@@ -537,6 +573,52 @@ export class EcarBlobSource {
     }
   }
 
+  _indexV2Record(name, blockMeta, indexInBlock, exec) {
+    this.entries.set(name, {
+      name,
+      offset: null,
+      size: null,
+      exec,
+      blockMeta,
+      indexInBlock,
+    });
+    if (name.endsWith('.sfx') && name !== 'redirects.json.sfx') {
+      const title = titleFromPath(name);
+      const art = { title, path: name, rawBytes: null, sfxBytes: null, codecId: null };
+      this.articles.push(art);
+      this.titleMap.set(normalizeTitleKey(title), art);
+    }
+  }
+
+  async _resolveBlockOffsets(blockMeta) {
+    if (blockMeta.resolved) return blockMeta.resolved;
+    const resolved = new Array(blockMeta.entryCount);
+    const limit = blockMeta.nextBlockOffset;
+    const CHUNK = 16384;
+    let pos = blockMeta.dataStart;
+    let bufStart = 0;
+    let bufEnd = 0;
+    let buf = null;
+
+    for (let i = 0; i < blockMeta.entryCount; i++) {
+      const need = Math.min(10, limit - pos);
+      if (!buf || pos < bufStart || pos + need > bufEnd) {
+        const end = Math.min(limit, pos + Math.max(CHUNK, need));
+        buf = new Uint8Array(await this.file.slice(pos, end).arrayBuffer());
+        bufStart = pos;
+        bufEnd = end;
+      }
+      const rel = pos - bufStart;
+      const v = decodeVarintU64(buf, rel);
+      const dataOffset = pos + (v.next - rel);
+      const dataLen = v.val;
+      resolved[i] = { offset: dataOffset, size: dataLen };
+      pos = dataOffset + dataLen;
+    }
+    blockMeta.resolved = resolved;
+    return resolved;
+  }
+
   async loadCompressedRedirects(decoder) {
     if (this.redirects.size > 0 || !this.entries.has('redirects.json.sfx') || !decoder) {
       return this.redirects.size;
@@ -555,6 +637,12 @@ export class EcarBlobSource {
     const entry = this.entries.get(clean);
     if (!entry) {
       throw new Error(`Entry not found in .ecar archive: ${clean}`);
+    }
+    if (entry.offset === null && entry.blockMeta) {
+      const resolved = await this._resolveBlockOffsets(entry.blockMeta);
+      const loc = resolved[entry.indexInBlock];
+      entry.offset = loc.offset;
+      entry.size = loc.size;
     }
     const buf = await this.file.slice(entry.offset, entry.offset + entry.size).arrayBuffer();
     return new Uint8Array(buf);

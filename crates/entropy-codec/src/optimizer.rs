@@ -22,8 +22,9 @@ use crate::code::CodeStrategy;
 use crate::codec::{CompiledCodec, Framing};
 use crate::error::CodecError;
 use crate::interleaved::{
-    length_prefix_bits, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig,
-    InterleavedSegment, InterleavedTrace, DEFAULT_LENGTH_GOLOMB_K, MAX_LENGTH_GOLOMB_K,
+    length_prefix_bits, truncated_binary_bits, InterleaveContextPolicy, InterleaveRoutingMode,
+    InterleavedCodec, InterleavedConfig, InterleavedSegment, InterleavedTrace, MuxSelectorCoding,
+    MuxTransitionTable, DEFAULT_LENGTH_GOLOMB_K, MAX_LENGTH_GOLOMB_K,
 };
 use crate::lz77::Lz77Config;
 use crate::mixture::{ThermoMixConfig, ThermoMixedCodec};
@@ -56,6 +57,8 @@ pub struct OptimizerConfig {
     /// If true and all selected codecs use Range/Arithmetic coding, also evaluate
     /// `ThermoMixedCodec` (`.ecmc`) for diagnostic comparison.
     pub evaluate_mixture: bool,
+    /// Segment-switching routing mode (`Cyclic` v1/v2 default or `NonCyclic` v3 multiplexer).
+    pub routing_mode: InterleaveRoutingMode,
 }
 
 impl Default for OptimizerConfig {
@@ -71,6 +74,7 @@ impl Default for OptimizerConfig {
             multi_codec_meta_overhead_bits: 0.0,
             pca_config: PcaConfig::default(),
             evaluate_mixture: false,
+            routing_mode: InterleaveRoutingMode::Cyclic,
         }
     }
 }
@@ -349,13 +353,43 @@ impl InterleavedOptimizer {
             });
         }
 
-        // Stage 3: Cyclic ordering optimization (pi over best_subset)
-        let (initial_segs, _) = viterbi_subset_cost(&table.costs, &best_subset, golomb_k_init);
-        let ordered_subset = optimize_cyclic_order(&best_subset, &initial_segs);
+        // Stage 3: Ordering or Transition Table Estimation
+        let (initial_segs, _) =
+            viterbi_subset_cost_routed(&table.costs, &best_subset, golomb_k_init, config.routing_mode);
+        let ordered_subset = if config.routing_mode.is_non_cyclic() {
+            best_subset.clone()
+        } else {
+            optimize_cyclic_order(&best_subset, &initial_segs)
+        };
 
-        // Stage 4: Exact Viterbi re-pass + Golomb-k sweep (0..=16)
-        let (refined_segs, _) = viterbi_subset_cost(&table.costs, &ordered_subset, golomb_k_init);
+        // Stage 4: Exact Viterbi re-pass + Golomb-k sweep (0..=16) + optional transition table
+        let (refined_segs, _) = viterbi_subset_cost_routed(
+            &table.costs,
+            &ordered_subset,
+            golomb_k_init,
+            config.routing_mode,
+        );
         let best_golomb_k = sweep_best_golomb_k(&refined_segs, ordered_subset.len());
+
+        let transition_table = match config.routing_mode {
+            InterleaveRoutingMode::NonCyclic {
+                selector: MuxSelectorCoding::TransitionCoded,
+            } => {
+                let k = ordered_subset.len();
+                let mut init_counts = vec![0usize; k];
+                let mut trans_counts = vec![vec![0usize; k]; k];
+                if let Some(first) = refined_segs.first() {
+                    init_counts[first.local_idx] += 1;
+                }
+                for w in refined_segs.windows(2) {
+                    if w[0].local_idx != w[1].local_idx {
+                        trans_counts[w[0].local_idx][w[1].local_idx] += 1;
+                    }
+                }
+                Some(MuxTransitionTable::from_counts(k, &init_counts, &trans_counts))
+            }
+            _ => None,
+        };
 
         let selected_codecs: Vec<CompiledCodec> = ordered_subset
             .iter()
@@ -367,6 +401,8 @@ impl InterleavedOptimizer {
             length_golomb_k: best_golomb_k,
             lookahead_window: None,
             lz77: config.lz77,
+            routing_mode: config.routing_mode,
+            transition_table,
         };
         let ic = InterleavedCodec::new(selected_codecs.clone(), ic_config)?;
         let trace = ic.trace_symbols(symbols)?;
@@ -533,6 +569,15 @@ fn viterbi_subset_cost(
     subset: &[usize],
     golomb_k: u8,
 ) -> (Vec<Seg>, f64) {
+    viterbi_subset_cost_routed(all_costs, subset, golomb_k, InterleaveRoutingMode::Cyclic)
+}
+
+fn viterbi_subset_cost_routed(
+    all_costs: &[Vec<f64>],
+    subset: &[usize],
+    golomb_k: u8,
+    routing_mode: InterleaveRoutingMode,
+) -> (Vec<Seg>, f64) {
     let k = subset.len();
     let n = if k > 0 { all_costs[subset[0]].len() } else { 0 };
     if k == 0 || n == 0 {
@@ -550,6 +595,7 @@ fn viterbi_subset_cost(
         );
     }
 
+    let is_non_cyclic = routing_mode.is_non_cyclic();
     let skip_cost = 1.0f64;
     let lambda = length_prefix_bits(32, golomb_k) as f64;
     let mut dp_prev = vec![0.0f64; k];
@@ -557,7 +603,12 @@ fn viterbi_subset_cost(
     let mut back = vec![0u8; n * k];
 
     for c in 0..k {
-        dp_prev[c] = (c as f64) * skip_cost + lambda + all_costs[subset[c]][0];
+        let init_sel = if is_non_cyclic {
+            truncated_binary_bits(c, k) as f64
+        } else {
+            (c as f64) * skip_cost
+        };
+        dp_prev[c] = init_sel + lambda + all_costs[subset[c]][0];
         back[c] = c as u8;
     }
 
@@ -570,8 +621,14 @@ fn viterbi_subset_cost(
                 if p == c {
                     continue;
                 }
-                let skips = (c + k - p - 1) % k;
-                let cand = dp_prev[p] + lambda + (skips as f64) * skip_cost;
+                let sel_cost = if is_non_cyclic {
+                    let slot = if c < p { c } else { c - 1 };
+                    truncated_binary_bits(slot, k - 1) as f64
+                } else {
+                    let skips = (c + k - p - 1) % k;
+                    (skips as f64) * skip_cost
+                };
+                let cand = dp_prev[p] + lambda + sel_cost;
                 if cand < best_cost {
                     best_cost = cand;
                     best_p = p;

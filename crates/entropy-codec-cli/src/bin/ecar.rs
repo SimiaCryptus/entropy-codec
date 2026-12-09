@@ -5,6 +5,7 @@
 //! with entropy-coded filenames and zero 512-byte block padding.
 
 mod ecar_em;
+mod ecar_library;
 
 use std::env;
 use std::fs::{self, File};
@@ -14,9 +15,10 @@ use std::process;
 use std::time::Instant;
 
 use entropy_codec::{
-    encode_archive_header, encode_archive_record_header, parse_archive_header,
-    train_filename_codec, CodeStrategy, CompiledCodec, ECAR_FLAG_EXECUTABLE,
-    ECAR_HEADER_PREFIX_LEN, ECAR_MAGIC, ECAR_VERSION,
+    decode_index_block, default_filename_lz77, parse_archive_header,
+    train_filename_codec_with_lz77, ArchiveHeader, CodeStrategy, CompiledCodec, EcarV2StreamWriter,
+    ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN, ECAR_INDEX_BLOCK_SIZE, ECAR_MAGIC,
+    ECAR_VERSION_V1, ECAR_VERSION_V2,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -45,6 +47,7 @@ OPTIONS (pack / convert-tar):
   --order <k>                Filename Markov order (default: 2)
   --max-states <n>           Max Markov states for filename codec (default: 256)
   --strategy <name>          Filename codec strategy: huffman (default), range, arith
+  --no-lz77                  Disable LZ77 in filename index codec (default: enabled for v2 1 KiB blocks)
   --name-codec <file.ecdc>   Use a pre-trained EOS-delimited .ecdc codec for filenames
   -q, --quiet                Suppress progress summary
 
@@ -52,27 +55,68 @@ OPTIONS (optimize / em-refine):
   -o, --output <path>        Compacted refined .ecar output path (omit to atomically replace input)
   --num-seeds <N>            Additional outlier codecs to seed from largest least-compressed files (default: 10)
   --seed-pool <N>            Random pool size scanned for outlier seeding (default: 2000)
+  --seed-library <path|url>  Codec library manifest.json, catalog.json, dir, or URL for initialization oracles
+  --library-cache <dir>      Local cache directory when --seed-library is an http(s):// URL
+  --max-library-seeds <N>    Max library-oracle-derived seeds (remaining slots use residual outliers)
   --generations, --iters <G> Expanding-sample EM generations (default: 8)
   --sample-start <N>         Initial EM random sample size in generation 1 (default: 2000)
   --sample-end <N>           Final EM random sample size in generation G (default: 50000)
   --order <k>                Markov context length for seed & grown codecs (default: 6)
   --max-states <n>           Max Markov states for grown codecs (default: 4096)
   --max-k <K>                Max cyclic codecs K for PCA-guided multi-way discovery (default: 4)
-  --strategy <name>          Codec strategy: range (default), huffman, arith
-  --lz77 / --no-lz77         Enable/disable LZ77 on grown codecs (default: --lz77)
+  --strategy <name>          Force codec strategy: range, huffman, fuzzy-huffman, arith,
+                             garsia-wachs (gw), gilbert-moore (gm)
+  --lz77 / --force-lz77      Force LZ77 enabled on all codecs (retrains non-LZ77 codecs)
+  --no-lz77                  Disable LZ77 on all codecs (retrains LZ77 codecs)
   --interleave / --no-interleave
                              Enable/disable symbol-level Hard EM .ecic bundle (default: enabled)
+  --sortable, --sort-preserving
+                             Require strict lexicographical sort invariance (disables LZ77/interleave/words)
+  --boundary <any|bit|byte>  Restrict boundary fidelity (bit = prefix-free, byte = byte-renormalizing)
+  --bit-boundary, --prefix-free
+                             Shorthand for --boundary bit (Huffman/Garsia-Wachs/Gilbert-Moore)
+  --byte-boundary, --byte-aligned
+                             Shorthand for --boundary byte (Range coder)
+  --profile <fast|balanced|ratio>
+                             Speed vs. compression ratio profile (--fast / --max-ratio shorthands)
+  --ban <family[,...]>       Ban strategy families: mlp, neural, arith, range, prefix, interleave
+  --no-mlp, --no-neural      Shorthand for --ban neural
+  --input-coder <name>       Force input coder: bytes, utf8, llm-bpe (llm-byte-pairs), words
+  --bytes / --utf8 / --llm-bpe / --words
+                             Shorthand flags to force the input coder
+  --bpe <merges.txt>         Pre-trained BPE merge table for --llm-bpe (optional)
+  --bpe-vocab <N>            Target BPE vocabulary size when training --llm-bpe (default: 512)
+  --word-vocab <N>           Target dictionary size when training --words (default: 2048)
   --max-train-bytes <N>      Max plaintext bytes per cluster per generation (default: 8388608)
   --min-cluster-files <N>    Min winning files to keep a grown codec (default: 25)
   --workers, -j <N>          Parallel worker threads (default: CPU count, max 16)
   --seed <U64>               Deterministic PRNG seed (default: 42)
   --verify                   Verify lossless round-trip on every in-place overwrite
+  --multiscale               Enable nested multiscale EM (Tier 1 lang/format -> Tier 2 topical -> Non-Cyclic Mux)
+  --mux-mode <M>             Interleaved routing mode: cyclic | non-cyclic (default: non-cyclic with --multiscale)
+  --mux-selector <S>         Non-cyclic selector coding: uniform | transition (default: transition)
+  --lang-order <N>           Phase 1 language/format Markov order (default: 3)
+  --lang-states <N>          Phase 1 language/format state cap (default: 512)
+  --lang-seeds <N>           Phase 1 outlier basis seeds (default: 8)
+  --lang-gens <N>            Phase 1 EM generations (default: 4)
+  --lang-max-active <1|2>    Phase 1 per-doc combinatorial basis cap (default: 2)
+  --topic-order <N>          Phase 2 topical vocabulary Markov order (default: 6)
+  --topic-states <N>         Phase 2 topical state cap (default: 2048)
+  --topic-seeds <N>          Phase 2 residual-driven topical seeds (default: 10)
+  --topic-gens <N>           Phase 2 EM generations (default: 6)
+  --topic-attribution <A>    Phase 2 attribution granularity: doc | symbol (default: doc)
+  --enable-neural            Opt-in Phase 3 neural (MLP/attention) specialist (off by default)
+  --neural-hidden <N>        Phase 3 neural hidden width (default: 24)
+  --neural-context <N>       Phase 3 neural context window (default: 4)
+  --neural-attn-heads <N>    Phase 3 self-attention heads, 0=MLP only (default: 0)
+  --neural-speed-weight <F>  Phase 3 speed penalty in bits/byte for MDL gate (default: 0.35)
   --prune-only               Skip seeding/EM and run Global MDL backward-elimination pruning only
   --no-mdl-gate              Keep new codecs even if payload savings <= model byte size
   -q, --quiet                Suppress progress summary
 
 OPTIONS (list):
   --json                     Emit JSON array of entries
+  --names-only               Fast index-only listing (reads only 1 KiB index blocks on ECAR v2)
   --stats                    Print archive overhead & filename compression stats"
     );
 }
@@ -230,14 +274,14 @@ fn read_varint_reader<R: Read>(r: &mut R) -> io::Result<Option<u64>> {
     ))
 }
 
-fn read_ecar_header_stream<R: Read>(r: &mut R) -> Result<(CompiledCodec, usize), String> {
+fn read_ecar_header_stream<R: Read>(r: &mut R) -> Result<(ArchiveHeader, usize), String> {
     let mut prefix = [0u8; ECAR_HEADER_PREFIX_LEN];
     r.read_exact(&mut prefix)
         .map_err(|e| format!("Failed to read ECAR header: {e}"))?;
     if prefix[0..4] != ECAR_MAGIC {
         return Err("Not an ECAR archive (bad magic)".to_string());
     }
-    if prefix[4] != ECAR_VERSION {
+    if prefix[4] != ECAR_VERSION_V1 && prefix[4] != ECAR_VERSION_V2 {
         return Err(format!("Unsupported ECAR version {}", prefix[4]));
     }
     let codec_len = u32::from_le_bytes([prefix[6], prefix[7], prefix[8], prefix[9]]) as usize;
@@ -247,7 +291,25 @@ fn read_ecar_header_stream<R: Read>(r: &mut R) -> Result<(CompiledCodec, usize),
     r.read_exact(&mut header_buf[ECAR_HEADER_PREFIX_LEN..])
         .map_err(|e| format!("Failed to read embedded filename codec: {e}"))?;
     let (hdr, offset) = parse_archive_header(&header_buf).map_err(|e| e.to_string())?;
-    Ok((hdr.name_codec, offset))
+    Ok((hdr, offset))
+}
+
+fn read_index_block_stream<R: Read>(r: &mut R) -> Result<Option<[u8; ECAR_INDEX_BLOCK_SIZE]>, String> {
+    let mut block = [0u8; ECAR_INDEX_BLOCK_SIZE];
+    let mut filled = 0usize;
+    while filled < ECAR_INDEX_BLOCK_SIZE {
+        match r.read(&mut block[filled..]) {
+            Ok(0) => {
+                if filled == 0 {
+                    return Ok(None);
+                }
+                return Err("Truncated ECAR v2 1 KiB index block".to_string());
+            }
+            Ok(n) => filled += n,
+            Err(e) => return Err(format!("I/O error reading ECAR v2 index block: {e}")),
+        }
+    }
+    Ok(Some(block))
 }
 
 struct StreamRecordHeader {
@@ -313,6 +375,7 @@ fn cmd_pack(args: &[String]) -> Result<(), String> {
     let mut order: usize = 2;
     let mut max_states: usize = 256;
     let mut strategy = CodeStrategy::CanonicalHuffman;
+    let mut use_lz77 = true;
     let mut name_codec_path: Option<PathBuf> = None;
     let mut quiet = false;
     let mut inputs: Vec<PathBuf> = Vec::new();
@@ -352,6 +415,8 @@ fn cmd_pack(args: &[String]) -> Result<(), String> {
                 i += 1;
                 strategy = parse_strategy(args.get(i).ok_or("Missing value for --strategy")?)?;
             }
+            "--no-lz77" => use_lz77 = false,
+            "--lz77" => use_lz77 = true,
             "--name-codec" => {
                 i += 1;
                 name_codec_path = Some(PathBuf::from(
@@ -386,69 +451,56 @@ fn cmd_pack(args: &[String]) -> Result<(), String> {
         CompiledCodec::from_bytes(&bytes).map_err(|e| e.to_string())?
     } else {
         let names: Vec<&str> = files.iter().map(|f| f.archive_name.as_str()).collect();
-        train_filename_codec(&names, order, max_states, strategy).map_err(|e| e.to_string())?
+        let lz77 = if use_lz77 {
+            Some(default_filename_lz77())
+        } else {
+            None
+        };
+        train_filename_codec_with_lz77(&names, order, max_states, strategy, lz77)
+            .map_err(|e| e.to_string())?
     };
 
-    let header_bytes = encode_archive_header(&name_codec);
     let out_file =
         File::create(&out_path).map_err(|e| format!("Failed to create {:?}: {e}", out_path))?;
-    let mut writer = BufWriter::with_capacity(256 * 1024, out_file);
-    writer
-        .write_all(&header_bytes)
-        .map_err(|e| format!("Write error: {e}"))?;
+    let writer = BufWriter::with_capacity(256 * 1024, out_file);
+    let mut ecar_writer =
+        EcarV2StreamWriter::create(writer, &name_codec).map_err(|e| format!("Write error: {e}"))?;
 
-    let mut total_payload: u64 = 0;
-    let mut total_raw_names: u64 = 0;
-    let mut total_rec_headers: u64 = 0;
     let mut copy_buf = vec![0u8; 256 * 1024];
 
     for f in &files {
-        let rec_hdr = encode_archive_record_header(&name_codec, &f.archive_name, f.size, f.executable)
-            .map_err(|e| e.to_string())?;
-        writer
-            .write_all(&rec_hdr)
-            .map_err(|e| format!("Write error: {e}"))?;
-        total_raw_names += f.archive_name.len() as u64;
-        total_rec_headers += rec_hdr.len() as u64;
-
         let mut src =
             File::open(&f.fs_path).map_err(|e| format!("Failed to open {:?}: {e}", f.fs_path))?;
-        let mut remaining = f.size;
-        while remaining > 0 {
-            let to_read = (remaining as usize).min(copy_buf.len());
-            let n = src
-                .read(&mut copy_buf[..to_read])
-                .map_err(|e| format!("Read error on {:?}: {e}", f.fs_path))?;
-            if n == 0 {
-                return Err(format!("File {:?} shrank while packing", f.fs_path));
-            }
-            writer
-                .write_all(&copy_buf[..n])
-                .map_err(|e| format!("Write error: {e}"))?;
-            remaining -= n as u64;
-        }
-        total_payload += f.size;
+        ecar_writer
+            .write_entry_from_reader(&f.archive_name, f.size, f.executable, &mut src, &mut copy_buf)
+            .map_err(|e| format!("Failed to pack {:?}: {e}", f.fs_path))?;
     }
 
-    writer.flush().map_err(|e| format!("Flush error: {e}"))?;
-    let total_out = header_bytes.len() as u64 + total_rec_headers + total_payload;
+    let stats = ecar_writer
+        .finish()
+        .map_err(|e| format!("Flush error: {e}"))?;
+    let total_out = stats.total_bytes;
+    let total_index_bytes = stats.index_blocks * ECAR_INDEX_BLOCK_SIZE as u64;
+    let total_overhead = stats.header_bytes + total_index_bytes + stats.total_data_varint_bytes;
     let equiv_tar_overhead = files.len() as u64 * 768; // ~512B header + ~256B avg padding
 
     if !quiet {
         eprintln!(
-            "Packed {} files -> {} ({:.2} MB) in {:.2}s",
+            "Packed {} files -> {} ({:.2} MB, ECAR v2, {} x 1 KiB index blocks) in {:.2}s",
             files.len(),
             out_path.display(),
             total_out as f64 / 1e6,
+            stats.index_blocks,
             t0.elapsed().as_secs_f64()
         );
         eprintln!(
-            "  Payload: {:.2} MB | Name codec: {:.1} KB | Record headers: {:.2} MB (raw names: {:.2} MB) | Est. tar overhead saved: ~{:.2} MB",
-            total_payload as f64 / 1e6,
-            (header_bytes.len() - ECAR_HEADER_PREFIX_LEN) as f64 / 1e3,
-            total_rec_headers as f64 / 1e6,
-            total_raw_names as f64 / 1e6,
-            equiv_tar_overhead.saturating_sub(header_bytes.len() as u64 + total_rec_headers) as f64 / 1e6
+            "  Payload: {:.2} MB | Name codec: {:.1} KB | Index blocks: {:.2} MB ({:.2} MB compressed / {:.2} MB raw names) | Est. tar overhead saved: ~{:.2} MB",
+            stats.total_data_bytes as f64 / 1e6,
+            (stats.header_bytes - ECAR_HEADER_PREFIX_LEN as u64) as f64 / 1e3,
+            total_index_bytes as f64 / 1e6,
+            stats.total_index_payload_bytes as f64 / 1e6,
+            stats.total_raw_name_bytes as f64 / 1e6,
+            equiv_tar_overhead.saturating_sub(total_overhead) as f64 / 1e6
         );
     }
     Ok(())
@@ -491,38 +543,81 @@ fn cmd_unpack(args: &[String]) -> Result<(), String> {
     let f = File::open(&archive_path)
         .map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
     let mut reader = BufReader::with_capacity(256 * 1024, f);
-    let (name_codec, _) = read_ecar_header_stream(&mut reader)?;
+    let (hdr, _) = read_ecar_header_stream(&mut reader)?;
 
     let mut count: u64 = 0;
     let mut total_bytes: u64 = 0;
     let mut copy_buf = vec![0u8; 256 * 1024];
 
-    while let Some(rec) = read_record_header_stream(&mut reader, &name_codec)? {
-        let dest = sanitize_extract_path(&out_dir, &rec.name)?;
+    let extract_payload = |reader: &mut BufReader<File>,
+                           out_dir: &Path,
+                           name: &str,
+                           flags: u8,
+                           data_len: u64,
+                           copy_buf: &mut [u8]|
+     -> Result<(), String> {
+        let dest = sanitize_extract_path(out_dir, name)?;
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Failed to create dir {:?}: {e}", parent))?;
         }
         let mut out_f =
             File::create(&dest).map_err(|e| format!("Failed to create {:?}: {e}", dest))?;
-        let mut remaining = rec.data_len;
+        let mut remaining = data_len;
         while remaining > 0 {
             let to_read = (remaining as usize).min(copy_buf.len());
             reader
                 .read_exact(&mut copy_buf[..to_read])
-                .map_err(|e| format!("Truncated payload for {:?}: {e}", rec.name))?;
+                .map_err(|e| format!("Truncated payload for {:?}: {e}", name))?;
             out_f
                 .write_all(&copy_buf[..to_read])
                 .map_err(|e| format!("Write error on {:?}: {e}", dest))?;
             remaining -= to_read as u64;
         }
         drop(out_f);
-        if (rec.flags & ECAR_FLAG_EXECUTABLE) != 0 {
+        if (flags & ECAR_FLAG_EXECUTABLE) != 0 {
             set_executable(&dest, true)
                 .map_err(|e| format!("Failed to set permissions on {:?}: {e}", dest))?;
         }
-        count += 1;
-        total_bytes += rec.data_len;
+        Ok(())
+    };
+
+    if hdr.version == ECAR_VERSION_V1 {
+        while let Some(rec) = read_record_header_stream(&mut reader, &hdr.name_codec)? {
+            extract_payload(
+                &mut reader,
+                &out_dir,
+                &rec.name,
+                rec.flags,
+                rec.data_len,
+                &mut copy_buf,
+            )?;
+            count += 1;
+            total_bytes += rec.data_len;
+        }
+    } else {
+        while let Some(block) = read_index_block_stream(&mut reader)? {
+            let parsed = decode_index_block(&hdr.name_codec, &block)
+                .map_err(|e| format!("Failed to decode ECAR v2 index block: {e}"))?;
+            for entry in parsed.entries {
+                let data_len = read_varint_reader(&mut reader)
+                    .map_err(|e| format!("Failed to read data_len for {:?}: {e}", entry.name))?
+                    .ok_or_else(|| format!("Unexpected EOF reading data_len for {:?}", entry.name))?;
+                extract_payload(
+                    &mut reader,
+                    &out_dir,
+                    &entry.name,
+                    entry.flags,
+                    data_len,
+                    &mut copy_buf,
+                )?;
+                count += 1;
+                total_bytes += data_len;
+            }
+            if parsed.next_block_offset == 0 {
+                break;
+            }
+        }
     }
 
     if !quiet {
@@ -541,12 +636,14 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
     let mut archive_path: Option<PathBuf> = None;
     let mut as_json = false;
     let mut stats_only = false;
+    let mut names_only = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--json" => as_json = true,
             "--stats" => stats_only = true,
+            "--names-only" => names_only = true,
             "-h" | "--help" => {
                 print_usage();
                 return Ok(());
@@ -564,13 +661,14 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
     let f = File::open(&archive_path)
         .map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
     let mut reader = BufReader::with_capacity(256 * 1024, f);
-    let (name_codec, header_len) = read_ecar_header_stream(&mut reader)?;
+    let (hdr, header_len) = read_ecar_header_stream(&mut reader)?;
 
     let mut count: u64 = 0;
     let mut total_payload: u64 = 0;
     let mut total_raw_names: u64 = 0;
     let mut total_enc_names: u64 = 0;
     let mut total_rec_headers: u64 = 0;
+    let mut index_blocks: u64 = 0;
 
     let stdout = io::stdout();
     let mut out = BufWriter::new(stdout.lock());
@@ -578,38 +676,125 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
         writeln!(out, "[").ok();
     }
 
-    while let Some(rec) = read_record_header_stream(&mut reader, &name_codec)? {
-        if !stats_only {
-            if as_json {
-                let sep = if count > 0 { "," } else { "" };
-                let escaped = rec.name.replace('\\', "\\\\").replace('"', "\\\"");
-                writeln!(
-                    out,
-                    "{sep}{{\"name\":\"{escaped}\",\"size\":{},\"exec\":{}}}",
-                    rec.data_len,
-                    (rec.flags & ECAR_FLAG_EXECUTABLE) != 0
-                )
-                .ok();
-            } else {
-                let mode = if (rec.flags & ECAR_FLAG_EXECUTABLE) != 0 {
-                    "-rwxr-xr-x"
+    let varint_len = |mut v: u64| -> u64 {
+        let mut n = 1u64;
+        while v >= 0x80 {
+            v >>= 7;
+            n += 1;
+        }
+        n
+    };
+
+    if hdr.version == ECAR_VERSION_V1 {
+        while let Some(rec) = read_record_header_stream(&mut reader, &hdr.name_codec)? {
+            if !stats_only {
+                if names_only {
+                    writeln!(out, "{}", rec.name).ok();
+                } else if as_json {
+                    let sep = if count > 0 { "," } else { "" };
+                    let escaped = rec.name.replace('\\', "\\\\").replace('"', "\\\"");
+                    writeln!(
+                        out,
+                        "{sep}{{\"name\":\"{escaped}\",\"size\":{},\"exec\":{}}}",
+                        rec.data_len,
+                        (rec.flags & ECAR_FLAG_EXECUTABLE) != 0
+                    )
+                    .ok();
                 } else {
-                    "-rw-r--r--"
-                };
-                writeln!(out, "{mode} {:>10} {}", rec.data_len, rec.name).ok();
+                    let mode = if (rec.flags & ECAR_FLAG_EXECUTABLE) != 0 {
+                        "-rwxr-xr-x"
+                    } else {
+                        "-rw-r--r--"
+                    };
+                    writeln!(out, "{mode} {:>10} {}", rec.data_len, rec.name).ok();
+                }
+            }
+
+            // Seek past payload without reading it
+            reader
+                .seek(SeekFrom::Current(rec.data_len as i64))
+                .map_err(|e| format!("Seek error: {e}"))?;
+
+            count += 1;
+            total_payload += rec.data_len;
+            total_raw_names += rec.name.len() as u64;
+            total_enc_names += rec.enc_name_len as u64;
+            total_rec_headers += rec.header_bytes as u64;
+        }
+    } else if names_only && !stats_only {
+        // Fast block-only index jump: reads ONLY 1 KiB index blocks, never touches data blocks!
+        while let Some(block) = read_index_block_stream(&mut reader)? {
+            let parsed = decode_index_block(&hdr.name_codec, &block)
+                .map_err(|e| format!("Failed to decode ECAR v2 index block: {e}"))?;
+            index_blocks += 1;
+            for entry in parsed.entries {
+                if as_json {
+                    let sep = if count > 0 { "," } else { "" };
+                    let escaped = entry.name.replace('\\', "\\\\").replace('"', "\\\"");
+                    writeln!(
+                        out,
+                        "{sep}{{\"name\":\"{escaped}\",\"exec\":{}}}",
+                        entry.is_executable()
+                    )
+                    .ok();
+                } else {
+                    writeln!(out, "{}", entry.name).ok();
+                }
+                count += 1;
+            }
+            if parsed.next_block_offset == 0 {
+                break;
+            }
+            reader
+                .seek(SeekFrom::Start(parsed.next_block_offset))
+                .map_err(|e| format!("Seek error to next index block: {e}"))?;
+        }
+    } else {
+        // ECAR v2 full listing / stats: read each 1 KiB index block + walk its aligned data blocks
+        while let Some(block) = read_index_block_stream(&mut reader)? {
+            let parsed = decode_index_block(&hdr.name_codec, &block)
+                .map_err(|e| format!("Failed to decode ECAR v2 index block: {e}"))?;
+            index_blocks += 1;
+            total_enc_names += parsed.payload_len as u64;
+            total_rec_headers += ECAR_INDEX_BLOCK_SIZE as u64;
+
+            for entry in parsed.entries {
+                let data_len = read_varint_reader(&mut reader)
+                    .map_err(|e| format!("Failed to read data_len for {:?}: {e}", entry.name))?
+                    .ok_or_else(|| format!("Unexpected EOF reading data_len for {:?}", entry.name))?;
+                if !stats_only {
+                    if as_json {
+                        let sep = if count > 0 { "," } else { "" };
+                        let escaped = entry.name.replace('\\', "\\\\").replace('"', "\\\"");
+                        writeln!(
+                            out,
+                            "{sep}{{\"name\":\"{escaped}\",\"size\":{},\"exec\":{}}}",
+                            data_len,
+                            entry.is_executable()
+                        )
+                        .ok();
+                    } else {
+                        let mode = if entry.is_executable() {
+                            "-rwxr-xr-x"
+                        } else {
+                            "-rw-r--r--"
+                        };
+                        writeln!(out, "{mode} {:>10} {}", data_len, entry.name).ok();
+                    }
+                }
+                reader
+                    .seek(SeekFrom::Current(data_len as i64))
+                    .map_err(|e| format!("Seek error: {e}"))?;
+
+                count += 1;
+                total_payload += data_len;
+                total_raw_names += entry.name.len() as u64;
+                total_rec_headers += varint_len(data_len);
+            }
+            if parsed.next_block_offset == 0 {
+                break;
             }
         }
-
-        // Seek past payload without reading it
-        reader
-            .seek(SeekFrom::Current(rec.data_len as i64))
-            .map_err(|e| format!("Seek error: {e}"))?;
-
-        count += 1;
-        total_payload += rec.data_len;
-        total_raw_names += rec.name.len() as u64;
-        total_enc_names += rec.enc_name_len as u64;
-        total_rec_headers += rec.header_bytes as u64;
     }
 
     if as_json && !stats_only {
@@ -625,8 +810,12 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
             1.0
         };
         println!("Archive:          {}", archive_path.display());
+        println!("Format:           ECAR v{}", hdr.version);
         println!("Archive size:     {} bytes ({:.2} MB)", archive_size, archive_size as f64 / 1e6);
         println!("Files:            {}", count);
+        if hdr.version == ECAR_VERSION_V2 {
+            println!("Index blocks:     {} x {} B ({:.2} MB)", index_blocks, ECAR_INDEX_BLOCK_SIZE, (index_blocks * ECAR_INDEX_BLOCK_SIZE as u64) as f64 / 1e6);
+        }
         println!("Payload bytes:    {} ({:.2} MB)", total_payload, total_payload as f64 / 1e6);
         println!("Name codec bytes: {} ({:.1} KB)", header_len - ECAR_HEADER_PREFIX_LEN, (header_len - ECAR_HEADER_PREFIX_LEN) as f64 / 1e3);
         println!("Raw name bytes:   {} ({:.2} MB)", total_raw_names, total_raw_names as f64 / 1e6);
@@ -774,6 +963,7 @@ fn cmd_convert_tar(args: &[String]) -> Result<(), String> {
     let mut order: usize = 2;
     let mut max_states: usize = 256;
     let mut strategy = CodeStrategy::CanonicalHuffman;
+    let mut use_lz77 = true;
     let mut quiet = false;
 
     let mut i = 0;
@@ -805,6 +995,8 @@ fn cmd_convert_tar(args: &[String]) -> Result<(), String> {
                 i += 1;
                 strategy = parse_strategy(args.get(i).ok_or("Missing value for --strategy")?)?;
             }
+            "--no-lz77" => use_lz77 = false,
+            "--lz77" => use_lz77 = true,
             "-q" | "--quiet" => quiet = true,
             "-h" | "--help" => {
                 print_usage();
@@ -825,51 +1017,41 @@ fn cmd_convert_tar(args: &[String]) -> Result<(), String> {
         .len();
     let entries = scan_tar_entries(&tar_path)?;
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
-    let name_codec =
-        train_filename_codec(&names, order, max_states, strategy).map_err(|e| e.to_string())?;
+    let lz77 = if use_lz77 {
+        Some(default_filename_lz77())
+    } else {
+        None
+    };
+    let name_codec = train_filename_codec_with_lz77(&names, order, max_states, strategy, lz77)
+        .map_err(|e| e.to_string())?;
 
-    let header_bytes = encode_archive_header(&name_codec);
     let mut src = BufReader::with_capacity(
         256 * 1024,
         File::open(&tar_path).map_err(|e| format!("Failed to open {:?}: {e}", tar_path))?,
     );
-    let mut writer = BufWriter::with_capacity(
+    let writer = BufWriter::with_capacity(
         256 * 1024,
         File::create(&out_path).map_err(|e| format!("Failed to create {:?}: {e}", out_path))?,
     );
-    writer
-        .write_all(&header_bytes)
-        .map_err(|e| format!("Write error: {e}"))?;
+    let mut ecar_writer =
+        EcarV2StreamWriter::create(writer, &name_codec).map_err(|e| format!("Write error: {e}"))?;
 
     let mut copy_buf = vec![0u8; 256 * 1024];
-    let mut total_payload: u64 = 0;
-    let mut total_rec_headers: u64 = 0;
 
     for e in &entries {
-        let rec_hdr = encode_archive_record_header(&name_codec, &e.name, e.size, e.executable)
-            .map_err(|err| err.to_string())?;
-        writer
-            .write_all(&rec_hdr)
-            .map_err(|err| format!("Write error: {err}"))?;
-        total_rec_headers += rec_hdr.len() as u64;
-
         src.seek(SeekFrom::Start(e.data_offset))
             .map_err(|err| format!("Tar seek error: {err}"))?;
-        let mut rem = e.size;
-        while rem > 0 {
-            let n = (rem as usize).min(copy_buf.len());
-            src.read_exact(&mut copy_buf[..n])
-                .map_err(|err| format!("Tar read error: {err}"))?;
-            writer
-                .write_all(&copy_buf[..n])
-                .map_err(|err| format!("Write error: {err}"))?;
-            rem -= n as u64;
-        }
-        total_payload += e.size;
+        ecar_writer
+            .write_entry_from_reader(&e.name, e.size, e.executable, &mut src, &mut copy_buf)
+            .map_err(|err| format!("Convert error on {:?}: {err}", e.name))?;
     }
 
-    writer.flush().map_err(|e| format!("Flush error: {e}"))?;
-    let ecar_size = header_bytes.len() as u64 + total_rec_headers + total_payload;
+    let stats = ecar_writer
+        .finish()
+        .map_err(|e| format!("Flush error: {e}"))?;
+    let ecar_size = stats.total_bytes;
+    let total_index_bytes = stats.index_blocks * ECAR_INDEX_BLOCK_SIZE as u64;
+    let total_rec_headers = total_index_bytes + stats.total_data_varint_bytes;
 
     if !quiet {
         let saved = tar_size.saturating_sub(ecar_size);
@@ -879,18 +1061,19 @@ fn cmd_convert_tar(args: &[String]) -> Result<(), String> {
             0.0
         };
         eprintln!(
-            "Converted {} ({} files): {:.2} MB (.tar) -> {:.2} MB (.ecar) | Saved {:.2} MB ({:.1}%) in {:.2}s",
+            "Converted {} ({} files): {:.2} MB (.tar) -> {:.2} MB (.ecar v2, {} x 1 KiB index blocks) | Saved {:.2} MB ({:.1}%) in {:.2}s",
             tar_path.display(),
             entries.len(),
             tar_size as f64 / 1e6,
             ecar_size as f64 / 1e6,
+            stats.index_blocks,
             saved as f64 / 1e6,
             pct,
             t0.elapsed().as_secs_f64()
         );
         eprintln!(
-            "  Name codec: {:.1} KB | Record headers: {:.2} MB ({:.2} B/file)",
-            (header_bytes.len() - ECAR_HEADER_PREFIX_LEN) as f64 / 1e3,
+            "  Name codec: {:.1} KB | Index + varints: {:.2} MB ({:.2} B/file)",
+            (stats.header_bytes - ECAR_HEADER_PREFIX_LEN as u64) as f64 / 1e3,
             total_rec_headers as f64 / 1e6,
             total_rec_headers as f64 / entries.len().max(1) as f64
         );

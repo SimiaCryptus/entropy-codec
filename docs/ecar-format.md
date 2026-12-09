@@ -134,7 +134,7 @@ How `ecar em-refine` avoids rewriting the entire archive on every iteration:
 
 ---
 
-## Part 2: The `.ecar` File Format Specification (Version 1)
+## Part 2: The `.ecar` File Format Specification (Version 2 & Legacy Version 1)
 
 ### 2.1 Design Goals & Motivation
 
@@ -159,6 +159,8 @@ The **`.ecar`** format eliminates both sources of waste:
 
 All multi-byte fixed-width integers are **little-endian**. All variable-length integers use **unsigned LEB128**.
 
+#### Archive Header (v1 & v2)
+
 ```text
 +----------------------------------------------------------------------+
 |                           ARCHIVE HEADER                             |
@@ -167,19 +169,60 @@ All multi-byte fixed-width integers are **little-endian**. All variable-length i
 +--------+-----------------+----------------+--------------------------+
 | 0      | 4 bytes         | magic          | 0x45 0x43 0x41 0x52      |
 |        |                 |                | ASCII "ECAR"             |
-| 4      | 1 byte          | version        | 0x01 (ECAR v1)           |
+| 4      | 1 byte          | version        | 0x02 (v2) or 0x01 (v1)   |
 | 5      | 1 byte          | flags          | 0x00 (reserved; must be 0)|
 | 6      | 4 bytes (u32LE) | name_codec_len | Byte length of codec     |
 | 10     | name_codec_len  | name_codec     | Serialized .ecdc codec   |
++----------------------------------------------------------------------+
+```
+
+#### Version 2 (Default): Incremental 1 KiB Filename Index Blocks + Aligned Data Blocks
+
+In **ECAR v2**, filename metadata is separated from payload data into **incremental 1 KiB (1024-byte) reserved index blocks** allocated automatically on the stream whenever the previous index block fills up:
+
+```text
++----------------------------------------------------------------------+
+|              INDEX BLOCK b (fixed 1024 bytes = 1 KiB)                |
++----------------------------------------------------------------------+
+| +0     | 8 bytes (u64LE) | next_block_offset | Byte offset of Index  |
+|        |                 |                   | Block b+1, or 0 if    |
+|        |                 |                   | this is the last block|
+| +8     | 2 bytes (u16LE) | entry_count       | Number of entries N   |
+|        |                 |                   | in this block         |
+| +10    | 2 bytes (u16LE) | payload_len       | Byte length of        |
+|        |                 |                   | enc_names payload     |
+| +12    | ceil(N/8) bytes | exec_bitset       | Bit i (LSB-first) = 1 |
+|        |                 |                   | if entry i is +x      |
+| +12+F  | payload_len     | enc_names         | name_codec.encode_    |
+|        |                 |                   | bytes_eos(n0\0n1\0...) |
+| +...   | remaining bytes | padding           | Zero bytes to 1024 B  |
++----------------------------------------------------------------------+
+|   DATA BLOCKS FOR INDEX BLOCK b (N length-delimited items, aligned)  |
++----------------------------------------------------------------------+
+| For i in 0..entry_count:                                             |
+|   data_len : u64 LEB128 varint                                       |
+|   data     : [u8; data_len]  (raw payload bytes, zero padding)       |
++----------------------------------------------------------------------+
+```
+
+Why ECAR v2 is much more efficient over block access and compression:
+1. **Block-reading of file indexes**: Index readers (e.g., browser `EcarBlobSource.open()` or `ecar list --names-only`) jump directly from `Index Block 0` → `next_block_offset` → `Index Block 1` → ... in 1 KiB reads without touching a single payload byte.
+2. **Effective LZ77 filename compression**: Compressing ~70–150 NUL-delimited filenames together per 1 KiB block gives LZ77 (`window_size = 4096, min_match = 3`) rich cross-filename backreferences across shared directory prefixes and extensions, while eliminating per-filename EOS flush overhead.
+3. **Zero-copy streaming writes**: Writers reserve a 1 KiB slot on the stream, stream aligned `[varint(data_len)][data]` blocks in O(1) memory, and back-patch the 1 KiB index block with `next_block_offset` whenever the batch fills 1 KiB.
+4. **Compact executable flags**: 1 bit per file (`exec_bitset`) instead of 1 byte per file.
+
+#### Version 1 (Legacy — Supported for Reading)
+
+```text
 +----------------------------------------------------------------------+
 |                    RECORDS (0 or more, until EOF)                    |
 +----------------------------------------------------------------------+
 | +0     | 1 byte          | rec_flags      | Bit 0: executable (0x01) |
 |        |                 |                | Bits 1..7: reserved (0)  |
-| +1     | 1..10 bytes     | enc_name_len   | u64 LEB128 byte length   |
+| +1     | 1..10 bytes     | enc_name_len   | u64 LEB128 varint        |
 |        | enc_name_len    | enc_name       | Filename encoded with    |
 |        |                 |                | name_codec (EOS-framed)  |
-|        | 1..10 bytes     | data_len       | u64 LEB128 byte length   |
+|        | 1..10 bytes     | data_len       | u64 LEB128 varint        |
 |        | data_len        | data           | Raw payload bytes        |
 +----------------------------------------------------------------------+
 ```

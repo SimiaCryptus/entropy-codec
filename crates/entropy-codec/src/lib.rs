@@ -32,8 +32,10 @@ pub mod lz77;
 pub mod mixture;
 pub mod model;
 pub mod multi_analysis;
+pub mod multiscale_em;
 pub mod neural;
 pub mod optimizer;
+pub mod restrictions;
 pub mod wire;
 
 pub use adaptive::{AdaptiveArithmeticCodec, AdaptiveConfig};
@@ -49,11 +51,18 @@ pub use analysis::{
     WordSurprisalTrace,
 };
 pub use archive::{
-    decode_varint, encode_archive_header, encode_archive_record, encode_archive_record_header,
-    encode_varint, list_archive_entries, pack_archive_entries, parse_archive_header,
-    read_record_meta, train_filename_codec, ArchiveHeader, ArchiveRecordMeta,
-    ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN, ECAR_MAGIC, ECAR_VERSION,
+    decode_index_block, decode_varint, default_filename_lz77, encode_archive_header,
+    encode_archive_header_with_version, encode_archive_record, encode_archive_record_header,
+    encode_index_names_payload, encode_varint, index_block_max_payload, list_archive_entries,
+    list_archive_index_v2, pack_archive_entries, pack_archive_entries_v1,
+    pack_archive_entries_v2_with_codec, pack_index_block_bytes, parse_archive_header,
+    read_record_meta, train_filename_codec, train_filename_codec_with_lz77, ArchiveHeader,
+    ArchiveRecordMeta, IndexBlockEntry, LocatedIndexBlock, ParsedIndexBlock, ECAR_FLAG_EXECUTABLE,
+    ECAR_HEADER_PREFIX_LEN, ECAR_INDEX_BLOCK_HEADER_LEN, ECAR_INDEX_BLOCK_SIZE, ECAR_MAGIC,
+    ECAR_VERSION, ECAR_VERSION_V1, ECAR_VERSION_V2,
 };
+#[cfg(feature = "std")]
+pub use archive::{EcarV2StreamWriter, EcarV2WriteStats};
 pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};
 pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
@@ -66,9 +75,10 @@ pub use em_train::{
 pub use error::CodecError;
 pub use histogram::{BitLengthHistogram, HistogramFormat};
 pub use interleaved::{
-    length_prefix_bits, InterleaveContextPolicy, InterleavedCodec, InterleavedConfig,
-    InterleavedSegment, InterleavedTrace, DEFAULT_LENGTH_GOLOMB_K, ECIC_MAGIC, ECIC_VERSION,
-    ECIC_VERSION_V2, MAX_LENGTH_GOLOMB_K,
+    length_prefix_bits, truncated_binary_bits, InterleaveContextPolicy, InterleaveRoutingMode,
+    InterleavedCodec, InterleavedConfig, InterleavedSegment, InterleavedTrace, MuxSelectorCoding,
+    MuxTransitionTable, DEFAULT_LENGTH_GOLOMB_K, ECIC_MAGIC, ECIC_VERSION, ECIC_VERSION_V2,
+    ECIC_VERSION_V3, MAX_LENGTH_GOLOMB_K,
 };
 pub use lz77::{
     mine_preset_dictionary, Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH,
@@ -85,9 +95,17 @@ pub use multi_analysis::{
     CodecStat, CostTable, PcaConfig, PcaPreprocess, PcaSummary, StreamingCostAccumulator,
     SymbolDbFormat, ECDB_MAGIC, ECDB_VERSION,
 };
+pub use multiscale_em::{
+    train_multiscale_codecs_bytes, BasisAssignment, LanguagePhaseConfig, MultiscaleEmConfig,
+    MultiscaleEmResult, MultiscalePhaseReport, MultiscaleTier, MuxPhaseConfig, NeuralPhaseConfig,
+    TopicAttributionMode, TopicalPhaseConfig,
+};
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
 pub use optimizer::{
     InterleavedOptimizer, OptimizationResult, OptimizedScheme, OptimizerConfig,
+};
+pub use restrictions::{
+    BoundaryFidelity, CodecFamily, CodecRestrictions, InputCoder, Lz77Policy, SpeedProfile,
 };
 pub use wire::{
     decode_hex, decode_sorted_base64, encode_hex, encode_sorted_base64, OutputFormat,

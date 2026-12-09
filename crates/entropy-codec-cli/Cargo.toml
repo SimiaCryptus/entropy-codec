@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "CLI for entropy-codec (ecdc)"
+autobins = false
 
 [[bin]]
 name = "ecdc"

@@ -1036,10 +1036,10 @@ def train_ecar_name_codec(
     max_states: int = 256,
     strategy: str = "range",
 ) -> bytes:
-    """Train an EOS-delimited byte-alphabet .ecdc codec for ECAR filenames."""
-    corpus = ("\n".join(sample_names) + "\n").encode("utf-8") if sample_names else b"articles/aa/Sample__1.sfx\n"
+    """Train an EOS-delimited byte-alphabet + LZ77 .ecdc codec for ECAR v2 1 KiB filename blocks."""
+    corpus = ("\0".join(sample_names)).encode("utf-8") if sample_names else b"articles/aa/Sample__1.sfx"
     with tempfile.TemporaryDirectory(prefix="ecar_names_") as td:
-        in_p = os.path.join(td, "names.txt")
+        in_p = os.path.join(td, "names.bin")
         out_p = os.path.join(td, "names.ecdc")
         with open(in_p, "wb") as f:
             f.write(corpus)
@@ -1057,6 +1057,11 @@ def train_ecar_name_codec(
             "2",
             "--alphabet",
             "bytes",
+            "--lz77",
+            "--lz77-window",
+            "4096",
+            "--lz77-min-match",
+            "3",
         ]
         if strategy == "range":
             cmd.append("--range")
@@ -1068,7 +1073,10 @@ def train_ecar_name_codec(
 
 
 class EcarStreamWriter:
-    """Streaming writer for .ecar (Entropy-Coded Archive v1)."""
+    """Streaming writer for .ecar v2 (incremental 1 KiB filename index blocks + aligned data blocks)."""
+
+    INDEX_BLOCK_SIZE = 1024
+    INDEX_BLOCK_HEADER_LEN = 12
 
     def __init__(self, path: str, ffi: EcdcFFI, name_codec_bytes: bytes):
         self.path = path
@@ -1076,24 +1084,94 @@ class EcarStreamWriter:
         self.name_codec_bytes = name_codec_bytes
         self.name_codec_handle = ffi.load_codec(name_codec_bytes)
         self._f = open(path, "wb", buffering=256 * 1024)
-        # Header: magic (4B) | version (1B) | flags (1B) | name_codec_len (u32 LE) | name_codec
+        # Header: magic (4B) | version (1B = 2) | flags (1B = 0) | name_codec_len (u32 LE) | name_codec
         self._f.write(b"ECAR")
-        self._f.write(bytes([1, 0]))
+        self._f.write(bytes([2, 0]))
         self._f.write(struct.pack("<I", len(name_codec_bytes)))
         self._f.write(name_codec_bytes)
+        self._cur_block_offset: Optional[int] = None
+        self._pending_names: list[bytes] = []
+        self._pending_exec: list[bool] = []
+        self._last_encoded: bytes = b""
+        self._last_encoded_count: int = 0
+        self._unencoded_raw_bytes: int = 0
+
+    @classmethod
+    def _max_payload(cls, count: int) -> int:
+        return cls.INDEX_BLOCK_SIZE - cls.INDEX_BLOCK_HEADER_LEN - ((count + 7) // 8)
+
+    def _reserve_block(self):
+        self._cur_block_offset = self._f.tell()
+        self._f.write(b"\x00" * self.INDEX_BLOCK_SIZE)
+
+    def _flush_block(self, next_block_offset: int):
+        if self._cur_block_offset is None or not self._pending_names:
+            return
+        if self._last_encoded_count < len(self._pending_names):
+            self._last_encoded = self.ffi.encode_eos(
+                self.name_codec_handle, b"\x00".join(self._pending_names)
+            )
+            self._last_encoded_count = len(self._pending_names)
+        n = len(self._pending_names)
+        bitset_len = (n + 7) // 8
+        bitset = bytearray(bitset_len)
+        for i, ex in enumerate(self._pending_exec):
+            if ex:
+                bitset[i // 8] |= 1 << (i % 8)
+        block = bytearray(self.INDEX_BLOCK_SIZE)
+        struct.pack_into("<QHH", block, 0, next_block_offset, n, len(self._last_encoded))
+        block[12 : 12 + bitset_len] = bitset
+        p_start = 12 + bitset_len
+        block[p_start : p_start + len(self._last_encoded)] = self._last_encoded
+        end_pos = self._f.tell()
+        self._f.seek(self._cur_block_offset)
+        self._f.write(block)
+        self._f.seek(end_pos)
+        self._pending_names.clear()
+        self._pending_exec.clear()
+        self._last_encoded = b""
+        self._last_encoded_count = 0
+        self._unencoded_raw_bytes = 0
 
     def write_file(self, name: str, data: bytes, executable: bool = False):
-        clean = name.lstrip("./")
-        enc_name = self.ffi.encode_eos(self.name_codec_handle, clean.encode("utf-8"))
-        flags = 1 if executable else 0
-        self._f.write(bytes([flags]))
-        self._f.write(encode_varint(len(enc_name)))
-        self._f.write(enc_name)
+        clean_b = name.lstrip("./").encode("utf-8")
+        if self._cur_block_offset is None:
+            self._reserve_block()
+        new_count = len(self._pending_names) + 1
+        max_p = self._max_payload(new_count)
+        est = len(self._last_encoded) + (self._unencoded_raw_bytes + len(clean_b) + 1) * 4 + 32
+        if new_count > 65535 or est > max_p:
+            trial_raw = b"\x00".join(self._pending_names + [clean_b])
+            trial = self.ffi.encode_eos(self.name_codec_handle, trial_raw)
+            if new_count <= 65535 and len(trial) <= max_p:
+                self._pending_names.append(clean_b)
+                self._pending_exec.append(bool(executable))
+                self._last_encoded = trial
+                self._last_encoded_count = len(self._pending_names)
+                self._unencoded_raw_bytes = 0
+            else:
+                next_off = self._f.tell()
+                self._flush_block(next_off)
+                self._reserve_block()
+                single = self.ffi.encode_eos(self.name_codec_handle, clean_b)
+                if len(single) > self._max_payload(1):
+                    raise ValueError(f"ECAR v2 filename too long for 1 KiB index block: {name}")
+                self._pending_names.append(clean_b)
+                self._pending_exec.append(bool(executable))
+                self._last_encoded = single
+                self._last_encoded_count = 1
+                self._unencoded_raw_bytes = 0
+        else:
+            self._pending_names.append(clean_b)
+            self._pending_exec.append(bool(executable))
+            self._unencoded_raw_bytes += len(clean_b) + 1
+
         self._f.write(encode_varint(len(data)))
         self._f.write(data)
 
     def close(self):
         if self._f is not None:
+            self._flush_block(0)
             self._f.close()
             self._f = None
         if self.name_codec_handle is not None:

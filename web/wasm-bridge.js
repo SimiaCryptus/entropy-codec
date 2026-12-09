@@ -320,6 +320,19 @@ export class WasmBackend {
     return decoder.decode(this._readResultBytes());
   }
 
+  ecarDecodeIndexBlock(codecHandle, blockBytes) {
+    if (!this.exp.ecdc_wasm_ecar_decode_index_block) {
+      throw new Error(
+        'WASM binary does not export ecdc_wasm_ecar_decode_index_block; rebuild web/ecdc.wasm'
+      );
+    }
+    const rc = this._withInputBytes(blockBytes, (ptr, len) =>
+      this.exp.ecdc_wasm_ecar_decode_index_block(codecHandle, ptr, len)
+    );
+    if (rc < 0) throw new Error(this._readError());
+    return JSON.parse(decoder.decode(this._readResultBytes()));
+  }
+
   ecarFreeCodec(codecHandle) {
     if (codecHandle > 0 && this.exp.ecdc_wasm_free_codec) {
       this.exp.ecdc_wasm_free_codec(codecHandle);
