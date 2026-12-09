@@ -369,12 +369,28 @@ pub unsafe extern "C" fn ecdc_encode_eos(
         slice::from_raw_parts(in_ptr, in_len)
     };
     let out = slice::from_raw_parts_mut(out_ptr, out_cap);
-    match (*codec).inner.encode_bytes_into_eos(input, out) {
-        Ok(n) => {
-            *out_len = n;
-            EcdcStatus::Ok
+    if matches!((*codec).inner.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+        match (*codec).inner.encode_words_eos(input) {
+            Ok((encoded, _)) => {
+                *out_len = encoded.len();
+                if out_cap < encoded.len() {
+                    return EcdcStatus::BufferTooSmall;
+                }
+                if !encoded.is_empty() {
+                    out[..encoded.len()].copy_from_slice(&encoded);
+                }
+                EcdcStatus::Ok
+            }
+            Err(e) => map_err(e),
         }
-        Err(e) => map_err(e),
+    } else {
+        match (*codec).inner.encode_bytes_into_eos(input, out) {
+            Ok(n) => {
+                *out_len = n;
+                EcdcStatus::Ok
+            }
+            Err(e) => map_err(e),
+        }
     }
 }
 
@@ -396,7 +412,12 @@ pub unsafe extern "C" fn ecdc_decode_eos(
     } else {
         slice::from_raw_parts(in_ptr, in_len)
     };
-    match (*codec).inner.decode_bytes_eos(input) {
+    let dec_res = if matches!((*codec).inner.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+        (*codec).inner.decode_words_eos(input)
+    } else {
+        (*codec).inner.decode_bytes_eos(input)
+    };
+    match dec_res {
         Ok(decoded) => {
             *out_len = decoded.len();
             if out_ptr.is_null() || out_cap < decoded.len() {
@@ -592,6 +613,90 @@ pub unsafe extern "C" fn ecdc_interleaved_decode_eos(
             }
             if !decoded.is_empty() {
                 slice::from_raw_parts_mut(out_ptr, decoded.len()).copy_from_slice(&decoded);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Encodes a byte slice with the `#![no_std]` heterogeneous logistic `ContextMixerCodec` + SSE.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_context_mixer_encode(
+    in_ptr: *const u8,
+    in_len: usize,
+    table_bits: u8,
+    match_window_bits: u8,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let cfg = entropy_codec::ContextMixerConfig {
+        table_bits,
+        match_window_bits,
+    };
+    let codec = match entropy_codec::ContextMixerCodec::new(cfg) {
+        Ok(c) => c,
+        Err(e) => return map_err(e),
+    };
+    let input = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    match codec.encode_bytes(input) {
+        Ok(enc) => {
+            *out_len = enc.len();
+            if out_ptr.is_null() || out_cap < enc.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !enc.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, enc.len()).copy_from_slice(&enc);
+            }
+            EcdcStatus::Ok
+        }
+        Err(e) => map_err(e),
+    }
+}
+
+/// Decodes a byte slice produced by `ecdc_context_mixer_encode`.
+#[no_mangle]
+pub unsafe extern "C" fn ecdc_context_mixer_decode(
+    in_ptr: *const u8,
+    in_len: usize,
+    table_bits: u8,
+    match_window_bits: u8,
+    out_ptr: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> EcdcStatus {
+    if out_len.is_null() || (in_ptr.is_null() && in_len > 0) {
+        return EcdcStatus::NullPointer;
+    }
+    let cfg = entropy_codec::ContextMixerConfig {
+        table_bits,
+        match_window_bits,
+    };
+    let codec = match entropy_codec::ContextMixerCodec::new(cfg) {
+        Ok(c) => c,
+        Err(e) => return map_err(e),
+    };
+    let encoded = if in_len == 0 {
+        &[]
+    } else {
+        slice::from_raw_parts(in_ptr, in_len)
+    };
+    match codec.decode_bytes(encoded) {
+        Ok(dec) => {
+            *out_len = dec.len();
+            if out_ptr.is_null() || out_cap < dec.len() {
+                return EcdcStatus::BufferTooSmall;
+            }
+            if !dec.is_empty() {
+                slice::from_raw_parts_mut(out_ptr, dec.len()).copy_from_slice(&dec);
             }
             EcdcStatus::Ok
         }

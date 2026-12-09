@@ -1603,3 +1603,230 @@ pub(crate) fn decode_word_token_range(
         CodeLeaf::Interval { .. } => Err(CodecError::InvalidCodeword),
     }
 }
+
+// ============================================================================
+// Phase 1C: Per-Article Resettable Adaptive Overlay (`LocalAdaptiveOverlay`)
+// ============================================================================
+
+const LOCAL_OVERLAY_SLOTS: usize = 4096;
+const LOCAL_OVERLAY_MASK: usize = LOCAL_OVERLAY_SLOTS - 1;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct LocalOverlaySlot {
+    pred: u8,
+    hits: u8,
+    misses: u8,
+}
+
+/// Per-document resettable adaptive overlay (16 KiB L1-resident direct-mapped cache).
+///
+/// Reset to zero at byte 0 of every `encode` / `decode` call (zero cross-document state,
+/// preserving 100% O(1) random access). Activates only on surprising transitions
+/// (`P_static(pred | state) < 0.25`) so common English transitions pay zero miss overhead.
+pub(crate) struct LocalAdaptiveOverlay {
+    slots: Vec<LocalOverlaySlot>,
+    ctx: u32,
+    seen: usize,
+}
+
+impl LocalAdaptiveOverlay {
+    pub(crate) fn new() -> Self {
+        Self {
+            slots: vec![LocalOverlaySlot::default(); LOCAL_OVERLAY_SLOTS],
+            ctx: 0,
+            seen: 0,
+        }
+    }
+
+    #[inline]
+    fn slot_idx(&self) -> usize {
+        ((self.ctx.wrapping_mul(0x9E37_79B1)) >> 20) as usize & LOCAL_OVERLAY_MASK
+    }
+
+    /// Returns `Some((pred_byte, p_hit_u8))` when the local overlay has a high-confidence,
+    /// surprise-gated prediction for the current 4-byte context and Markov state.
+    #[inline]
+    pub(crate) fn active_prediction(&self, st: &ArithmeticState) -> Option<(u8, u32)> {
+        if self.seen < 4 {
+            return None;
+        }
+        let slot = self.slots[self.slot_idx()];
+        if slot.hits < 4 || (slot.hits as u32) < (slot.misses as u32) * 3 {
+            return None;
+        }
+        let dense = st.dense_encode.as_ref()?;
+        let static_freq = dense[slot.pred as usize].freq as u32;
+        if static_freq == 0 || static_freq * 16 >= st.total() {
+            return None;
+        }
+        let num = (slot.hits as u32) * 256;
+        let den = (slot.hits as u32) + (slot.misses as u32) + 4;
+        let p_hit = (num / den).clamp(32, 224);
+        Some((slot.pred, p_hit))
+    }
+
+    #[inline]
+    pub(crate) fn observe_hit(&mut self, b: u8) {
+        let idx = self.slot_idx();
+        let slot = &mut self.slots[idx];
+        slot.hits = slot.hits.saturating_add(2).min(60);
+        self.ctx = (self.ctx << 8) | (b as u32);
+        self.seen += 1;
+    }
+
+    #[inline]
+    pub(crate) fn observe_byte(&mut self, b: u8, static_freq: u32, st_total: u32) {
+        if self.seen >= 4 {
+            let idx = self.slot_idx();
+            let slot = &mut self.slots[idx];
+            let is_surprising = static_freq * 16 < st_total;
+            if slot.hits > 0 {
+                if slot.pred == b {
+                    slot.hits = slot.hits.saturating_add(2).min(60);
+                } else {
+                    slot.misses = slot.misses.saturating_add(1).min(60);
+                    if slot.misses >= slot.hits && is_surprising {
+                        slot.pred = b;
+                        slot.hits = 1;
+                        slot.misses = 1;
+                    }
+                }
+            } else if is_surprising {
+                slot.pred = b;
+                slot.hits = 1;
+                slot.misses = 1;
+            }
+        }
+        self.ctx = (self.ctx << 8) | (b as u32);
+        self.seen += 1;
+    }
+
+    #[inline]
+    pub(crate) fn advance_match_bytes(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.ctx = (self.ctx << 8) | (b as u32);
+            self.seen += 1;
+        }
+    }
+}
+
+#[inline]
+pub(crate) fn encode_symbol_range_overlay<S: RangeByteSink>(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    alphabet: AlphabetKind,
+    state: &mut u32,
+    sym: u32,
+    enc: &mut RangeEncoder,
+    sink: &mut S,
+    overlay: &mut LocalAdaptiveOverlay,
+) -> Result<f64, CodecError> {
+    let st = &states[*state as usize];
+    let st_total = st.total();
+    let static_freq = st
+        .dense_encode
+        .as_ref()
+        .and_then(|d| d.get(sym as usize))
+        .map(|e| e.freq as u32)
+        .unwrap_or(0);
+
+    if let Some((pred, p_hit)) = overlay.active_prediction(st) {
+        if sym == pred as u32 {
+            enc.encode_pow2(0, p_hit, 8, sink)?;
+            if let Some(ref dense) = st.dense_encode {
+                *state = dense[pred as usize].next_state;
+            }
+            overlay.observe_hit(pred);
+            return Ok(-log2_f64((p_hit as f64) / 256.0));
+        } else {
+            enc.encode_pow2(p_hit, 256 - p_hit, 8, sink)?;
+            let miss_bits = -log2_f64(((256 - p_hit) as f64) / 256.0);
+            let sym_bits =
+                encode_symbol_range(states, single_sym_states, alphabet, state, sym, enc, sink)?;
+            overlay.observe_byte(sym as u8, static_freq, st_total);
+            return Ok(miss_bits + sym_bits);
+        }
+    }
+
+    let sym_bits =
+        encode_symbol_range(states, single_sym_states, alphabet, state, sym, enc, sink)?;
+    overlay.observe_byte(sym as u8, static_freq, st_total);
+    Ok(sym_bits)
+}
+
+#[inline]
+pub(crate) fn encode_match_range_overlay<S: RangeByteSink>(
+    states: &[ArithmeticState],
+    state: u32,
+    length: usize,
+    distance: usize,
+    cfg: &Lz77Config,
+    enc: &mut RangeEncoder,
+    sink: &mut S,
+    overlay: &LocalAdaptiveOverlay,
+) -> Result<f64, CodecError> {
+    let st = &states[state as usize];
+    let mut extra_bits = 0.0f64;
+    if let Some((_, p_hit)) = overlay.active_prediction(st) {
+        enc.encode_pow2(p_hit, 256 - p_hit, 8, sink)?;
+        extra_bits = -log2_f64(((256 - p_hit) as f64) / 256.0);
+    }
+    let mbits = encode_match_range(states, state, length, distance, cfg, enc, sink)?;
+    Ok(extra_bits + mbits)
+}
+
+#[inline]
+pub(crate) fn encode_eos_range_overlay<S: RangeByteSink>(
+    states: &[ArithmeticState],
+    state: u32,
+    enc: &mut RangeEncoder,
+    sink: &mut S,
+    overlay: &LocalAdaptiveOverlay,
+) -> Result<(), CodecError> {
+    let st = &states[state as usize];
+    if let Some((_, p_hit)) = overlay.active_prediction(st) {
+        enc.encode_pow2(p_hit, 256 - p_hit, 8, sink)?;
+    }
+    let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+    enc.encode_pow2(eos_low as u32, eos_freq as u32, st.cdf_bits, sink)
+}
+
+#[inline]
+pub(crate) fn decode_token_range_overlay(
+    states: &[ArithmeticState],
+    single_sym_states: &[(u32, u32)],
+    alphabet: AlphabetKind,
+    cfg: &Lz77Config,
+    state: &mut u32,
+    dec: &mut RangeDecoder<'_>,
+    overlay: &mut LocalAdaptiveOverlay,
+) -> Result<DecodedArithSym, CodecError> {
+    let st_idx = *state as usize;
+    let st = &states[st_idx];
+    if let Some((pred, p_hit)) = overlay.active_prediction(st) {
+        let t = dec.target_pow2(8);
+        if t < p_hit {
+            dec.consume_pow2(0, p_hit, 8);
+            if let Some(ref dense) = st.dense_encode {
+                *state = dense[pred as usize].next_state;
+            }
+            overlay.observe_hit(pred);
+            return Ok(DecodedArithSym::Symbol(pred as u32));
+        } else {
+            dec.consume_pow2(p_hit, 256 - p_hit, 8);
+        }
+    }
+
+    let st_total = st.total();
+    let tok = decode_token_range(states, single_sym_states, alphabet, cfg, state, dec)?;
+    if let DecodedArithSym::Symbol(sym) = tok {
+        let static_freq = states[st_idx]
+            .dense_encode
+            .as_ref()
+            .and_then(|d| d.get(sym as usize))
+            .map(|e| e.freq as u32)
+            .unwrap_or(0);
+        overlay.observe_byte(sym as u8, static_freq, st_total);
+    }
+    Ok(tok)
+}

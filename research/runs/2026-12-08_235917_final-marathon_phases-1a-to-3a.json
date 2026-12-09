@@ -1,0 +1,117 @@
+{
+  "timestamp_utc": "2026-12-08T23:59:17.782159+00:00",
+  "date": "2026-12-08",
+  "phase": "final-marathon",
+  "slug": "phases-1a-to-3a",
+  "tier": 2,
+  "git": {
+    "sha": "unknown",
+    "dirty": false
+  },
+  "gates": {
+    "cargo_test_workspace": true,
+    "no_std_check": true
+  },
+  "all_gates_ok": true,
+  "metrics": {
+    "archive": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/enwik9.ecar",
+    "archive_bytes": 270362124,
+    "ecar_header_bytes": 591134,
+    "record_header_bytes": 3231105,
+    "sfx_count": 157499,
+    "sfx_bytes": 246700621,
+    "codec_count": 2,
+    "codec_bytes": 18913570,
+    "alias_count": 2,
+    "alias_bytes": 205,
+    "meta_files": [
+      {
+        "name": "redirects.json.sfx",
+        "bytes": 925489
+      }
+    ],
+    "meta_bytes": 925489,
+    "wasm_bytes": 1116785,
+    "ecdc_bin_bytes": 2571352,
+    "archive_plus_wasm_bytes": 271478909,
+    "archive_plus_ecdc_bytes": 272933476,
+    "exact_raw": false,
+    "sample_count": 5000,
+    "total_raw_article_bytes": 872002413,
+    "payload_ratio": 3.5347,
+    "archive_ratio_vs_articles": 3.2253,
+    "article_bpc_payload": 2.2633,
+    "article_bpc_archive": 2.4804,
+    "hutter_bpc_archive": 2.1629,
+    "hutter_bpc_with_wasm": 2.1718,
+    "hutter_bpc_with_ecdc": 2.1835,
+    "scan_seconds": 1.137,
+    "codec_load_ms": 171.47,
+    "decode_latency_ms": {
+      "mean": 0.4052,
+      "p50": 0.3068,
+      "p95": 1.1381,
+      "p99": 2.2511
+    },
+    "decode_throughput_mb_s": 13.36,
+    "decode_articles_per_s": 2459.8,
+    "leaderboard": [
+      {
+        "name": "fx2-cmix-T (Hutter #1, Jul 2026)",
+        "category": "Hutter Prize (Transformer + CM)",
+        "total_bytes": 100424672,
+        "random_access": "No (full stream)",
+        "decode_latency": "Hours",
+        "ram_note": "Multi-GB"
+      },
+      {
+        "name": "fx2-cmix (Hutter, Sep 2024)",
+        "category": "Hutter Prize (Context Mixing)",
+        "total_bytes": 110793128,
+        "random_access": "No (full stream)",
+        "decode_latency": "~48 h CPU",
+        "ram_note": "Multi-GB"
+      },
+      {
+        "name": "starlit (Hutter, May 2021)",
+        "category": "Hutter Prize (Context Mixing)",
+        "total_bytes": 115352938,
+        "random_access": "No (full stream)",
+        "decode_latency": "~10 h CPU",
+        "ram_note": "Multi-GB"
+      },
+      {
+        "name": "phda9v1.8 (Hutter baseline, Jul 2019)",
+        "category": "Hutter Prize (Pre-prize baseline)",
+        "total_bytes": 116673681,
+        "random_access": "No (full stream)",
+        "decode_latency": "Hours",
+        "ram_note": "Multi-GB"
+      },
+      {
+        "name": "xz 5.2.1 (-9e, 1 GiB dict, LTCB)",
+        "category": "General-purpose (LZMA2)",
+        "total_bytes": 197368568,
+        "random_access": "No (full stream)",
+        "decode_latency": "~10 s (full)",
+        "ram_note": "~1 GiB dec / 6 GiB enc"
+      },
+      {
+        "name": "bzip2 -9 (LTCB)",
+        "category": "General-purpose (BWT)",
+        "total_bytes": 256127120,
+        "random_access": "Block (900 KB)",
+        "decode_latency": "~20 s (full)",
+        "ram_note": "~4 MB"
+      },
+      {
+        "name": "gzip -9 (LTCB)",
+        "category": "General-purpose (DEFLATE)",
+        "total_bytes": 309028211,
+        "random_access": "No (full stream)",
+        "decode_latency": "~5 s (full)",
+        "ram_note": "<1 MB"
+      }
+    ]
+  }
+}

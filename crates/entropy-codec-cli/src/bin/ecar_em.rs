@@ -36,11 +36,11 @@ use std::thread;
 use std::time::Instant;
 
 use entropy_codec::{
-    decode_varint, encode_archive_header, encode_archive_record_header, parse_archive_header,
-    train_filename_codec, CodeStrategy, CodecConfig, CompiledCodec, CostTable, Framing,
-    InterleaveContextPolicy, InterleavedCodec, InterleavedOptimizer, Lz77Config, MarkovConfig,
-    MarkovTrainer, OptimizedScheme, OptimizerConfig, PcaConfig, PcaPreprocess,
-    ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN,
+    decode_varint, encode_archive_header, encode_archive_record_header, mine_preset_dictionary,
+    parse_archive_header, train_filename_codec, CodeStrategy, CodecConfig, CompiledCodec,
+    CostTable, Framing, InterleaveContextPolicy, InterleavedCodec, InterleavedOptimizer,
+    Lz77Config, MarkovConfig, MarkovTrainer, OptimizedScheme, OptimizerConfig, PcaConfig,
+    PcaPreprocess, ECAR_FLAG_EXECUTABLE, ECAR_HEADER_PREFIX_LEN,
 };
 
 struct TempFileGuard(PathBuf);
@@ -111,14 +111,28 @@ impl CodecSlot {
 
     fn encode_eos(&self, plaintext: &[u8]) -> Result<Vec<u8>, String> {
         match self {
-            CodecSlot::Single(c) => c.encode_bytes_eos(plaintext).map_err(|e| e.to_string()),
+            CodecSlot::Single(c) => {
+                if matches!(c.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+                    c.encode_words_eos(plaintext)
+                        .map(|(b, _)| b)
+                        .map_err(|e| e.to_string())
+                } else {
+                    c.encode_bytes_eos(plaintext).map_err(|e| e.to_string())
+                }
+            }
             CodecSlot::Interleaved(ic) => ic.encode_bytes_eos(plaintext).map_err(|e| e.to_string()),
         }
     }
 
     fn decode_eos(&self, encoded: &[u8]) -> Result<Vec<u8>, String> {
         match self {
-            CodecSlot::Single(c) => c.decode_bytes_eos(encoded).map_err(|e| e.to_string()),
+            CodecSlot::Single(c) => {
+                if matches!(c.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+                    c.decode_words_eos(encoded).map_err(|e| e.to_string())
+                } else {
+                    c.decode_bytes_eos(encoded).map_err(|e| e.to_string())
+                }
+            }
             CodecSlot::Interleaved(ic) => ic.decode_bytes_eos(encoded).map_err(|e| e.to_string()),
         }
     }
@@ -144,10 +158,11 @@ struct SfxSlot {
     migrated_bytes: Option<Vec<u8>>,
 }
 
-/// High-compression LZ77 config (64 KiB window, 512 max match, matching rewrite_archive.py).
+/// High-compression LZ77 config (192 KiB window = 128 KiB preset dict + 64 KiB local window,
+/// still using 5 distance bucket bits, with 512 max match).
 fn high_ratio_lz77() -> Lz77Config {
     Lz77Config::default()
-        .with_window_size(65_536)
+        .with_window_size(196_608)
         .with_max_match(512)
 }
 
@@ -1308,7 +1323,21 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                             strategy,
                             lz_cfg_opt,
                             3,
-                        );
+                        )
+                        .and_then(|c| {
+                            if lz_cfg_opt.is_some() {
+                                let dict_cap = if target_states >= max_states {
+                                    131_072
+                                } else {
+                                    65_536
+                                };
+                                let dict = mine_preset_dictionary(&slices, dict_cap);
+                                if !dict.is_empty() {
+                                    return c.with_lz77_preset_dict(dict).map_err(|e| e.to_string());
+                                }
+                            }
+                            Ok(c)
+                        });
                         (tag, target_states, surp_opt, res)
                     }));
                 }
@@ -1327,10 +1356,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     codec_to_alias.insert(cid.clone(), alias);
                 }
                 let model_kb = c.to_bytes().len() as f64 / 1024.0;
+                let dict_kb = c.lz77_preset_dict().len() as f64 / 1024.0;
                 if !quiet {
                     eprintln!(
-                        "  [compile] {} ({} states, {:.1} KB)",
-                        cid, target_states, model_kb
+                        "  [compile] {} ({} states, dict={:.1} KB, total={:.1} KB)",
+                        cid, target_states, dict_kb, model_kb
                     );
                 }
                 // If no EM surprisal model was paired (e.g., full-corpus), use `c` itself for scoring
@@ -1639,6 +1669,10 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         );
     }
 
+    // Phase 2C (Tier A): Physically co-locate .sfx entries by (winning EM cluster, title path)
+    // for improved OS page-cache locality and topic-clustered sequential scans (100% O(1) intact).
+    sfx_slots.sort_by(|a, b| a.codec_id.cmp(&b.codec_id).then_with(|| a.name.cmp(&b.name)));
+
     let mut final_names: Vec<String> = Vec::new();
     for cid in &surviving_cids {
         let ext = codecs[cid].ext();
@@ -1653,7 +1687,14 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         final_names.push(slot.name.clone());
     }
     for pt in &passthrough {
-        final_names.push(pt.name.clone());
+        if pt.name == "manifest.json" || pt.name == "index.json" {
+            continue;
+        }
+        if pt.name == "redirects.json" && !surviving_cids.is_empty() {
+            final_names.push("redirects.json.sfx".to_string());
+        } else {
+            final_names.push(pt.name.clone());
+        }
     }
 
     let final_name_codec = train_filename_codec(&final_names, 2, 256, CodeStrategy::Range)
@@ -1722,6 +1763,62 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             stripped_json_bytes += pt.data_len;
             stripped_json_names.push(pt.name.as_str());
             continue;
+        }
+        if pt.name == "redirects.json" && !surviving_cids.is_empty() {
+            let raw_redir = read_slice_at(&mut work_file, pt.data_offset, pt.data_len as usize)?;
+            let mut best_sfx: Option<Vec<u8>> = None;
+            let mut best_cid: Option<&str> = None;
+            for cid in &surviving_cids {
+                let codec = &codecs[cid];
+                let Ok(enc) = codec.encode_eos(&raw_redir) else {
+                    continue;
+                };
+                // Always verify lossless round-trip for metadata compression
+                match codec.decode_eos(&enc) {
+                    Ok(dec) if dec == raw_redir => {}
+                    _ => continue,
+                }
+                let hdr = if uses_compact_aliases {
+                    if let Some(alias) = codec_to_alias.get(cid) {
+                        make_compact_shebang("redirects.json.sfx", alias)
+                    } else {
+                        make_full_shebang("/usr/bin/env", cid, codec.is_interleaved())
+                    }
+                } else {
+                    make_full_shebang("/usr/bin/env", cid, codec.is_interleaved())
+                };
+                let tot = hdr.len() + enc.len();
+                if tot < raw_redir.len()
+                    && best_sfx.as_ref().map(|v| tot < v.len()).unwrap_or(true)
+                {
+                    let mut buf = Vec::with_capacity(tot);
+                    buf.extend_from_slice(&hdr);
+                    buf.extend_from_slice(&enc);
+                    best_sfx = Some(buf);
+                    best_cid = Some(cid.as_str());
+                }
+            }
+            if let Some(sfx_data) = best_sfx {
+                let rec_hdr = encode_archive_record_header(
+                    &final_name_codec,
+                    "redirects.json.sfx",
+                    sfx_data.len() as u64,
+                    true,
+                )
+                .map_err(|e| e.to_string())?;
+                writer.write_all(&rec_hdr).map_err(|e| e.to_string())?;
+                writer.write_all(&sfx_data).map_err(|e| e.to_string())?;
+                if !quiet {
+                    eprintln!(
+                        "  [compact] compressed redirects.json -> redirects.json.sfx ({:.2} MB -> {:.2} MB, {:.2}x via {})",
+                        raw_redir.len() as f64 / 1e6,
+                        sfx_data.len() as f64 / 1e6,
+                        raw_redir.len() as f64 / sfx_data.len().max(1) as f64,
+                        best_cid.unwrap_or("?")
+                    );
+                }
+                continue;
+            }
         }
         let rec_hdr = encode_archive_record_header(
             &final_name_codec,

@@ -4,7 +4,7 @@ use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
 use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
-use crate::lz77::Lz77Config;
+use crate::lz77::{Lz77Config, MAX_LZ77_PRESET_DICT_LEN};
 use crate::neural::{
     AttentionWeights, LinearLayer, NeuralActivation, NeuralConfig, NeuralModel,
 };
@@ -14,6 +14,8 @@ const FORMAT_VERSION_V1: u8 = 1;
 const FORMAT_VERSION_V2: u8 = 2;
 const FORMAT_VERSION_V3: u8 = 3;
 const FLAG_LZ77_ENABLED: u8 = 1 << 5;
+const FLAG_LZ77_PRESET_DICT: u8 = 1 << 6;
+const FLAG_LOCAL_OVERLAY: u8 = 1 << 7;
 
 impl CompiledCodec {
     /// Serializes this compiled codec into the versioned `.ecdc` binary format with CRC-32 integrity check.
@@ -65,7 +67,23 @@ impl CompiledCodec {
         } else {
             0u8
         };
-        let flags = eos_bit | (strategy_bits << 1) | (alpha_bits << 3) | lz77_bit;
+        let preset_dict = self.lz77_preset_dict();
+        let preset_bit = if self.lz77.is_some() && !preset_dict.is_empty() {
+            FLAG_LZ77_PRESET_DICT
+        } else {
+            0u8
+        };
+        let overlay_bit = if self.local_overlay {
+            FLAG_LOCAL_OVERLAY
+        } else {
+            0u8
+        };
+        let flags = eos_bit
+            | (strategy_bits << 1)
+            | (alpha_bits << 3)
+            | lz77_bit
+            | preset_bit
+            | overlay_bit;
 
         out.push(flags);
         out.push(self.order.min(255) as u8);
@@ -74,7 +92,11 @@ impl CompiledCodec {
         if is_v2 || is_v3 {
             out.push(strategy_id);
             out.push(self.cdf_bits);
-            out.push(0u8);
+            let q_flag = match &self.backend {
+                CodecBackend::Neural(m) if m.quantized_int8 => 1u8,
+                _ => 0u8,
+            };
+            out.push(q_flag);
         } else {
             out.extend_from_slice(&[0u8; 3]); // reserved
         }
@@ -82,13 +104,17 @@ impl CompiledCodec {
         out.extend_from_slice(&(num_states as u32).to_le_bytes());
         out.extend_from_slice(&(self.single_sym_states.len() as u32).to_le_bytes());
 
-        // Optional LZ77 sliding-window configuration block (11 bytes)
+        // Optional LZ77 sliding-window configuration block (11 bytes) + optional preset dict
         if let Some(lz) = self.lz77 {
             out.extend_from_slice(&lz.window_size.to_le_bytes());
             out.extend_from_slice(&lz.min_match.to_le_bytes());
             out.extend_from_slice(&lz.max_match.to_le_bytes());
             out.extend_from_slice(&lz.max_chain.to_le_bytes());
             out.push(if lz.lazy_match { 1u8 } else { 0u8 });
+            if !preset_dict.is_empty() {
+                out.extend_from_slice(&(preset_dict.len() as u32).to_le_bytes());
+                out.extend_from_slice(preset_dict);
+            }
         }
 
         // Single-symbol fallback states
@@ -168,21 +194,29 @@ impl CompiledCodec {
                     write_leaf(&mut out, leaf);
                 }
 
-                write_f32_slice(&mut out, &model.token_emb);
-                write_f32_slice(&mut out, &model.pos_emb);
+                let write_tensor = |buf: &mut Vec<u8>, slice: &[f32]| {
+                    if model.quantized_int8 {
+                        write_q8_slice(buf, slice);
+                    } else {
+                        write_f32_slice(buf, slice);
+                    }
+                };
+
+                write_tensor(&mut out, &model.token_emb);
+                write_tensor(&mut out, &model.pos_emb);
                 if let Some(ref attn) = model.attention {
-                    write_f32_slice(&mut out, &attn.norm_gamma);
-                    write_f32_slice(&mut out, &attn.wq);
-                    write_f32_slice(&mut out, &attn.wk);
-                    write_f32_slice(&mut out, &attn.wv);
-                    write_f32_slice(&mut out, &attn.wo);
+                    write_tensor(&mut out, &attn.norm_gamma);
+                    write_tensor(&mut out, &attn.wq);
+                    write_tensor(&mut out, &attn.wk);
+                    write_tensor(&mut out, &attn.wv);
+                    write_tensor(&mut out, &attn.wo);
                 }
                 for layer in &model.mlp_layers {
-                    write_f32_slice(&mut out, &layer.weight);
-                    write_f32_slice(&mut out, &layer.bias);
+                    write_tensor(&mut out, &layer.weight);
+                    write_tensor(&mut out, &layer.bias);
                 }
-                write_f32_slice(&mut out, &model.lm_head.weight);
-                write_f32_slice(&mut out, &model.lm_head.bias);
+                write_tensor(&mut out, &model.lm_head.weight);
+                write_tensor(&mut out, &model.lm_head.bias);
             }
         }
 
@@ -228,6 +262,8 @@ impl CompiledCodec {
         };
         let alpha_kind_id = (flags >> 3) & 0x03;
         let has_lz77 = (flags & FLAG_LZ77_ENABLED) != 0;
+        let has_lz77_preset = (flags & FLAG_LZ77_PRESET_DICT) != 0;
+        let has_local_overlay = (flags & FLAG_LOCAL_OVERLAY) != 0;
 
         let order = cur.read_u8()? as usize;
         let max_code_len = cur.read_u8()?;
@@ -237,7 +273,7 @@ impl CompiledCodec {
         let num_states = cur.read_u32()? as usize;
         let single_sym_count = cur.read_u32()? as usize;
 
-        let lz77 = if has_lz77 {
+        let (lz77, lz77_preset_dict) = if has_lz77 {
             let window_size = cur.read_u32()?;
             let min_match = cur.read_u16()?;
             let max_match = cur.read_u16()?;
@@ -252,9 +288,20 @@ impl CompiledCodec {
             };
             cfg.validate()
                 .map_err(|_| CodecError::InvalidFormat("invalid lz77 config in .ecdc header"))?;
-            Some(cfg)
+            let preset = if has_lz77_preset {
+                let dlen = cur.read_u32()? as usize;
+                if dlen > MAX_LZ77_PRESET_DICT_LEN {
+                    return Err(CodecError::InvalidFormat(
+                        "lz77 preset dictionary exceeds maximum length",
+                    ));
+                }
+                Some(cur.read_bytes(dlen)?.to_vec())
+            } else {
+                None
+            };
+            (Some(cfg), preset)
         } else {
-            None
+            (None, None)
         };
 
         let strategy = if version == FORMAT_VERSION_V1 {
@@ -375,14 +422,23 @@ impl CompiledCodec {
                 leaves.push(read_leaf(&mut cur)?);
             }
 
-            let token_emb = read_f32_vec(&mut cur, (num_leaves + 1) * embed_dim)?;
-            let pos_emb = read_f32_vec(&mut cur, context_len * embed_dim)?;
+            let quantized_int8 = reserved[2] == 1;
+            let read_tensor = |c: &mut Reader<'_>, expected: usize| -> Result<Vec<f32>, CodecError> {
+                if quantized_int8 {
+                    read_q8_vec(c, expected)
+                } else {
+                    read_f32_vec(c, expected)
+                }
+            };
+
+            let token_emb = read_tensor(&mut cur, (num_leaves + 1) * embed_dim)?;
+            let pos_emb = read_tensor(&mut cur, context_len * embed_dim)?;
             let attention = if attention_layers == 1 {
-                let norm_gamma = read_f32_vec(&mut cur, embed_dim)?;
-                let wq = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
-                let wk = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
-                let wv = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
-                let wo = read_f32_vec(&mut cur, embed_dim * embed_dim)?;
+                let norm_gamma = read_tensor(&mut cur, embed_dim)?;
+                let wq = read_tensor(&mut cur, embed_dim * embed_dim)?;
+                let wk = read_tensor(&mut cur, embed_dim * embed_dim)?;
+                let wv = read_tensor(&mut cur, embed_dim * embed_dim)?;
+                let wo = read_tensor(&mut cur, embed_dim * embed_dim)?;
                 Some(AttentionWeights {
                     num_heads,
                     norm_gamma,
@@ -402,8 +458,8 @@ impl CompiledCodec {
                 } else {
                     hidden_dim
                 };
-                let weight = read_f32_vec(&mut cur, hidden_dim * in_dim)?;
-                let bias = read_f32_vec(&mut cur, hidden_dim)?;
+                let weight = read_tensor(&mut cur, hidden_dim * in_dim)?;
+                let bias = read_tensor(&mut cur, hidden_dim)?;
                 mlp_layers.push(LinearLayer {
                     in_dim,
                     out_dim: hidden_dim,
@@ -412,8 +468,8 @@ impl CompiledCodec {
                 });
             }
 
-            let lm_weight = read_f32_vec(&mut cur, num_leaves * hidden_dim)?;
-            let lm_bias = read_f32_vec(&mut cur, num_leaves)?;
+            let lm_weight = read_tensor(&mut cur, num_leaves * hidden_dim)?;
+            let lm_bias = read_tensor(&mut cur, num_leaves)?;
             let lm_head = LinearLayer {
                 in_dim: hidden_dim,
                 out_dim: num_leaves,
@@ -435,6 +491,7 @@ impl CompiledCodec {
                 mlp_layers,
                 lm_head,
                 final_train_loss,
+                quantized_int8,
                 dense_leaf_map: None,
                 sparse_leaf_map: Vec::new(),
                 intervals: Vec::new(),
@@ -487,7 +544,7 @@ impl CompiledCodec {
                 return Err(CodecError::InvalidFormat("trailing bytes in .ecdc payload"));
             }
 
-            return CompiledCodec::from_arithmetic_parts(
+            let mut codec = CompiledCodec::from_arithmetic_parts(
                 alphabet,
                 order,
                 strategy,
@@ -496,10 +553,15 @@ impl CompiledCodec {
                 root_bits,
                 cdf_bits,
                 lz77,
+                lz77_preset_dict,
                 single_sym_states,
                 word_dict,
                 state_parts,
-            );
+            )?;
+            if has_local_overlay {
+                codec = codec.with_local_overlay(true)?;
+            }
+            return Ok(codec);
         }
 
         if max_code_len == 0 || max_code_len > 24 {
@@ -594,6 +656,7 @@ impl CompiledCodec {
             root_bits,
             fuzzy_seed,
             lz77,
+            lz77_preset_dict,
             single_sym_states,
             word_dict,
             state_parts,
@@ -694,6 +757,40 @@ fn write_f32_slice(out: &mut Vec<u8>, data: &[f32]) {
     for &v in data {
         out.extend_from_slice(&v.to_le_bytes());
     }
+}
+
+fn write_q8_slice(out: &mut Vec<u8>, data: &[f32]) {
+    out.reserve(4 + data.len());
+    let mut max_abs = 0.0f32;
+    for &x in data {
+        let a = if x < 0.0 { -x } else { x };
+        if a > max_abs {
+            max_abs = a;
+        }
+    }
+    let scale = if max_abs == 0.0 { 0.0 } else { max_abs / 127.0 };
+    let inv_scale = if max_abs == 0.0 { 0.0 } else { 127.0 / max_abs };
+    out.extend_from_slice(&scale.to_le_bytes());
+    for &x in data {
+        let scaled = x * inv_scale;
+        let q = if scaled >= 0.0 {
+            (scaled + 0.5) as i32
+        } else {
+            (scaled - 0.5) as i32
+        }
+        .clamp(-127, 127) as i8;
+        out.push(q as u8);
+    }
+}
+
+fn read_q8_vec(cur: &mut Reader<'_>, len: usize) -> Result<Vec<f32>, CodecError> {
+    let scale = cur.read_f32()?;
+    let raw = cur.read_bytes(len)?;
+    let mut out = Vec::with_capacity(len);
+    for &b in raw {
+        out.push((b as i8 as f32) * scale);
+    }
+    Ok(out)
 }
 
 fn read_f32_vec(cur: &mut Reader<'_>, len: usize) -> Result<Vec<f32>, CodecError> {

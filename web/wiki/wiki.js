@@ -142,6 +142,9 @@ async function activateSource(newSource, { silentOnMissing = false } = {}) {
     });
     source = newSource;
     decoder.clearCache();
+    if (typeof source.loadCompressedRedirects === 'function') {
+      info.redirectCount = await source.loadCompressedRedirects(decoder);
+    }
     workshopCtrl?.resetForNewSource();
     workshopOpen = false;
     $('custom-codec-view').hidden = true;

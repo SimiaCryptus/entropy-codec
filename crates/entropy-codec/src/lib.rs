@@ -22,6 +22,7 @@ pub mod arith;
 pub mod bits;
 pub mod code;
 pub mod codec;
+pub mod context_mixer;
 pub mod em_train;
 pub mod error;
 pub mod format;
@@ -57,6 +58,7 @@ pub use arith::{quantize_weights, DEFAULT_CDF_BITS, MAX_CDF_BITS, MIN_CDF_BITS};
 pub use bits::{BitReader, BitWriter, SliceBitWriter};
 pub use code::{CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
 pub use codec::{CodecConfig, CompiledCodec, Framing, GeneratedOutput, Transcoder};
+pub use context_mixer::{ContextMixerCodec, ContextMixerConfig};
 pub use em_train::{
     train_successor_codecs_bytes, train_successor_codecs_symbols, EmIterationReport, EmMode,
     EmTrainConfig, EmTrainResult,
@@ -69,8 +71,9 @@ pub use interleaved::{
     ECIC_VERSION_V2, MAX_LENGTH_GOLOMB_K,
 };
 pub use lz77::{
-    Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH, DEFAULT_LZ77_MIN_MATCH,
-    DEFAULT_LZ77_WINDOW_SIZE, MAX_LZ77_MATCH_LIMIT, MAX_LZ77_WINDOW_SIZE, MIN_LZ77_WINDOW_SIZE,
+    mine_preset_dictionary, Lz77Config, DEFAULT_LZ77_MAX_CHAIN, DEFAULT_LZ77_MAX_MATCH,
+    DEFAULT_LZ77_MIN_MATCH, DEFAULT_LZ77_WINDOW_SIZE, MAX_LZ77_MATCH_LIMIT,
+    MAX_LZ77_PRESET_DICT_LEN, MAX_LZ77_WINDOW_SIZE, MIN_LZ77_WINDOW_SIZE,
 };
 pub use mixture::{
     MixtureCoder, ThermoMixConfig, ThermoMixTrace, ThermoMixedCodec, DEFAULT_DECAY,

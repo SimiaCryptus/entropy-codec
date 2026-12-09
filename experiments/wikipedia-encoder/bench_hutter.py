@@ -256,7 +256,7 @@ def main() -> None:
         record_hdr_bytes += rec.header_len
         if rec.name.startswith("codecs/") and (rec.name.endswith(".ecdc") or rec.name.endswith(".ecic")):
             codec_recs.append(rec)
-        elif rec.name.endswith(".sfx"):
+        elif rec.name.endswith(".sfx") and rec.name != "redirects.json.sfx":
             sfx_recs.append(rec)
         elif "/" not in rec.name and "." not in rec.name and rec.executable and rec.data_len <= 512:
             alias_recs.append(rec)

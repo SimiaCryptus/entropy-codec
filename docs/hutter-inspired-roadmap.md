@@ -1,6 +1,30 @@
-# Hutter Prize Insights: Strategy & Feature Roadmap for `entropy-codec`
+# Hutter Prize Insights: Central Refactor & Strategy Roadmap
 
-This document analyzes the key architectural breakthroughs behind the **Hutter Prize** and **Large Text Compression Benchmark (LTCB)** leaderboard winners (`fx2-cmix-T`, `fx2-cmix`, `starlit`, `cmix`, `xz`) and translates them into concrete, prioritized **strategy implementations and features** for `entropy-codec` (`ecdc` / `ecar`).
+This is the **central refactor document** guiding the phase-by-phase evolution of `entropy-codec` (`ecdc` / `ecar`) using insights from the **Hutter Prize** and **Large Text Compression Benchmark (LTCB)** leaderboard winners (`fx2-cmix-T`, `fx2-cmix`, `starlit`, `cmix`, `xz`).
+
+### Companion Methodology, Scripts & Research Hub
+- **Research Methodology & Invariant Gates:** [docs/research-methodology.md](research-methodology.md) — scientific ablation rules, 2-tier benchmark gates, `#![no_std]` / WASM / lossless invariants, and phase lifecycle state machine.
+- **Agent Research Notes & Experiment Ledger:** [research/README.md](../research/README.md) · [research/LEDGER.md](../research/LEDGER.md) · [research/notes/000-baseline-v0.md](../research/notes/000-baseline-v0.md)
+- **Standard Benchmark Harness:** [experiments/run_phase_bench.py](../experiments/run_phase_bench.py) (automated cargo gates + delta scorecard vs. `research/baselines/baseline-v0.json` + JSON run logs + ledger recording)
+- **Hutter Leaderboard Benchmark & Docs:** [experiments/wikipedia-encoder/bench_hutter.py](../experiments/wikipedia-encoder/bench_hutter.py) · [docs/hutter-benchmark.md](hutter-benchmark.md)
+- **Archival Optimization Architecture:** [docs/archive-optimization.md](archive-optimization.md)
+
+---
+
+## 0. Phase-by-Phase Execution Tracker & Gate Criteria
+
+Every phase progresses strictly through `PROPOSED → HYPOTHESIS → PROTOTYPE → ABLATION (Tier 1) → FULL BENCH (Tier 2) → PROMOTED` (see [research-methodology.md](research-methodology.md)).
+
+| Phase | Sub-Phase / Strategy | Target Slot | Status | Target Archive Size | Latency Budget (p50) | Research Note |
+|---|---|---|---|---:|---:|---|
+| **0** | **Pinned Baseline (`baseline-v0`)** — Order-6 EM + Global MDL + JSON strip | Slots 2, 3, 8 | **`PROMOTED`** | **272.77 MB** *(actual)* | **0.292 ms** *(actual)* | [000-baseline-v0.md](../research/notes/000-baseline-v0.md) |
+| **1A** | **Compressed `redirects` Table** — Entropy-coded `redirects.json.sfx` replacing raw 2.86 MB JSON | Slot 8 | **`PROMOTED`** | **270.85 MB** *(−1.92 MB)* | **0.299 ms** *(actual)* | [001-phase1a-redirects.md](../research/notes/001-phase1a-redirects.md) |
+| **1B** | **Static Shared Preset LZ77 Dictionary** — 64–128 KiB cross-article preset window (`FLAG_LZ77_PRESET_DICT`) | Slot 3 | **`PROMOTED`** | **270.36 MB** *(−2.41 MB)* | **0.298 ms** *(actual)* | [002-phase1b-preset-lz77.md](../research/notes/002-phase1b-preset-lz77.md) |
+| **1C** | **Per-Article Resettable Adaptive Overlay** — 16 KiB surprise-gated local cache (`FLAG_LOCAL_OVERLAY`) | Slot 2 | `OPT-IN` | −0.032% *(subsumed by LZ77; deferred to 2B)* | 0.299 ms | [003-phase1c-local-overlay.md](../research/notes/003-phase1c-local-overlay.md) |
+| **2A** | **Word/BPE Tokenization** — `Words` FFI dispatch + `ByteBPE v512 o3 s4096` ablation | Slot 1 | `ABLATED` | −6.27 MB payload *(76% wins; needs compact `.ecdc` tables)* | 0.15 ms *(Words)* | [004-phase2a-word-bpe.md](../research/notes/004-phase2a-word-bpe.md) |
+| **2B** | **`#![no_std]` `ContextMixerCodec` + SSE** — 7-model tagged log-odds mixer + SSE + FFI | Slot 2 | **`PROMOTED (LIB)`** | **2.370 bpc** on 1 MB blocks *(0 MB model; ~268 MB proj.)* | 70–270 ms / blk | [005-phase2b-context-mixer.md](../research/notes/005-phase2b-context-mixer.md) |
+| **2C** | **`starlit` Cluster Co-Location & Micro-Solid Ablation** — `(codec_id, name)` compaction + 64–256 KB block study | Slot 8 | **`PROMOTED (TIER A)`** | **270.36 MB** $O(1)$ *(~263.6 MB micro-solid)* | **0.297 ms** *(16.6 ms blk)* | [006-phase2c-micro-solid.md](../research/notes/006-phase2c-micro-solid.md) |
+| **3A** | **INT8 Quantized `NeuralModel` (`.ecdc` v3)** — Per-tensor INT8 (`reserved[2]=1`, ~4× model shrink) | Slot 2 | **`PROMOTED (CORE+WASM)`** | ~4× smaller neural `.ecdc` *(ready for GPU exporter)* | Deterministic `#![no_std]` | [007-phase3a-quantized-transformer.md](../research/notes/007-phase3a-quantized-transformer.md) |
 
 ---
 

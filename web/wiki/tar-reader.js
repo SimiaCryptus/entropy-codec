@@ -195,7 +195,7 @@ export class TarBlobSource {
       }
     } else {
       for (const [name, entry] of this.entries.entries()) {
-        if (name.endsWith('.sfx')) {
+        if (name.endsWith('.sfx') && name !== 'redirects.json.sfx') {
           const title = titleFromPath(name);
           const art = { title, path: name, rawBytes: null, sfxBytes: entry.size, codecId: null };
           this.articles.push(art);
@@ -512,12 +512,25 @@ export class EcarBlobSource {
       size: dataLen,
       exec,
     });
-    if (name.endsWith('.sfx')) {
+    if (name.endsWith('.sfx') && name !== 'redirects.json.sfx') {
       const title = titleFromPath(name);
       const art = { title, path: name, rawBytes: null, sfxBytes: dataLen, codecId: null };
       this.articles.push(art);
       this.titleMap.set(normalizeTitleKey(title), art);
     }
+  }
+
+  async loadCompressedRedirects(decoder) {
+    if (this.redirects.size > 0 || !this.entries.has('redirects.json.sfx') || !decoder) {
+      return this.redirects.size;
+    }
+    try {
+      const res = await decoder.decodeArticle(this, { path: 'redirects.json.sfx' });
+      populateRedirectsMap(this.redirects, JSON.parse(res.text));
+    } catch {
+      this.redirects.clear();
+    }
+    return this.redirects.size;
   }
 
   async readBytes(path) {

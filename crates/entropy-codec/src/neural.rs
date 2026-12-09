@@ -517,6 +517,8 @@ pub struct NeuralModel {
     pub(crate) lm_head: LinearLayer,
     /// Final training cross-entropy loss in bits/symbol.
     pub(crate) final_train_loss: f32,
+    /// When `true`, weights are quantized to symmetric per-tensor INT8 (1 byte/param in `.ecdc` v3).
+    pub(crate) quantized_int8: bool,
 
     // Precomputed leaf lookup structures (rebuilt on construction / deserialization)
     pub(crate) dense_leaf_map: Option<Vec<u32>>,
@@ -541,6 +543,58 @@ impl NeuralModel {
 
     pub fn final_train_loss_bits(&self) -> f32 {
         self.final_train_loss
+    }
+
+    /// Returns `true` if this neural model is quantized to symmetric per-tensor INT8.
+    pub fn is_quantized_int8(&self) -> bool {
+        self.quantized_int8
+    }
+
+    /// Quantizes all weight tensors in-place to symmetric per-tensor INT8 (and dequantizes back
+    /// to exact quantized `f32` values so encoder and decoder stay 100% bit-identical).
+    /// Serializing this model in `.ecdc` v3 uses 1 byte/param (~4x smaller on disk).
+    pub fn quantize_int8(&mut self) {
+        fn q_tensor(v: &mut [f32]) {
+            let mut max_abs = 0.0f32;
+            for &x in v.iter() {
+                let a = if x < 0.0 { -x } else { x };
+                if a > max_abs {
+                    max_abs = a;
+                }
+            }
+            if max_abs == 0.0 {
+                return;
+            }
+            let scale = max_abs / 127.0;
+            let inv_scale = 127.0 / max_abs;
+            for x in v.iter_mut() {
+                let scaled = *x * inv_scale;
+                let q = if scaled >= 0.0 {
+                    (scaled + 0.5) as i32
+                } else {
+                    (scaled - 0.5) as i32
+                }
+                .clamp(-127, 127) as i8;
+                *x = (q as f32) * scale;
+            }
+        }
+
+        q_tensor(&mut self.token_emb);
+        q_tensor(&mut self.pos_emb);
+        if let Some(ref mut attn) = self.attention {
+            q_tensor(&mut attn.norm_gamma);
+            q_tensor(&mut attn.wq);
+            q_tensor(&mut attn.wk);
+            q_tensor(&mut attn.wv);
+            q_tensor(&mut attn.wo);
+        }
+        for layer in &mut self.mlp_layers {
+            q_tensor(&mut layer.weight);
+            q_tensor(&mut layer.bias);
+        }
+        q_tensor(&mut self.lm_head.weight);
+        q_tensor(&mut self.lm_head.bias);
+        self.quantized_int8 = true;
     }
 
     /// Total number of trainable float32 parameters in this neural network.
@@ -1607,6 +1661,7 @@ pub(crate) fn train_neural_model(
         mlp_layers,
         lm_head,
         final_train_loss: 0.0,
+        quantized_int8: false,
         dense_leaf_map: None,
         sparse_leaf_map: Vec::new(),
         intervals: Vec::new(),
@@ -2031,6 +2086,7 @@ mod tests {
                 mlp_layers,
                 lm_head: LinearLayer::new(h, v, &mut rng),
                 final_train_loss: 0.0,
+                quantized_int8: false,
                 dense_leaf_map: None,
                 sparse_leaf_map: Vec::new(),
                 intervals: Vec::new(),
@@ -2094,5 +2150,44 @@ mod tests {
         quantize_probs_to_cdf(&probs, 14, &mut freqs, &mut cdf);
         assert_eq!(cdf[5], 1u32 << 14);
         assert!(freqs.iter().all(|&f| f >= 1));
+    }
+
+    #[test]
+    fn neural_int8_quantization_roundtrip_and_shrink() {
+        use crate::{CompiledCodec, Framing};
+
+        let corpus = b"The United States is a country in North America. \
+                       The United States declared independence in 1776. \
+                       North America contains the United States and Canada. ";
+        let mut cfg = NeuralConfig::small_attention();
+        cfg.epochs = 4;
+        let codec_f32 = CompiledCodec::train_neural_bytes(corpus, cfg, Framing::EosDelimited).unwrap();
+        let bytes_f32 = codec_f32.to_bytes();
+
+        let codec_q8 = codec_f32.clone().quantize_neural_int8().unwrap();
+        let bytes_q8 = codec_q8.to_bytes();
+
+        // INT8 should shrink serialized .ecdc by > 3.2x
+        assert!(
+            bytes_q8.len() * 3 < bytes_f32.len(),
+            "expected >3x INT8 shrink: f32={} B, q8={} B",
+            bytes_f32.len(),
+            bytes_q8.len()
+        );
+
+        let reloaded = CompiledCodec::from_bytes(&bytes_q8).unwrap();
+        assert!(reloaded.neural_model().unwrap().is_quantized_int8());
+
+        // Exact lossless round-trip + near-identical compression ratio
+        let enc_f32 = codec_f32.encode_bytes_eos(corpus).unwrap();
+        let enc_q8 = reloaded.encode_bytes_eos(corpus).unwrap();
+        let dec_q8 = reloaded.decode_bytes_eos(&enc_q8).unwrap();
+        assert_eq!(dec_q8.as_slice(), corpus.as_slice());
+        assert!(
+            (enc_q8.len() as isize - enc_f32.len() as isize).abs() <= 8,
+            "INT8 compression drift too large: f32={} B, q8={} B",
+            enc_f32.len(),
+            enc_q8.len()
+        );
     }
 }

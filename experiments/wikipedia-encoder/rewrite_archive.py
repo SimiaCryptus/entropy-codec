@@ -1364,7 +1364,7 @@ def main():
             if not args.full_shebang:
                 sample_names.extend(codec_aliases.keys())
             if redirects:
-                sample_names.append("redirects.json")
+                sample_names.append("redirects.json.sfx")
             for kind, meta, _ in bootstrap_files:
                 sample_names.append(entry_name_for(kind, meta))
             name_codec_bytes = train_ecar_name_codec(
@@ -1455,10 +1455,34 @@ def main():
             if worker_error:
                 raise worker_error[0]
 
-            # 3. Write redirects.json if redirects were stripped
+            # 3. Write redirects (compressed as redirects.json.sfx for .ecar, raw JSON for .tar)
             if redirects:
                 redir_bytes = json.dumps(redirects, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-                write_archive_entry(out_arch, "redirects.json", redir_bytes, 0o644, now_ts)
+                wrote_sfx_redir = False
+                if is_ecar and bank:
+                    best_redir = None
+                    for c in bank:
+                        try:
+                            if c.get("is_interleaved", False):
+                                enc = ffi.interleaved_encode_eos(c["handle"], redir_bytes)
+                            else:
+                                enc = ffi.encode_eos(c["handle"], redir_bytes)
+                            cid = c["id"]
+                            hdr = (
+                                f"#!./{id_to_alias[cid]}\n".encode("ascii")
+                                if not args.full_shebang
+                                else full_shebangs[cid]
+                            )
+                            cand = hdr + enc
+                            if len(cand) < len(redir_bytes) and (best_redir is None or len(cand) < len(best_redir)):
+                                best_redir = cand
+                        except Exception:
+                            continue
+                    if best_redir is not None:
+                        write_archive_entry(out_arch, "redirects.json.sfx", best_redir, 0o755, now_ts)
+                        wrote_sfx_redir = True
+                if not wrote_sfx_redir:
+                    write_archive_entry(out_arch, "redirects.json", redir_bytes, 0o644, now_ts)
 
             # 4. Only embed legacy JSON index/manifest in non-.ecar (.tar) archives;
             #    .ecar readers page through the archive directly and build an in-memory index.

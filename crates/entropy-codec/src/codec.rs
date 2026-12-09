@@ -7,12 +7,13 @@ use crate::alphabet::{
 };
 use crate::arith::{
     build_arithmetic_state, choose_cdf_bits, decode_symbol_bit_arith, decode_symbol_range,
-    decode_token_bit_arith, decode_token_range, decode_word_bit_arith, decode_word_range,
-    decode_word_token_bit_arith, decode_word_token_range, encode_match_bit_arith,
-    encode_match_range, encode_symbol_bit_arith, encode_symbol_range, encode_word_bit_arith,
-    encode_word_range, quantize_weights, ArithmeticState, BitArithDecoder, BitArithEncoder,
-    DecodedArithSym, DecodedArithWord, RangeDecoder, RangeEncoder, SliceByteSink,
-    DEFAULT_CDF_BITS,
+    decode_token_bit_arith, decode_token_range, decode_token_range_overlay, decode_word_bit_arith,
+    decode_word_range, decode_word_token_bit_arith, decode_word_token_range,
+    encode_eos_range_overlay, encode_match_bit_arith, encode_match_range,
+    encode_match_range_overlay, encode_symbol_bit_arith, encode_symbol_range,
+    encode_symbol_range_overlay, encode_word_bit_arith, encode_word_range, quantize_weights,
+    ArithmeticState, BitArithDecoder, BitArithEncoder, DecodedArithSym, DecodedArithWord,
+    LocalAdaptiveOverlay, RangeDecoder, RangeEncoder, SliceByteSink, DEFAULT_CDF_BITS,
 };
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword, DEFAULT_FUZZY_SEED};
@@ -20,7 +21,7 @@ use crate::error::CodecError;
 use crate::histogram::BitLengthHistogram;
 use crate::lz77::{
     decode_match_params, encode_match_params, match_params_bit_len, ByteLz77Matcher, Lz77Config,
-    SymLz77Matcher,
+    PresetLz77Index, SymLz77Matcher, MAX_LZ77_PRESET_DICT_LEN,
 };
 use crate::model::MarkovModel;
 use crate::neural::{
@@ -234,6 +235,8 @@ pub struct CompiledCodec {
     pub(crate) cdf_bits: u8,
     pub(crate) fuzzy_seed: u64,
     pub(crate) lz77: Option<Lz77Config>,
+    pub(crate) lz77_preset: Option<PresetLz77Index>,
+    pub(crate) local_overlay: bool,
     /// Sorted `(sym, state_id)` for 1-symbol contexts `[sym]`, used for fallback transitions.
     pub(crate) single_sym_states: Vec<(u32, u32)>,
     /// Embedded frequent-word dictionary when `alphabet` is `AlphabetKind::Words`.
@@ -314,6 +317,8 @@ impl CompiledCodec {
             cdf_bits,
             fuzzy_seed: 0,
             lz77: None,
+            lz77_preset: None,
+            local_overlay: false,
             single_sym_states: Vec::new(),
             word_dict,
             backend: CodecBackend::Neural(model),
@@ -326,6 +331,20 @@ impl CompiledCodec {
         match &self.backend {
             CodecBackend::Neural(m) => Some(m),
             _ => None,
+        }
+    }
+
+    /// Quantizes a `CodeStrategy::Neural` codec's weights to symmetric per-tensor INT8
+    /// (~4x smaller `.ecdc` v3 on disk, bit-identical across native & WASM).
+    pub fn quantize_neural_int8(mut self) -> Result<Self, CodecError> {
+        match &mut self.backend {
+            CodecBackend::Neural(m) => {
+                m.quantize_int8();
+                Ok(self)
+            }
+            _ => Err(CodecError::InvalidConfig(
+                "quantize_neural_int8 requires CodeStrategy::Neural",
+            )),
         }
     }
 
@@ -471,6 +490,8 @@ impl CompiledCodec {
                 cdf_bits,
                 fuzzy_seed: 0,
                 lz77: config.lz77,
+                lz77_preset: None,
+                local_overlay: false,
                 single_sym_states,
                 word_dict: None,
                 backend: CodecBackend::Arithmetic(arith_states),
@@ -559,6 +580,8 @@ impl CompiledCodec {
             cdf_bits: DEFAULT_CDF_BITS,
             fuzzy_seed: config.fuzzy_seed,
             lz77: config.lz77,
+            lz77_preset: None,
+            local_overlay: false,
             single_sym_states,
             word_dict: None,
             backend: CodecBackend::Prefix(compiled_states),
@@ -576,6 +599,7 @@ impl CompiledCodec {
         root_bits: u8,
         fuzzy_seed: u64,
         lz77: Option<Lz77Config>,
+        lz77_preset_dict: Option<Vec<u8>>,
         single_sym_states: Vec<(u32, u32)>,
         word_dict: Option<WordDictionary>,
         state_parts: Vec<(Codebook, Vec<(u32, u32)>)>,
@@ -590,6 +614,10 @@ impl CompiledCodec {
                 root_bits,
             )?);
         }
+        let lz77_preset = match (lz77, lz77_preset_dict) {
+            (Some(cfg), Some(dict)) if !dict.is_empty() => PresetLz77Index::build(dict, cfg),
+            _ => None,
+        };
         Ok(Self {
             alphabet,
             order,
@@ -600,6 +628,8 @@ impl CompiledCodec {
             cdf_bits: DEFAULT_CDF_BITS,
             fuzzy_seed,
             lz77,
+            lz77_preset,
+            local_overlay: false,
             single_sym_states,
             word_dict,
             backend: CodecBackend::Prefix(states),
@@ -617,6 +647,7 @@ impl CompiledCodec {
         root_bits: u8,
         cdf_bits: u8,
         lz77: Option<Lz77Config>,
+        lz77_preset_dict: Option<Vec<u8>>,
         single_sym_states: Vec<(u32, u32)>,
         word_dict: Option<WordDictionary>,
         state_parts: Vec<(Vec<CodeLeaf>, Vec<u16>, Vec<(u32, u32)>)>,
@@ -632,6 +663,10 @@ impl CompiledCodec {
                 alphabet,
             )?);
         }
+        let lz77_preset = match (lz77, lz77_preset_dict) {
+            (Some(cfg), Some(dict)) if !dict.is_empty() => PresetLz77Index::build(dict, cfg),
+            _ => None,
+        };
         Ok(Self {
             alphabet,
             order,
@@ -642,10 +677,60 @@ impl CompiledCodec {
             cdf_bits,
             fuzzy_seed: 0,
             lz77,
+            lz77_preset,
+            local_overlay: false,
             single_sym_states,
             word_dict,
             backend: CodecBackend::Arithmetic(states),
         })
+    }
+
+    /// Attaches a static shared LZ77 preset dictionary to this codec (requires LZ77 enabled).
+    pub fn with_lz77_preset_dict(mut self, dict: Vec<u8>) -> Result<Self, CodecError> {
+        if dict.len() > MAX_LZ77_PRESET_DICT_LEN {
+            return Err(CodecError::InvalidConfig(
+                "lz77 preset dictionary exceeds MAX_LZ77_PRESET_DICT_LEN",
+            ));
+        }
+        if dict.is_empty() {
+            self.lz77_preset = None;
+            return Ok(self);
+        }
+        let Some(cfg) = self.lz77 else {
+            return Err(CodecError::InvalidConfig(
+                "cannot attach lz77 preset dictionary when lz77 is disabled",
+            ));
+        };
+        self.lz77_preset = PresetLz77Index::build(dict, cfg);
+        Ok(self)
+    }
+
+    /// Returns the attached static LZ77 preset dictionary bytes (empty slice if none).
+    #[inline]
+    pub fn lz77_preset_dict(&self) -> &[u8] {
+        self.lz77_preset
+            .as_ref()
+            .map(|p| p.dict.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// Enables or disables the per-document resettable adaptive overlay (Range + Bytes only).
+    pub fn with_local_overlay(mut self, enabled: bool) -> Result<Self, CodecError> {
+        if enabled
+            && (self.strategy != CodeStrategy::Range || self.alphabet != AlphabetKind::Bytes)
+        {
+            return Err(CodecError::InvalidConfig(
+                "local adaptive overlay requires CodeStrategy::Range and AlphabetKind::Bytes",
+            ));
+        }
+        self.local_overlay = enabled;
+        Ok(self)
+    }
+
+    /// Returns `true` if the per-document resettable adaptive overlay is enabled.
+    #[inline]
+    pub fn has_local_overlay(&self) -> bool {
+        self.local_overlay
     }
 
     #[inline]
@@ -3024,7 +3109,7 @@ impl CompiledCodec {
         if with_eos && self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let mut matcher = ByteLz77Matcher::new(input, cfg);
+        let mut matcher = ByteLz77Matcher::new_with_preset(input, cfg, self.lz77_preset.as_ref());
         let mut state = 0u32;
         let min_m = cfg.min_match as usize;
 
@@ -3180,6 +3265,11 @@ impl CompiledCodec {
                 CodeStrategy::Range => {
                     let mut out = Vec::with_capacity(input.len() + 8);
                     let mut enc = RangeEncoder::new();
+                    let mut overlay = if self.local_overlay {
+                        Some(LocalAdaptiveOverlay::new())
+                    } else {
+                        None
+                    };
                     let mut pos = 0usize;
                     let mut pending: Option<(usize, usize)> = None;
                     while pos < input.len() {
@@ -3195,15 +3285,28 @@ impl CompiledCodec {
                                     if let Some((d2, l2)) = matcher.find_and_insert(pos + 1) {
                                         if l2 > len + 1 {
                                             pending = Some((d2, l2));
-                                            let bits = encode_symbol_range(
-                                                states,
-                                                &self.single_sym_states,
-                                                self.alphabet,
-                                                &mut state,
-                                                input[pos] as u32,
-                                                &mut enc,
-                                                &mut out,
-                                            )?;
+                                            let bits = if let Some(ref mut ov) = overlay {
+                                                encode_symbol_range_overlay(
+                                                    states,
+                                                    &self.single_sym_states,
+                                                    self.alphabet,
+                                                    &mut state,
+                                                    input[pos] as u32,
+                                                    &mut enc,
+                                                    &mut out,
+                                                    ov,
+                                                )?
+                                            } else {
+                                                encode_symbol_range(
+                                                    states,
+                                                    &self.single_sym_states,
+                                                    self.alphabet,
+                                                    &mut state,
+                                                    input[pos] as u32,
+                                                    &mut enc,
+                                                    &mut out,
+                                                )?
+                                            };
                                             if let Some(ref mut h) = hist {
                                                 h.record_fractional(bits);
                                             }
@@ -3212,20 +3315,23 @@ impl CompiledCodec {
                                         }
                                     }
                                 }
-                                let mbits = encode_match_range(
-                                    states,
-                                    state,
-                                    len,
-                                    dist,
-                                    &cfg,
-                                    &mut enc,
-                                    &mut out,
-                                )?;
+                                let mbits = if let Some(ref ov) = overlay {
+                                    encode_match_range_overlay(
+                                        states, state, len, dist, &cfg, &mut enc, &mut out, ov,
+                                    )?
+                                } else {
+                                    encode_match_range(
+                                        states, state, len, dist, &cfg, &mut enc, &mut out,
+                                    )?
+                                };
                                 if let Some(ref mut h) = hist {
                                     let amort = mbits / (len as f64);
                                     for _ in 0..len {
                                         h.record_fractional(amort);
                                     }
+                                }
+                                if let Some(ref mut ov) = overlay {
+                                    ov.advance_match_bytes(&input[pos..pos + len]);
                                 }
                                 self.advance_state_bytes(&mut state, &input[pos..pos + len]);
                                 let ins_start = if lazy_probed { pos + 2 } else { pos + 1 };
@@ -3234,24 +3340,46 @@ impl CompiledCodec {
                                 continue;
                             }
                         }
-                        let bits = encode_symbol_range(
-                            states,
-                            &self.single_sym_states,
-                            self.alphabet,
-                            &mut state,
-                            input[pos] as u32,
-                            &mut enc,
-                            &mut out,
-                        )?;
+                        let bits = if let Some(ref mut ov) = overlay {
+                            encode_symbol_range_overlay(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &mut state,
+                                input[pos] as u32,
+                                &mut enc,
+                                &mut out,
+                                ov,
+                            )?
+                        } else {
+                            encode_symbol_range(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &mut state,
+                                input[pos] as u32,
+                                &mut enc,
+                                &mut out,
+                            )?
+                        };
                         if let Some(ref mut h) = hist {
                             h.record_fractional(bits);
                         }
                         pos += 1;
                     }
                     if with_eos {
-                        let st = &states[state as usize];
-                        let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
-                        enc.encode_pow2(eos_low as u32, eos_freq as u32, st.cdf_bits, &mut out)?;
+                        if let Some(ref ov) = overlay {
+                            encode_eos_range_overlay(states, state, &mut enc, &mut out, ov)?;
+                        } else {
+                            let st = &states[state as usize];
+                            let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+                            enc.encode_pow2(
+                                eos_low as u32,
+                                eos_freq as u32,
+                                st.cdf_bits,
+                                &mut out,
+                            )?;
+                        }
                     }
                     enc.finish(&mut out)?;
                     Ok(out)
@@ -3274,7 +3402,7 @@ impl CompiledCodec {
         if with_eos && self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let mut matcher = ByteLz77Matcher::new(input, cfg);
+        let mut matcher = ByteLz77Matcher::new_with_preset(input, cfg, self.lz77_preset.as_ref());
         let mut state = 0u32;
         let min_m = cfg.min_match as usize;
 
@@ -3401,6 +3529,11 @@ impl CompiledCodec {
                 CodeStrategy::Range => {
                     let mut sink = SliceByteSink::new(out);
                     let mut enc = RangeEncoder::new();
+                    let mut overlay = if self.local_overlay {
+                        Some(LocalAdaptiveOverlay::new())
+                    } else {
+                        None
+                    };
                     let mut pos = 0usize;
                     let mut pending: Option<(usize, usize)> = None;
                     while pos < input.len() {
@@ -3416,29 +3549,45 @@ impl CompiledCodec {
                                     if let Some((d2, l2)) = matcher.find_and_insert(pos + 1) {
                                         if l2 > len + 1 {
                                             pending = Some((d2, l2));
-                                            encode_symbol_range(
-                                                states,
-                                                &self.single_sym_states,
-                                                self.alphabet,
-                                                &mut state,
-                                                input[pos] as u32,
-                                                &mut enc,
-                                                &mut sink,
-                                            )?;
+                                            if let Some(ref mut ov) = overlay {
+                                                encode_symbol_range_overlay(
+                                                    states,
+                                                    &self.single_sym_states,
+                                                    self.alphabet,
+                                                    &mut state,
+                                                    input[pos] as u32,
+                                                    &mut enc,
+                                                    &mut sink,
+                                                    ov,
+                                                )?;
+                                            } else {
+                                                encode_symbol_range(
+                                                    states,
+                                                    &self.single_sym_states,
+                                                    self.alphabet,
+                                                    &mut state,
+                                                    input[pos] as u32,
+                                                    &mut enc,
+                                                    &mut sink,
+                                                )?;
+                                            }
                                             pos += 1;
                                             continue;
                                         }
                                     }
                                 }
-                                encode_match_range(
-                                    states,
-                                    state,
-                                    len,
-                                    dist,
-                                    &cfg,
-                                    &mut enc,
-                                    &mut sink,
-                                )?;
+                                if let Some(ref ov) = overlay {
+                                    encode_match_range_overlay(
+                                        states, state, len, dist, &cfg, &mut enc, &mut sink, ov,
+                                    )?;
+                                } else {
+                                    encode_match_range(
+                                        states, state, len, dist, &cfg, &mut enc, &mut sink,
+                                    )?;
+                                }
+                                if let Some(ref mut ov) = overlay {
+                                    ov.advance_match_bytes(&input[pos..pos + len]);
+                                }
                                 self.advance_state_bytes(&mut state, &input[pos..pos + len]);
                                 let ins_start = if lazy_probed { pos + 2 } else { pos + 1 };
                                 matcher.insert_range(ins_start, pos + len);
@@ -3446,21 +3595,43 @@ impl CompiledCodec {
                                 continue;
                             }
                         }
-                        encode_symbol_range(
-                            states,
-                            &self.single_sym_states,
-                            self.alphabet,
-                            &mut state,
-                            input[pos] as u32,
-                            &mut enc,
-                            &mut sink,
-                        )?;
+                        if let Some(ref mut ov) = overlay {
+                            encode_symbol_range_overlay(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &mut state,
+                                input[pos] as u32,
+                                &mut enc,
+                                &mut sink,
+                                ov,
+                            )?;
+                        } else {
+                            encode_symbol_range(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &mut state,
+                                input[pos] as u32,
+                                &mut enc,
+                                &mut sink,
+                            )?;
+                        }
                         pos += 1;
                     }
                     if with_eos {
-                        let st = &states[state as usize];
-                        let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
-                        enc.encode_pow2(eos_low as u32, eos_freq as u32, st.cdf_bits, &mut sink)?;
+                        if let Some(ref ov) = overlay {
+                            encode_eos_range_overlay(states, state, &mut enc, &mut sink, ov)?;
+                        } else {
+                            let st = &states[state as usize];
+                            let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+                            enc.encode_pow2(
+                                eos_low as u32,
+                                eos_freq as u32,
+                                st.cdf_bits,
+                                &mut sink,
+                            )?;
+                        }
                     }
                     enc.finish(&mut sink)?;
                     Ok(sink.written())
@@ -3482,6 +3653,8 @@ impl CompiledCodec {
         let mut state = 0u32;
         let mut pos = 0usize;
         let out_len = out.len();
+        let preset_dict = self.lz77_preset_dict();
+        let dlen = preset_dict.len();
 
         match &self.backend {
             CodecBackend::Prefix(states) => {
@@ -3495,11 +3668,16 @@ impl CompiledCodec {
                         PrefixLzSym::Symbol(sym) => return Err(CodecError::InvalidSymbol(sym)),
                         PrefixLzSym::Eos => return Err(CodecError::UnexpectedEof),
                         PrefixLzSym::Match { length, distance } => {
-                            if distance == 0 || distance > pos || pos + length > out_len {
+                            if distance == 0 || distance > pos + dlen || pos + length > out_len {
                                 return Err(CodecError::InvalidCodeword);
                             }
                             for k in 0..length {
-                                out[pos + k] = out[pos + k - distance];
+                                let cur = pos + k;
+                                out[cur] = if distance <= cur {
+                                    out[cur - distance]
+                                } else {
+                                    preset_dict[dlen - (distance - cur)]
+                                };
                             }
                             self.advance_state_bytes(&mut state, &out[pos..pos + length]);
                             pos += length;
@@ -3528,11 +3706,16 @@ impl CompiledCodec {
                             }
                             DecodedArithSym::Eos => return Err(CodecError::UnexpectedEof),
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > pos || pos + length > out_len {
+                                if distance == 0 || distance > pos + dlen || pos + length > out_len {
                                     return Err(CodecError::InvalidCodeword);
                                 }
                                 for k in 0..length {
-                                    out[pos + k] = out[pos + k - distance];
+                                    let cur = pos + k;
+                                    out[cur] = if distance <= cur {
+                                        out[cur - distance]
+                                    } else {
+                                        preset_dict[dlen - (distance - cur)]
+                                    };
                                 }
                                 self.advance_state_bytes(&mut state, &out[pos..pos + length]);
                                 pos += length;
@@ -3542,15 +3725,33 @@ impl CompiledCodec {
                 }
                 CodeStrategy::Range => {
                     let mut dec = RangeDecoder::new(input);
+                    let mut overlay = if self.local_overlay {
+                        Some(LocalAdaptiveOverlay::new())
+                    } else {
+                        None
+                    };
                     while pos < out_len {
-                        match decode_token_range(
-                            states,
-                            &self.single_sym_states,
-                            self.alphabet,
-                            &cfg,
-                            &mut state,
-                            &mut dec,
-                        )? {
+                        let tok = if let Some(ref mut ov) = overlay {
+                            decode_token_range_overlay(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &cfg,
+                                &mut state,
+                                &mut dec,
+                                ov,
+                            )?
+                        } else {
+                            decode_token_range(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &cfg,
+                                &mut state,
+                                &mut dec,
+                            )?
+                        };
+                        match tok {
                             DecodedArithSym::Symbol(sym) if sym <= 255 => {
                                 out[pos] = sym as u8;
                                 pos += 1;
@@ -3560,11 +3761,19 @@ impl CompiledCodec {
                             }
                             DecodedArithSym::Eos => return Err(CodecError::UnexpectedEof),
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > pos || pos + length > out_len {
+                                if distance == 0 || distance > pos + dlen || pos + length > out_len {
                                     return Err(CodecError::InvalidCodeword);
                                 }
                                 for k in 0..length {
-                                    out[pos + k] = out[pos + k - distance];
+                                    let cur = pos + k;
+                                    out[cur] = if distance <= cur {
+                                        out[cur - distance]
+                                    } else {
+                                        preset_dict[dlen - (distance - cur)]
+                                    };
+                                }
+                                if let Some(ref mut ov) = overlay {
+                                    ov.advance_match_bytes(&out[pos..pos + length]);
                                 }
                                 self.advance_state_bytes(&mut state, &out[pos..pos + length]);
                                 pos += length;
@@ -3589,6 +3798,8 @@ impl CompiledCodec {
         }
         let mut out = Vec::with_capacity(input.len() * 2);
         let mut state = 0u32;
+        let preset_dict = self.lz77_preset_dict();
+        let dlen = preset_dict.len();
 
         match &self.backend {
             CodecBackend::Prefix(states) => {
@@ -3599,13 +3810,18 @@ impl CompiledCodec {
                         PrefixLzSym::Symbol(sym) => return Err(CodecError::InvalidSymbol(sym)),
                         PrefixLzSym::Eos => break,
                         PrefixLzSym::Match { length, distance } => {
-                            if distance == 0 || distance > out.len() {
+                            let start = out.len();
+                            if distance == 0 || distance > start + dlen {
                                 return Err(CodecError::InvalidCodeword);
                             }
-                            let start = out.len();
                             out.reserve(length);
                             for k in 0..length {
-                                let b = out[start + k - distance];
+                                let cur = start + k;
+                                let b = if distance <= cur {
+                                    out[cur - distance]
+                                } else {
+                                    preset_dict[dlen - (distance - cur)]
+                                };
                                 out.push(b);
                             }
                             self.advance_state_bytes(&mut state, &out[start..]);
@@ -3631,13 +3847,18 @@ impl CompiledCodec {
                             }
                             DecodedArithSym::Eos => break,
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > out.len() {
+                                let start = out.len();
+                                if distance == 0 || distance > start + dlen {
                                     return Err(CodecError::InvalidCodeword);
                                 }
-                                let start = out.len();
                                 out.reserve(length);
                                 for k in 0..length {
-                                    let b = out[start + k - distance];
+                                    let cur = start + k;
+                                    let b = if distance <= cur {
+                                        out[cur - distance]
+                                    } else {
+                                        preset_dict[dlen - (distance - cur)]
+                                    };
                                     out.push(b);
                                 }
                                 self.advance_state_bytes(&mut state, &out[start..]);
@@ -3647,29 +3868,55 @@ impl CompiledCodec {
                 }
                 CodeStrategy::Range => {
                     let mut dec = RangeDecoder::new(input);
+                    let mut overlay = if self.local_overlay {
+                        Some(LocalAdaptiveOverlay::new())
+                    } else {
+                        None
+                    };
                     loop {
-                        match decode_token_range(
-                            states,
-                            &self.single_sym_states,
-                            self.alphabet,
-                            &cfg,
-                            &mut state,
-                            &mut dec,
-                        )? {
+                        let tok = if let Some(ref mut ov) = overlay {
+                            decode_token_range_overlay(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &cfg,
+                                &mut state,
+                                &mut dec,
+                                ov,
+                            )?
+                        } else {
+                            decode_token_range(
+                                states,
+                                &self.single_sym_states,
+                                self.alphabet,
+                                &cfg,
+                                &mut state,
+                                &mut dec,
+                            )?
+                        };
+                        match tok {
                             DecodedArithSym::Symbol(sym) if sym <= 255 => out.push(sym as u8),
                             DecodedArithSym::Symbol(sym) => {
                                 return Err(CodecError::InvalidSymbol(sym));
                             }
                             DecodedArithSym::Eos => break,
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > out.len() {
+                                let start = out.len();
+                                if distance == 0 || distance > start + dlen {
                                     return Err(CodecError::InvalidCodeword);
                                 }
-                                let start = out.len();
                                 out.reserve(length);
                                 for k in 0..length {
-                                    let b = out[start + k - distance];
+                                    let cur = start + k;
+                                    let b = if distance <= cur {
+                                        out[cur - distance]
+                                    } else {
+                                        preset_dict[dlen - (distance - cur)]
+                                    };
                                     out.push(b);
+                                }
+                                if let Some(ref mut ov) = overlay {
+                                    ov.advance_match_bytes(&out[start..]);
                                 }
                                 self.advance_state_bytes(&mut state, &out[start..]);
                             }

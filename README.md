@@ -38,7 +38,8 @@ entropy-codec/
 │   ├── multi-codec-optimization.md  # Joint codec/interval optimizer, PCA, orthogonal LZ77 & masked EM
 │   ├── archive-optimization.md # End-to-end `.ecar` EM optimization, PCA discovery & Global MDL pruning
 │   ├── hutter-benchmark.md     # `enwik9.ecar` vs. Hutter Prize & LTCB leaderboard benchmark & methodology
-│   ├── hutter-inspired-roadmap.md # Translating Hutter Prize breakthroughs into composable `ecdc`/`ecar` strategies
+│   ├── hutter-inspired-roadmap.md # Central phase-by-phase refactor roadmap inspired by Hutter Prize winners
+│   ├── research-methodology.md # Controlled ablation protocol, Tier-1/2 benchmark gates & agent note workflow
 │   ├── ecar-format.md          # Entropy-Coded Archive (.ecar) spec & enwik9 prep guide
 │   ├── cli.md                  # `ecdc` CLI reference, LZ77, self-extracting (#!) & executable inputs
 │   ├── api.md                  # Rust library API, embedded HTTP server API & static WASM ABI
