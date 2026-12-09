@@ -328,6 +328,23 @@ export class ExplodedUrlSource {
   listArchiveCodecs() {
     return collectArchiveCodecs({ entries: null, manifest: this.manifest, articles: this.articles });
   }
+
+  async loadCompressedRedirects(decoder) {
+    if (this.redirects.size > 0 || !decoder) {
+      return this.redirects.size;
+    }
+    const redirPath = this.manifest?.redirects_file;
+    if (redirPath && redirPath !== 'redirects.json.sfx') {
+      return this.redirects.size;
+    }
+    try {
+      const res = await decoder.decodeArticle(this, { path: 'redirects.json.sfx' });
+      populateRedirectsMap(this.redirects, JSON.parse(res.text));
+    } catch {
+      // No compressed redirects file hosted; keep existing map
+    }
+    return this.redirects.size;
+  }
 }
 
 function collectArchiveCodecs({ entries, manifest, articles }) {

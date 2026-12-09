@@ -113,7 +113,8 @@ rebuild_wiki_archive() {
   require python3
   [[ -f "$WIKI_SOURCE" ]] || die "Wiki source archive not found at ${WIKI_SOURCE} (set WIKI_SOURCE=/path/to/enwik9.zip)"
   log "Building release ecdc, ecar, and libentropy_codec FFI for interleaved+EM archive rewrite"
-  cargo build --release -p entropy-codec-cli -p entropy-codec-ffi \
+  cargo build --release -p entropy-codec-cli --bin ecdc --bin ecar \
+    && cargo build --release -p entropy-codec-ffi \
     || die "Failed to build release CLI/FFI binaries"
   log "Rebuilding ${WIKI_ARCHIVE} from ${WIKI_SOURCE} (interleaved + orthogonal LZ77 + Hard EM)"
   python3 experiments/wikipedia-encoder/rewrite_archive.py \
@@ -284,6 +285,102 @@ deploy_wiki_data() {
       || die "Failed to sync wiki codecs"
   fi
 
+  # Upload compact runnable alias wrappers (e.g. 0, 1, 25, 36) so static HTTP clients can
+  # resolve `#!../../<alias>` headers directly even without manifest.json.
+  local alias_file
+  for alias_file in "${WIKI_TMP_DIR}"/*; do
+    [[ -f "$alias_file" ]] || continue
+    local base
+    base="$(basename "$alias_file")"
+    if [[ "$base" =~ ^[0-9]+$ ]]; then
+      aws s3 cp "$alias_file" "s3://${BUCKET}/wiki/data/${base}" \
+        --only-show-errors \
+        --content-type "text/plain; charset=utf-8" \
+        --cache-control "no-cache" \
+        || die "Failed to upload wiki alias wrapper ${base}"
+    fi
+  done
+
+  # Synthesize fresh static-hosting index.json & manifest.json from the unpacked .ecar
+  # (since .ecar archives no longer embed UI-only JSON manifests).
+  if [[ ! -f "${WIKI_TMP_DIR}/index.json" || ! -f "${WIKI_TMP_DIR}/manifest.json" ]]; then
+    require python3
+    log "Synthesizing static-hosting index.json & manifest.json from unpacked ${WIKI_ARCHIVE}"
+    python3 - "${WIKI_TMP_DIR}" <<'PY' || die "Failed to synthesize static-hosting index.json/manifest.json"
+import json, os, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+codecs_dir = root / "codecs"
+codec_files = {}
+if codecs_dir.is_dir():
+    for p in sorted(codecs_dir.iterdir()):
+        if p.is_file() and p.suffix in (".ecdc", ".ecic"):
+            codec_files[p.stem] = f"codecs/{p.name}"
+
+codec_aliases = {}
+for p in sorted(root.iterdir()):
+    if p.is_file() and p.name.isdigit():
+        txt = p.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r'--codec\s+["\']?(?:\$\(dirname "\$0"\)/)?([^\s"\']+\.(?:ecdc|ecic))["\']?', txt)
+        if m:
+            cid = Path(m.group(1)).stem
+            codec_aliases[p.name] = cid
+
+def title_from_path(rel: str) -> str:
+    base = rel.rsplit("/", 1)[-1]
+    if base.lower().endswith(".sfx"):
+        base = base[:-4]
+    base = re.sub(r"__\d+$", "", base)
+    return base.replace("_", " ")
+
+index_rows = []
+total_sfx_bytes = 0
+articles_dir = root / "articles"
+if articles_dir.is_dir():
+    for dirpath, _, filenames in os.walk(articles_dir):
+        for fn in filenames:
+            if not fn.endswith(".sfx"):
+                continue
+            fp = Path(dirpath) / fn
+            rel = fp.relative_to(root).as_posix()
+            sz = fp.stat().st_size
+            total_sfx_bytes += sz
+            cid = None
+            with open(fp, "rb") as fh:
+                head = fh.read(256)
+            nl = head.find(b"\n")
+            if head.startswith(b"#!") and nl > 2:
+                line = head[2:nl].decode("utf-8", errors="replace").strip()
+                m = re.search(r'(?:--codec|-c)\s+["\']?([^\s"\']+\.(?:ecdc|ecic))["\']?', line)
+                if m:
+                    cid = Path(m.group(1)).stem
+                else:
+                    toks = line.split()
+                    if len(toks) == 1:
+                        alias = toks[0].rsplit("/", 1)[-1]
+                        cid = codec_aliases.get(alias)
+            index_rows.append([title_from_path(rel), rel, None, sz, cid])
+
+index_rows.sort(key=lambda r: r[0].lower())
+(root / "index.json").write_text(
+    json.dumps(index_rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8"
+)
+manifest = {
+    "files_written": len(index_rows),
+    "total_sfx_bytes": total_sfx_bytes,
+    "codecs": sorted(codec_files.keys()),
+    "codec_files": codec_files,
+    "codec_aliases": codec_aliases,
+    "redirects_file": "redirects.json.sfx" if (root / "redirects.json.sfx").is_file() else (
+        "redirects.json" if (root / "redirects.json").is_file() else None
+    ),
+}
+(root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+print(f"  [synth] {len(index_rows):,} articles, {len(codec_files)} codecs, {len(codec_aliases)} aliases")
+PY
+  fi
+
   if [[ -d "${WIKI_TMP_DIR}/articles" ]]; then
     local jobs="$WIKI_UPLOAD_JOBS"
     (( jobs < 1 )) && jobs=1
@@ -337,6 +434,15 @@ deploy_wiki_data() {
       --content-encoding "gzip" \
       --cache-control "no-cache" \
       || die "Failed to upload wiki/data/index.json"
+  fi
+
+  if [[ -f "${WIKI_TMP_DIR}/redirects.json.sfx" ]]; then
+    log "Uploading compressed redirects.json.sfx -> s3://${BUCKET}/wiki/data/redirects.json.sfx"
+    aws s3 cp "${WIKI_TMP_DIR}/redirects.json.sfx" "s3://${BUCKET}/wiki/data/redirects.json.sfx" \
+      --only-show-errors \
+      --content-type "application/octet-stream" \
+      --cache-control "no-cache" \
+      || die "Failed to upload wiki/data/redirects.json.sfx"
   fi
 
   if [[ -f "${WIKI_TMP_DIR}/redirects.json" ]]; then
