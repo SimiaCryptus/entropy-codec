@@ -3,7 +3,7 @@
   "slug": "01-train-and-inspect",
   "title": "Episode 1 — Training & Inspecting Markov Codecs",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:37:00.503Z",
+  "generatedAt": "2026-12-10T13:51:09.010Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 45.6,
+    "durationSec": 45.32,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -45,7 +45,7 @@
           "alt": "Sort-preserving UTF-8 codec trained on multilingual Unicode text."
         }
       ],
-      "durationMs": 45173
+      "durationMs": 45059
     }
   ]
 }

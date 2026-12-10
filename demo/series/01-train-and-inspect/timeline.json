@@ -3,8 +3,8 @@
   "slug": "01-train-and-inspect",
   "title": "Episode 1 — Training & Inspecting Markov Codecs",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:37:00.501Z",
-  "clockOriginEpochMs": 1796906170210,
+  "generatedAt": "2026-12-10T13:51:09.009Z",
+  "clockOriginEpochMs": 1796910619219,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 45600,
-    "rawVideoDurationMs": 45080
+    "durationMs": 45320,
+    "rawVideoDurationMs": 44800
   },
   "segments": {
     "introSplash": {
-      "startMs": 15,
-      "endMs": 2571,
-      "durationMs": 2556,
+      "startMs": 12,
+      "endMs": 2551,
+      "durationMs": 2539,
       "label": "Training & Inspecting Markov Codecs"
     },
     "gameplay": {
-      "startMs": 2571,
-      "endMs": 41244,
-      "durationMs": 38673,
+      "startMs": 2551,
+      "endMs": 41058,
+      "durationMs": 38507,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 41244,
-      "endMs": 45118,
-      "durationMs": 3874,
+      "startMs": 41058,
+      "endMs": 44948,
+      "durationMs": 3890,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 1: Train and inspect Markov prefix-free codecs",
         "status": "passed",
         "startMs": 0,
-        "endMs": 45121,
-        "durationMs": 45173
+        "endMs": 44949,
+        "durationMs": 45059
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Training & Inspecting Markov Codecs",
-      "startMs": 15,
-      "endMs": 2571,
+      "startMs": 12,
+      "endMs": 2551,
       "box": {
-        "x": 168.4,
-        "y": 282.8,
-        "width": 1103.2,
-        "height": 470.3,
-        "normX": 0.1169,
-        "normY": 0.2828,
-        "normWidth": 0.7661,
-        "normHeight": 0.4703
+        "x": 165.1,
+        "y": 274.5,
+        "width": 1109.7,
+        "height": 473.1,
+        "normX": 0.1147,
+        "normY": 0.2745,
+        "normWidth": 0.7706,
+        "normHeight": 0.4731
       },
       "data": {
         "badge": "Episode 1",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2556
+      "durationMs": 2539
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2911,
-      "endMs": 9791,
+      "startMs": 2746,
+      "endMs": 9626,
       "durationMs": 6880,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10259,
-      "endMs": 17459,
+      "startMs": 10091,
+      "endMs": 17291,
       "durationMs": 7200,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "screenshot",
       "label": "01-english-garsia-wachs",
-      "startMs": 17941,
-      "endMs": 18059,
+      "startMs": 17771,
+      "endMs": 17881,
       "data": {
         "slug": "01-english-garsia-wachs",
         "narrative": "Initial studio view with compiled order-2 Garsia-Wachs codec on English prose.",
@@ -116,13 +116,13 @@
         "index": 1
       },
       "id": 4,
-      "durationMs": 118
+      "durationMs": 110
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 18059,
-      "endMs": 24299,
+      "startMs": 17881,
+      "endMs": 24121,
       "durationMs": 6240,
       "data": {
         "cueIndex": 3,
@@ -135,8 +135,8 @@
     {
       "kind": "click",
       "label": "Preset: JSON",
-      "startMs": 18746,
-      "endMs": 19218,
+      "startMs": 18575,
+      "endMs": 19042,
       "point": {
         "x": 1096.5,
         "y": 390.1,
@@ -160,16 +160,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18060
+        "glideStartMs": 17882
       },
       "id": 6,
-      "durationMs": 472
+      "durationMs": 467
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 19218,
-      "endMs": 20328,
+      "startMs": 19042,
+      "endMs": 20156,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -195,13 +195,13 @@
         "value": "huffman"
       },
       "id": 7,
-      "durationMs": 1110
+      "durationMs": 1114
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 20986,
-      "endMs": 21554,
+      "startMs": 20812,
+      "endMs": 21373,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -226,16 +226,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20328
+        "glideStartMs": 20156
       },
       "id": 8,
-      "durationMs": 568
+      "durationMs": 561
     },
     {
       "kind": "screenshot",
       "label": "02-json-huffman",
-      "startMs": 24785,
-      "endMs": 24884,
+      "startMs": 24614,
+      "endMs": 24723,
       "data": {
         "slug": "02-json-huffman",
         "narrative": "Order-2 Canonical Huffman codec compiled on structured JSON logs.",
@@ -243,13 +243,13 @@
         "index": 2
       },
       "id": 9,
-      "durationMs": 99
+      "durationMs": 109
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 24884,
-      "endMs": 32324,
+      "startMs": 24723,
+      "endMs": 32163,
       "durationMs": 7440,
       "data": {
         "cueIndex": 4,
@@ -262,8 +262,8 @@
     {
       "kind": "click",
       "label": "Preset: Multilingual UTF-8",
-      "startMs": 25583,
-      "endMs": 26111,
+      "startMs": 25380,
+      "endMs": 25866,
       "point": {
         "x": 1262.7,
         "y": 390.1,
@@ -287,16 +287,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24884
+        "glideStartMs": 24723
       },
       "id": 11,
-      "durationMs": 528
+      "durationMs": 486
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 26111,
-      "endMs": 27233,
+      "startMs": 25866,
+      "endMs": 26980,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -322,13 +322,13 @@
         "value": "garsia_wachs"
       },
       "id": 12,
-      "durationMs": 1122
+      "durationMs": 1114
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 27899,
-      "endMs": 28463,
+      "startMs": 27642,
+      "endMs": 28205,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -353,16 +353,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27234
+        "glideStartMs": 26980
       },
       "id": 13,
-      "durationMs": 564
+      "durationMs": 563
     },
     {
       "kind": "screenshot",
       "label": "03-utf8-garsia-wachs",
-      "startMs": 32810,
-      "endMs": 32918,
+      "startMs": 32648,
+      "endMs": 32735,
       "data": {
         "slug": "03-utf8-garsia-wachs",
         "narrative": "Sort-preserving UTF-8 codec trained on multilingual Unicode text.",
@@ -370,13 +370,13 @@
         "index": 3
       },
       "id": 14,
-      "durationMs": 108
+      "durationMs": 87
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 32918,
-      "endMs": 40758,
+      "startMs": 32735,
+      "endMs": 40575,
       "durationMs": 7840,
       "data": {
         "cueIndex": 5,
@@ -389,8 +389,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 41244,
-      "endMs": 45118,
+      "startMs": 41058,
+      "endMs": 44948,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -407,18 +407,18 @@
         "installCmd": "cargo build --release && ./target/release/ecdc ui",
         "theme": "system",
         "qrBox": {
-          "x": 945.6,
-          "y": 377.6,
-          "width": 254.1,
-          "height": 280.7,
-          "normX": 0.6566,
-          "normY": 0.3776,
-          "normWidth": 0.1765,
-          "normHeight": 0.2807
+          "x": 946.1,
+          "y": 374.8,
+          "width": 254.7,
+          "height": 281.3,
+          "normX": 0.657,
+          "normY": 0.3748,
+          "normWidth": 0.1769,
+          "normHeight": 0.2813
         }
       },
       "id": 16,
-      "durationMs": 3874
+      "durationMs": 3890
     }
   ]
 }
