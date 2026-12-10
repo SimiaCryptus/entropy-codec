@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-train-and-inspect",
+  "title": "Episode 1 — Training & Inspecting Markov Codecs",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T09:12:27.777Z",
+  "clockOriginEpochMs": 1796893917700,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "durationMs": 30077
+  },
+  "segments": {
+    "introSplash": null,
+    "gameplay": {
+      "startMs": 0,
+      "endMs": 30077,
+      "durationMs": 30077,
+      "label": "gameplay"
+    },
+    "outroSplash": null,
+    "sections": [
+      {
+        "title": "Episode 1: Train and inspect Markov prefix-free codecs",
+        "status": "failed",
+        "startMs": 0,
+        "endMs": 29955,
+        "durationMs": 30001
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "screenshot",
+      "label": "01-english-garsia-wachs",
+      "startMs": 225,
+      "endMs": 344,
+      "data": {
+        "slug": "01-english-garsia-wachs",
+        "narrative": "Initial studio view with compiled order-2 Garsia-Wachs codec on English prose.",
+        "imageRelPath": "screenshots/01-01-english-garsia-wachs.png",
+        "index": 1
+      },
+      "id": 1,
+      "durationMs": 119
+    }
+  ]
+}

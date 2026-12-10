@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "slug": "08-cross-entropy-matrix",
+  "title": "Episode 8 — Model Cross-Entropy Matrix",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T09:15:10.217Z",
+  "clockOriginEpochMs": 1796894104571,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "durationMs": 5646
+  },
+  "segments": {
+    "introSplash": null,
+    "gameplay": {
+      "startMs": 0,
+      "endMs": 5646,
+      "durationMs": 5646,
+      "label": "gameplay"
+    },
+    "outroSplash": null,
+    "sections": [
+      {
+        "title": "Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard)",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 5624,
+        "durationMs": 5665
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "screenshot",
+      "label": "01-model-corpus-matrix",
+      "startMs": 649,
+      "endMs": 912,
+      "data": {
+        "slug": "01-model-corpus-matrix",
+        "narrative": "Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs.",
+        "imageRelPath": "screenshots/01-01-model-corpus-matrix.png",
+        "index": 1
+      },
+      "id": 1,
+      "durationMs": 263
+    },
+    {
+      "kind": "click",
+      "label": "URLs & API Paths (BPE-512) · Markov Order-2 Range Range bpe-tokens n=2 Self-ID 0",
+      "startMs": 912,
+      "endMs": 1307,
+      "point": {
+        "x": 1048.8,
+        "y": 585.3,
+        "normX": 0.7284,
+        "normY": 0.5853
+      },
+      "box": {
+        "x": 70.8,
+        "y": 553.6,
+        "width": 1956.1,
+        "height": 63.5,
+        "normX": 0.0492,
+        "normY": 0.5536,
+        "normWidth": 1.3584,
+        "normHeight": 0.0635
+      },
+      "target": {
+        "tag": "tr",
+        "text": "URLs & API Paths (BPE-512) · Markov Order-2 Range Range bpe-tokens n=2 Self-ID 0"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 2,
+      "durationMs": 395
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-model-profile-inspector",
+      "startMs": 1433,
+      "endMs": 1743,
+      "data": {
+        "slug": "02-model-profile-inspector",
+        "narrative": "Per-model cross-corpus profile inspector showing bits/byte across all 15 domains.",
+        "imageRelPath": "screenshots/02-02-model-profile-inspector.png",
+        "index": 2
+      },
+      "id": 3,
+      "durationMs": 310
+    },
+    {
+      "kind": "click",
+      "label": "ce-insp-close",
+      "startMs": 1743,
+      "endMs": 2114,
+      "point": {
+        "x": 1338.3,
+        "y": 1260.7,
+        "normX": 0.9294,
+        "normY": 1.2607
+      },
+      "box": {
+        "x": 1312.4,
+        "y": 1246.7,
+        "width": 51.8,
+        "height": 28,
+        "normX": 0.9114,
+        "normY": 1.2467,
+        "normWidth": 0.036,
+        "normHeight": 0.028
+      },
+      "target": {
+        "tag": "button",
+        "id": "ce-insp-close",
+        "className": "btn sm",
+        "text": "Close"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 4,
+      "durationMs": 371
+    },
+    {
+      "kind": "select",
+      "label": "ce-metric",
+      "startMs": 2114,
+      "endMs": 2469,
+      "point": {
+        "x": 1218.5,
+        "y": 86.5,
+        "normX": 0.8462,
+        "normY": 0.0865
+      },
+      "box": {
+        "x": 1144.4,
+        "y": 67,
+        "width": 148.3,
+        "height": 39,
+        "normX": 0.7947,
+        "normY": 0.067,
+        "normWidth": 0.103,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "ce-metric",
+        "text": "Cross-Entropy (bits/B) Excess Bits (Δ vs Best) Compression Ratio (×)"
+      },
+      "data": {
+        "value": "excess"
+      },
+      "id": 5,
+      "durationMs": 355
+    },
+    {
+      "kind": "select",
+      "label": "ce-encoding",
+      "startMs": 2469,
+      "endMs": 2649,
+      "point": {
+        "x": 743.6,
+        "y": 86.5,
+        "normX": 0.5164,
+        "normY": 0.0865
+      },
+      "box": {
+        "x": 669.4,
+        "y": 67,
+        "width": 148.3,
+        "height": 39,
+        "normX": 0.4649,
+        "normY": 0.067,
+        "normWidth": 0.103,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "ce-encoding",
+        "text": "All Encodings Bpe Tokens Bytes Utf8 Words"
+      },
+      "data": {
+        "value": "bpe-tokens"
+      },
+      "id": 6,
+      "durationMs": 180
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-excess-bits-bpe",
+      "startMs": 2672,
+      "endMs": 2819,
+      "data": {
+        "slug": "03-excess-bits-bpe",
+        "narrative": "Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs.",
+        "imageRelPath": "screenshots/03-03-excess-bits-bpe.png",
+        "index": 3
+      },
+      "id": 7,
+      "durationMs": 147
+    },
+    {
+      "kind": "click",
+      "label": "ce-reset",
+      "startMs": 2819,
+      "endMs": 3073,
+      "point": {
+        "x": 1333.4,
+        "y": 90,
+        "normX": 0.926,
+        "normY": 0.09
+      },
+      "box": {
+        "x": 1302.7,
+        "y": 74,
+        "width": 61.5,
+        "height": 32,
+        "normX": 0.9046,
+        "normY": 0.074,
+        "normWidth": 0.0427,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "ce-reset",
+        "className": "btn",
+        "text": "Reset"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 8,
+      "durationMs": 254
+    },
+    {
+      "kind": "click",
+      "label": "Domain × Domain Matrix",
+      "startMs": 3073,
+      "endMs": 3296,
+      "point": {
+        "x": 338.8,
+        "y": 446,
+        "normX": 0.2352,
+        "normY": 0.446
+      },
+      "box": {
+        "x": 245.9,
+        "y": 430,
+        "width": 185.8,
+        "height": 32,
+        "normX": 0.1707,
+        "normY": 0.43,
+        "normWidth": 0.129,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "role": "tab",
+        "text": "Domain × Domain Matrix"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 9,
+      "durationMs": 223
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-domain-domain-matrix",
+      "startMs": 3431,
+      "endMs": 3654,
+      "data": {
+        "slug": "04-domain-domain-matrix",
+        "narrative": "15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.",
+        "imageRelPath": "screenshots/04-04-domain-domain-matrix.png",
+        "index": 4
+      },
+      "id": 10,
+      "durationMs": 223
+    },
+    {
+      "kind": "click",
+      "label": "Corpus Leaderboard",
+      "startMs": 3654,
+      "endMs": 3891,
+      "point": {
+        "x": 515.4,
+        "y": 446,
+        "normX": 0.3579,
+        "normY": 0.446
+      },
+      "box": {
+        "x": 437.6,
+        "y": 430,
+        "width": 155.5,
+        "height": 32,
+        "normX": 0.3039,
+        "normY": 0.43,
+        "normWidth": 0.108,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "role": "tab",
+        "text": "Corpus Leaderboard"
+      },
+      "data": {
+        "button": "left"
+      },
+      "id": 11,
+      "durationMs": 237
+    },
+    {
+      "kind": "select",
+      "label": "ce-lb-corpus",
+      "startMs": 3891,
+      "endMs": 4236,
+      "point": {
+        "x": 318.4,
+        "y": 491.5,
+        "normX": 0.2211,
+        "normY": 0.4915
+      },
+      "box": {
+        "x": 164.4,
+        "y": 472,
+        "width": 308,
+        "height": 39,
+        "normX": 0.1141,
+        "normY": 0.472,
+        "normWidth": 0.2139,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "ce-lb-corpus",
+        "text": "English Prose (english.txt) French Prose (french.txt) German Prose (german.txt) "
+      },
+      "data": {
+        "value": "rust.rs"
+      },
+      "id": 12,
+      "durationMs": 345
+    },
+    {
+      "kind": "screenshot",
+      "label": "05-corpus-leaderboard",
+      "startMs": 4431,
+      "endMs": 5622,
+      "data": {
+        "slug": "05-corpus-leaderboard",
+        "narrative": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy.",
+        "imageRelPath": "screenshots/05-05-corpus-leaderboard.png",
+        "index": 5
+      },
+      "id": 13,
+      "durationMs": 1191
+    }
+  ]
+}

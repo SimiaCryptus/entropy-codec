@@ -19,6 +19,12 @@ const STYLES_CSS: &str = include_str!("../../../web/styles.css");
 const APP_JS: &str = include_str!("../../../web/app.js");
 const BACKEND_JS: &str = include_str!("../../../web/backend.js");
 const WASM_BRIDGE_JS: &str = include_str!("../../../web/wasm-bridge.js");
+const FAVICON_SVG: &[u8] = include_bytes!("../../../web/favicon.svg");
+const FAVICON_32_PNG: &[u8] = include_bytes!("../../../web/favicon-32.png");
+const APPLE_TOUCH_ICON_PNG: &[u8] = include_bytes!("../../../web/apple-touch-icon.png");
+const ICON_192_PNG: &[u8] = include_bytes!("../../../web/icon-192.png");
+const ICON_512_PNG: &[u8] = include_bytes!("../../../web/icon-512.png");
+const MASKABLE_512_PNG: &[u8] = include_bytes!("../../../web/maskable-512.png");
 
 #[derive(Clone)]
 struct CodecEntry {
@@ -164,6 +170,24 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
         }
         ("GET", "/wasm-bridge.js") => {
             write_response(&mut stream, 200, "application/javascript; charset=utf-8", WASM_BRIDGE_JS.as_bytes(), &[])
+        }
+        ("GET", "/favicon.svg") => {
+            write_response(&mut stream, 200, "image/svg+xml", FAVICON_SVG, &[])
+        }
+        ("GET", "/favicon-32.png") => {
+            write_response(&mut stream, 200, "image/png", FAVICON_32_PNG, &[])
+        }
+        ("GET", "/apple-touch-icon.png") => {
+            write_response(&mut stream, 200, "image/png", APPLE_TOUCH_ICON_PNG, &[])
+        }
+        ("GET", "/icon-192.png") => {
+            write_response(&mut stream, 200, "image/png", ICON_192_PNG, &[])
+        }
+        ("GET", "/icon-512.png") => {
+            write_response(&mut stream, 200, "image/png", ICON_512_PNG, &[])
+        }
+        ("GET", "/maskable-512.png") => {
+            write_response(&mut stream, 200, "image/png", MASKABLE_512_PNG, &[])
         }
         ("GET", "/ecdc.wasm") => match std::fs::read("web/ecdc.wasm") {
             Ok(bytes) => write_response(&mut stream, 200, "application/wasm", &bytes, &[]),

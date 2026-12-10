@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "slug": "08-cross-entropy-matrix",
+  "title": "Episode 8 — Model Cross-Entropy Matrix",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T09:15:10.219Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 5
+  },
+  "video": null,
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard)",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs.",
+          "imageRelPath": "screenshots/01-01-model-corpus-matrix.png",
+          "alt": "Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Per-model cross-corpus profile inspector showing bits/byte across all 15 domains.",
+          "imageRelPath": "screenshots/02-02-model-profile-inspector.png",
+          "alt": "Per-model cross-corpus profile inspector showing bits/byte across all 15 domains."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs.",
+          "imageRelPath": "screenshots/03-03-excess-bits-bpe.png",
+          "alt": "Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs."
+        },
+        {
+          "kind": "screenshot",
+          "text": "15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.",
+          "imageRelPath": "screenshots/04-04-domain-domain-matrix.png",
+          "alt": "15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy.",
+          "imageRelPath": "screenshots/05-05-corpus-leaderboard.png",
+          "alt": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy."
+        }
+      ],
+      "durationMs": 5665
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#17243e"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="url(#bg)" stroke="#385078" stroke-width="2"/>
+  <!-- Asymmetric prefix-free binary tree edges -->
+  <path d="M 15 33 L 26 15 L 38 31" fill="none" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 27 49 L 38 31 L 49 49" fill="none" stroke="#818cf8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Root & internal node -->
+  <circle cx="26" cy="15" r="6.5" fill="#f1f5f9"/>
+  <circle cx="38" cy="31" r="5" fill="#e0e7ff"/>
+  <!-- Surprisal-colored leaves: emerald (1-bit), cyan (2-bit), amber (2-bit) -->
+  <circle cx="15" cy="33" r="7" fill="#34d399"/>
+  <circle cx="27" cy="49" r="7" fill="#38bdf8"/>
+  <circle cx="49" cy="49" r="7" fill="#fbbf24"/>
+</svg>

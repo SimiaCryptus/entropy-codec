@@ -16,6 +16,7 @@
   "href": "https://ecdc.cognotik.com/",
   "readme": "TOOL_README.md",
   "demo": "demo/series/index.html",
+  "thumbnail": "logo.svg",
   "license": "MIT OR Apache-2.0",
   "section": "tools",
   "icon": "EC",

@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 1,
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T09:15:10.543Z",
+  "episodes": [
+    {
+      "slug": "01-train-and-inspect",
+      "title": "Episode 1 — Training & Inspecting Markov Codecs",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "02-encode-decode-roundtrip",
+      "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "03-entropy-and-surprisal",
+      "title": "Episode 3 — Entropy Analysis & Surprisal Heatmaps",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "04-sort-preserving-keys",
+      "title": "Episode 4 — Sort-Preserving Compression",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "05-throughput-benchmark",
+      "title": "Episode 5 — Native Rust Throughput Benchmark",
+      "duration": "36.4s",
+      "durationSec": 36.4,
+      "provider": "elevenlabs",
+      "cueCount": 4,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "06-language-detection",
+      "title": "Episode 6 — Language Classification Lab & Arithmetic Entropy Histograms",
+      "duration": "115.6s",
+      "durationSec": 115.6,
+      "provider": "elevenlabs",
+      "cueCount": 10,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "07-codec-library",
+      "title": "Episode 7 — Prebuilt Codec Library",
+      "duration": "57.5s",
+      "durationSec": 57.5,
+      "provider": "elevenlabs",
+      "cueCount": 4,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "08-cross-entropy-matrix",
+      "title": "Episode 8 — Model Cross-Entropy Matrix",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": true,
+      "hasTimeline": true
+    },
+    {
+      "slug": "09-pareto-front-explorer",
+      "title": "Episode 9 — Model Pareto Front Explorer",
+      "duration": "54.0s",
+      "durationSec": 54,
+      "provider": "elevenlabs",
+      "cueCount": 4,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "10-lz77-sliding-window",
+      "title": "Episode 10 — Integrated LZ77 Sliding-Window Compression",
+      "duration": "57.0s",
+      "durationSec": 57,
+      "provider": "elevenlabs",
+      "cueCount": 5,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "11-wiki-reader-and-analysis",
+      "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
+      "duration": "83.7s",
+      "durationSec": 83.7,
+      "provider": "elevenlabs",
+      "cueCount": 6,
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    },
+    {
+      "slug": "12-custom-wiki-codec-workshop",
+      "title": "Episode 12 — Custom Wiki Codec Workshop & Streaming Discovery",
+      "hasVideo": true,
+      "hasSrt": true,
+      "hasVtt": true,
+      "hasReport": true,
+      "hasManifest": false,
+      "hasTimeline": false
+    }
+  ]
+}

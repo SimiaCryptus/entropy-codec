@@ -2,36 +2,27 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { DemoReport } from "../demoReport";
-import { DemoNarrator } from "../narrator";
-import { createSplashHelpers } from "./splash";
-import { demoClick, demoFill, demoSelect, demoType, installDemoCursor } from "./uiMotion";
+import {
+  createDemoHarness,
+  demoClick,
+  demoFill,
+  demoSelect,
+  demoType,
+  installDemoCursor,
+  type EpisodeContext,
+  type StaticServer,
+} from "@cognotik/e2e-demo-kit";
 
-export { demoClick, demoFill, demoSelect, demoType, installDemoCursor };
+export {
+  demoClick,
+  demoFill,
+  demoSelect,
+  demoType,
+  installDemoCursor,
+  type EpisodeContext,
+};
 
-const PROJECT_NAME = "entropy-codec";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
-export const DEMO_ROOT = path.join(REPO_ROOT, "demo");
-export const SERIES_DIR = path.join(DEMO_ROOT, "series");
-const TOKENS_CSS_PATH: string | undefined = undefined;
-
-const splash = createSplashHelpers({
-  brandLabel: "entropy-codec · Studio",
-  repoUrl: "https://github.com/acharneski/entropy-codec",
-  installCmd: "cargo build --release && ./target/release/ecdc ui",
-  tokensCssPath: TOKENS_CSS_PATH,
-});
-
-export const { showIntroSplash, showOutroSplash } = splash;
-
-export interface EpisodeContext {
-  slug: string;
-  title: string;
-  appUrl: string;
-  demo: DemoReport;
-  narrator: DemoNarrator;
-  stopAll: (passed: boolean, rawVideoPath?: string) => Promise<void>;
-}
 
 function findEcdcBinary(): string {
   const candidates = [
@@ -77,10 +68,7 @@ async function waitForHealth(url: string, timeoutMs = 10_000): Promise<void> {
   throw new Error(`Timed out waiting for ecdc server at ${url}/api/health`);
 }
 
-async function startLocalAppServer(): Promise<{
-  url: string;
-  stop: () => Promise<void>;
-}> {
+async function startLocalAppServer(): Promise<StaticServer> {
   const bin = findEcdcBinary();
   const port = await getFreePort();
   const url = `http://127.0.0.1:${port}`;
@@ -113,6 +101,7 @@ async function startLocalAppServer(): Promise<{
 
   return {
     url,
+    port,
     stop: async () => {
       if (child.exitCode !== null || child.killed) return;
       child.kill("SIGTERM");
@@ -130,59 +119,21 @@ async function startLocalAppServer(): Promise<{
   };
 }
 
-export async function setupEpisode(options: {
-  slug: string;
-  title: string;
-  narrationLines: readonly string[];
-}): Promise<EpisodeContext> {
-  const episodeDir = path.join(SERIES_DIR, options.slug);
-  const demo = new DemoReport({
-    demoDir: episodeDir,
-    demoRoot: DEMO_ROOT,
-    title: options.title,
-    projectName: PROJECT_NAME,
-    tokensCssPath: TOKENS_CSS_PATH,
-  });
-  const narrator = new DemoNarrator();
+export const harness = createDemoHarness({
+  projectName: "entropy-codec",
+  brandLabel: "entropy-codec · Studio",
+  repoRoot: REPO_ROOT,
+  repoUrl: "https://github.com/acharneski/entropy-codec",
+  installCmd: "cargo build --release && ./target/release/ecdc ui",
+  startServer: startLocalAppServer,
+});
 
-  demo.init();
-  // Prerender all TTS clips BEFORE Playwright starts recording video
-  await narrator.prerender(options.narrationLines);
-
-  if (process.env.DEMO_THEME?.trim()) {
-    demo.setTheme(process.env.DEMO_THEME.trim());
-  }
-
-  const server = await startLocalAppServer();
-
-  return {
-    slug: options.slug,
-    title: options.title,
-    appUrl: server.url,
-    demo,
-    narrator,
-    stopAll: async (passed: boolean, rawVideoPath?: string) => {
-      try {
-        if (passed && narrator.enabled && rawVideoPath) {
-          const composed = narrator.composeVideo(
-            rawVideoPath,
-            demo.demoDir,
-            "video",
-          );
-          demo.setVideo({
-            videoRelPath: path.basename(composed.videoPath),
-            srtRelPath: path.basename(composed.srtPath),
-            vttRelPath: path.basename(composed.vttPath),
-            ttsProvider: composed.provider,
-            durationSec: composed.durationSec,
-            cueCount: composed.cueCount,
-          });
-        }
-      } finally {
-        narrator.cleanup();
-        demo.write();
-        await server.stop();
-      }
-    },
-  };
-}
+export const {
+  DEMO_ROOT,
+  SERIES_DIR,
+  setupEpisode,
+  defineEpisode,
+  showIntroSplash,
+  showOutroSplash,
+  buildSeriesIndex,
+} = harness;
