@@ -68,7 +68,7 @@ test("Episode 5: Benchmark native Rust encode and decode throughput", async ({
     commands: ["Native Rust", "64-bit Bit I/O", "Lookup Tables", "MB/s"],
   });
 
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
 

@@ -1,0 +1,92 @@
+{
+  "projectName": "Entropy Codec",
+  "tagline": "Train custom n-gram Markov prefix-free codecs right in your browser.",
+  "repoUrl": "ecdc.cognotik.com",
+  "outputPath": "../demo.mp4",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "theme": {
+    "canvas": "#0b0f17",
+    "surface": "#121826",
+    "brand": "#38bdf8",
+    "accent": "#818cf8",
+    "text": "#e6edf7",
+    "textMuted": "#8b9bb4"
+  },
+  "intro": {
+    "durationSec": 3.2,
+    "eyebrow": "Cognotik Tools",
+    "title": "Entropy Codec",
+    "subtitle": "Train custom n-gram Markov codecs, inspect surprisal heatmaps, and benchmark compression.",
+    "badges": ["Rust + WASM", "Sort-Preserving", "Zero Install"]
+  },
+  "outro": {
+    "durationSec": 3.8,
+    "heading": "Try Entropy Codec Studio",
+    "subtitle": "Free in your browser — open source under MIT / Apache-2.0.",
+    "url": "ecdc.cognotik.com",
+    "cta": "Open Entropy Codec Studio"
+  },
+  "defaults": {
+    "trimMode": "gameplay",
+    "maxDurationSec": 15,
+    "playbackRate": 1.0,
+    "hasAudio": true,
+    "showChapterBanner": true,
+    "chapterBannerDurationSec": 3.0,
+    "showCallouts": true,
+    "maxCalloutsPerClip": 2
+  },
+  "clips": [
+    {
+      "slug": "01-train-and-inspect",
+      "label": "Training & Inspecting Markov Codecs",
+      "trimMode": "gameplay",
+      "offsetSec": 2.55,
+      "maxDurationSec": 14.9
+    },
+    {
+      "slug": "03-entropy-and-surprisal",
+      "label": "Entropy Analysis & Surprisal Heatmaps",
+      "trimMode": "gameplay",
+      "offsetSec": 21.0,
+      "maxDurationSec": 9.0
+    },
+    {
+      "slug": "04-sort-preserving-keys",
+      "label": "Sort-Preserving Compression",
+      "trimMode": "gameplay",
+      "offsetSec": 2.5,
+      "maxDurationSec": 7.7
+    },
+    {
+      "slug": "08-cross-entropy-matrix",
+      "label": "Model Cross-Entropy Matrix",
+      "trimMode": "gameplay",
+      "offsetSec": 2.6,
+      "maxDurationSec": 10.4
+    },
+    {
+      "slug": "09-pareto-front-explorer",
+      "label": "Model Pareto Front Explorer",
+      "trimMode": "gameplay",
+      "offsetSec": 2.5,
+      "maxDurationSec": 11.7
+    },
+    {
+      "slug": "10-lz77-sliding-window",
+      "label": "Integrated LZ77 Sliding-Window Compression",
+      "trimMode": "gameplay",
+      "offsetSec": 41.7,
+      "maxDurationSec": 10.8
+    },
+    {
+      "slug": "11-wiki-reader-and-analysis",
+      "label": "WebAssembly Wiki Reader & Live Pareto",
+      "trimMode": "gameplay",
+      "offsetSec": 2.85,
+      "maxDurationSec": 12.8
+    }
+  ]
+}

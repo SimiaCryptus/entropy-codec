@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "slug": "02-encode-decode-roundtrip",
+  "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:37:53.282Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 47.68,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 2: Encode, decode round-trip, and export .ecdc",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Plaintext encoded to a compact hex bitstream with compression ratio and latency.",
+          "imageRelPath": "screenshots/01-01-encoded-bitstream.png",
+          "alt": "Plaintext encoded to a compact hex bitstream with compression ratio and latency."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Lossless decoding back to the original plaintext.",
+          "imageRelPath": "screenshots/02-02-decoded-output.png",
+          "alt": "Lossless decoding back to the original plaintext."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Custom payload verified with one-click round-trip encoding and decoding.",
+          "imageRelPath": "screenshots/03-03-custom-roundtrip.png",
+          "alt": "Custom payload verified with one-click round-trip encoding and decoding."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Portable .ecdc binary model exported directly from the Studio header.",
+          "imageRelPath": "screenshots/04-04-export-ecdc.png",
+          "alt": "Portable .ecdc binary model exported directly from the Studio header."
+        }
+      ],
+      "durationMs": 47278
+    }
+  ]
+}

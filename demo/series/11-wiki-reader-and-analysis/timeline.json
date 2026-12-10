@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "slug": "11-wiki-reader-and-analysis",
+  "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T11:23:03.522Z",
+  "clockOriginEpochMs": 1796901692762,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 83720,
+    "rawVideoDurationMs": 83200
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 8,
+      "endMs": 2553,
+      "durationMs": 2545,
+      "label": "Wiki Reader × Codec Library"
+    },
+    "gameplay": {
+      "startMs": 2553,
+      "endMs": 79439,
+      "durationMs": 76886,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 79439,
+      "endMs": 83337,
+      "durationMs": 3898,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 11: Browse compressed Wikipedia articles and run live Pareto & Token Histogram plots in WASM",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 83338,
+        "durationMs": 83519
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Wiki Reader × Codec Library",
+      "startMs": 8,
+      "endMs": 2553,
+      "box": {
+        "x": 165.1,
+        "y": 305.6,
+        "width": 1109.7,
+        "height": 410.9,
+        "normX": 0.1147,
+        "normY": 0.3056,
+        "normWidth": 0.7706,
+        "normHeight": 0.4109
+      },
+      "data": {
+        "badge": "Episode 11",
+        "title": "Wiki Reader × Codec Library",
+        "subtitle": "Decode compressed Wikipedia articles in WebAssembly and run live in-browser Pareto benchmarks & Token Weight Histograms per article.",
+        "commands": [
+          "ecdc.wasm Wiki",
+          "Live Pareto Plot",
+          "Token Histogram",
+          "Bytes / BPE / Words"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2545
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2910,
+      "endMs": 15390,
+      "durationMs": 12480,
+      "data": {
+        "cueIndex": 1,
+        "text": "The WebAssembly Wiki Reader decodes compressed self-extracting Wikipedia articles directly in the browser using ecdc.wasm, displaying live compression telemetry, infoboxes, and wikilinks.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-wiki-rendered-article",
+      "startMs": 15878,
+      "endMs": 16000,
+      "data": {
+        "slug": "01-wiki-rendered-article",
+        "narrative": "Rendered Wikipedia article decoded live in WebAssembly with .sfx compression ratio, codec ID, and decode latency.",
+        "imageRelPath": "screenshots/01-01-wiki-rendered-article.png",
+        "index": 1
+      },
+      "id": 3,
+      "durationMs": 122
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 16000,
+      "endMs": 27680,
+      "durationMs": 11680,
+      "data": {
+        "cueIndex": 2,
+        "text": "Clicking any wikilink or searching the index decodes the target article on demand. Switching to Raw Source reveals the underlying wikitext restored bit-for-bit from the compressed stream.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "search-input",
+      "startMs": 16692,
+      "endMs": 16887,
+      "point": {
+        "x": 827.8,
+        "y": 26,
+        "normX": 0.5749,
+        "normY": 0.026
+      },
+      "box": {
+        "x": 685.7,
+        "y": 10,
+        "width": 284.3,
+        "height": 32,
+        "normX": 0.4762,
+        "normY": 0.01,
+        "normWidth": 0.1974,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 16039
+      },
+      "id": 5,
+      "durationMs": 195
+    },
+    {
+      "kind": "type",
+      "label": "search-input",
+      "startMs": 16888,
+      "endMs": 17495,
+      "point": {
+        "x": 827.8,
+        "y": 26,
+        "normX": 0.5749,
+        "normY": 0.026
+      },
+      "box": {
+        "x": 685.7,
+        "y": 10,
+        "width": 284.3,
+        "height": 32,
+        "normX": 0.4762,
+        "normY": 0.01,
+        "normWidth": 0.1974,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "text": "Huffman"
+      },
+      "id": 6,
+      "durationMs": 607
+    },
+    {
+      "kind": "click",
+      "label": "btn-view-raw",
+      "startMs": 18226,
+      "endMs": 18697,
+      "point": {
+        "x": 1014.7,
+        "y": 88.5,
+        "normX": 0.7046,
+        "normY": 0.0885
+      },
+      "box": {
+        "x": 970.8,
+        "y": 75,
+        "width": 87.8,
+        "height": 27,
+        "normX": 0.6741,
+        "normY": 0.075,
+        "normWidth": 0.061,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-view-raw",
+        "className": "btn small",
+        "role": "tab",
+        "text": "Raw Source"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17551
+      },
+      "id": 7,
+      "durationMs": 471
+    },
+    {
+      "kind": "click",
+      "label": "btn-back",
+      "startMs": 19395,
+      "endMs": 19769,
+      "point": {
+        "x": 1002.7,
+        "y": 26,
+        "normX": 0.6963,
+        "normY": 0.026
+      },
+      "box": {
+        "x": 983.9,
+        "y": 10,
+        "width": 37.4,
+        "height": 32,
+        "normX": 0.6833,
+        "normY": 0.01,
+        "normWidth": 0.026,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-back",
+        "className": "btn",
+        "text": "←"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 18716
+      },
+      "id": 8,
+      "durationMs": 374
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-wiki-raw-source",
+      "startMs": 28153,
+      "endMs": 28264,
+      "data": {
+        "slug": "02-wiki-raw-source",
+        "narrative": "Search navigation and Raw Source tab displaying bit-exact decoded wikitext.",
+        "imageRelPath": "screenshots/02-02-wiki-raw-source.png",
+        "index": 2
+      },
+      "id": 9,
+      "durationMs": 111
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 28264,
+      "endMs": 39144,
+      "durationMs": 10880,
+      "data": {
+        "cueIndex": 3,
+        "text": "Opening the Pareto Plot tab runs a live cross-product benchmark in the browser, encoding and decoding this exact article across the Codec Library plus the archive's own codec.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 10
+    },
+    {
+      "kind": "click",
+      "label": "btn-view-pareto",
+      "startMs": 28944,
+      "endMs": 29432,
+      "point": {
+        "x": 1106.9,
+        "y": 88.5,
+        "normX": 0.7687,
+        "normY": 0.0885
+      },
+      "box": {
+        "x": 1064.6,
+        "y": 75,
+        "width": 84.6,
+        "height": 27,
+        "normX": 0.7393,
+        "normY": 0.075,
+        "normWidth": 0.0587,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-view-pareto",
+        "className": "btn small",
+        "role": "tab",
+        "text": "Pareto Plot"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 28264
+      },
+      "id": 11,
+      "durationMs": 488
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-article-pareto-plot",
+      "startMs": 39645,
+      "endMs": 39769,
+      "data": {
+        "slug": "03-article-pareto-plot",
+        "narrative": "Live in-browser Pareto Plot benchmarking Codec Library models + Archive Codec on the Claude Shannon article.",
+        "imageRelPath": "screenshots/03-03-article-pareto-plot.png",
+        "index": 3
+      },
+      "id": 12,
+      "durationMs": 124
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 39769,
+      "endMs": 53769,
+      "durationMs": 14000,
+      "data": {
+        "cueIndex": 4,
+        "text": "As results stream in, the interactive chart traces the live Pareto frontier between compression ratio and throughput. Clicking any codec inspects its dominance metrics and lets us compare axes like Bits per Byte versus Decode Speed.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 13
+    },
+    {
+      "kind": "click",
+      "label": "markdown-o4-arith arithmetic bytes 1.93× 4.143 783 B 12.8 12.8 1.24 MB Pareto Hi",
+      "startMs": 40454,
+      "endMs": 40905,
+      "point": {
+        "x": 720,
+        "y": 526.6,
+        "normX": 0.5,
+        "normY": 0.5266
+      },
+      "box": {
+        "x": 45.8,
+        "y": 1023.6,
+        "width": 1348.4,
+        "height": 42,
+        "normX": 0.0318,
+        "normY": 1.0236,
+        "normWidth": 0.9364,
+        "normHeight": 0.042
+      },
+      "target": {
+        "tag": "tr",
+        "text": "markdown-o4-arith arithmetic bytes 1.93× 4.143 783 B 12.8 12.8 1.24 MB Pareto Hi"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 39769
+      },
+      "id": 14,
+      "durationMs": 451
+    },
+    {
+      "kind": "select",
+      "label": "ap-x-metric",
+      "startMs": 40931,
+      "endMs": 41993,
+      "point": {
+        "x": 514.8,
+        "y": -298,
+        "normX": 0.3575,
+        "normY": -0.298
+      },
+      "box": {
+        "x": 429.8,
+        "y": -314,
+        "width": 170,
+        "height": 32,
+        "normX": 0.2985,
+        "normY": -0.314,
+        "normWidth": 0.1181,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "select",
+        "id": "ap-x-metric",
+        "text": "Compression Ratio (×) Bits / Byte Encoded Size (B) .ecdc Model Size (B)"
+      },
+      "data": {
+        "value": "bits_per_byte"
+      },
+      "id": 15,
+      "durationMs": 1062
+    },
+    {
+      "kind": "select",
+      "label": "ap-y-metric",
+      "startMs": 41993,
+      "endMs": 43013,
+      "point": {
+        "x": 721.3,
+        "y": 220,
+        "normX": 0.5009,
+        "normY": 0.22
+      },
+      "box": {
+        "x": 613.8,
+        "y": 204,
+        "width": 215,
+        "height": 32,
+        "normX": 0.4262,
+        "normY": 0.204,
+        "normWidth": 0.1493,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "select",
+        "id": "ap-y-metric",
+        "text": "Encode Throughput (MB/s) Decode Throughput (MB/s) Harmonic Throughput (MB/s) Enc"
+      },
+      "data": {
+        "value": "decode_mb_s"
+      },
+      "id": 16,
+      "durationMs": 1020
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-article-pareto-bits-vs-decode",
+      "startMs": 54256,
+      "endMs": 54384,
+      "data": {
+        "slug": "04-article-pareto-bits-vs-decode",
+        "narrative": "Reconfigured Pareto Plot: Bits/Byte vs Decode Throughput (MB/s) with selected Pareto-optimal codec inspector.",
+        "imageRelPath": "screenshots/04-04-article-pareto-bits-vs-decode.png",
+        "index": 4
+      },
+      "id": 17,
+      "durationMs": 128
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 54384,
+      "endMs": 64624,
+      "durationMs": 10240,
+      "data": {
+        "cueIndex": 5,
+        "text": "One click sends the Pareto-optimal codecs straight into the Token Histogram tab, plotting each codec's encoded token bit-length distribution with vertical dashed mean-bit markers.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 18
+    },
+    {
+      "kind": "click",
+      "label": "ap-compare-hist-btn",
+      "startMs": 55072,
+      "endMs": 55561,
+      "point": {
+        "x": 817.6,
+        "y": 259.5,
+        "normX": 0.5678,
+        "normY": 0.2595
+      },
+      "box": {
+        "x": 712.5,
+        "y": 246,
+        "width": 210.3,
+        "height": 27,
+        "normX": 0.4948,
+        "normY": 0.246,
+        "normWidth": 0.146,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "ap-compare-hist-btn",
+        "className": "btn small",
+        "text": "Compare Pareto in Histogram →"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 54384
+      },
+      "id": 19,
+      "durationMs": 489
+    },
+    {
+      "kind": "screenshot",
+      "label": "05-token-histogram-pareto-overlay",
+      "startMs": 65125,
+      "endMs": 65250,
+      "data": {
+        "slug": "05-token-histogram-pareto-overlay",
+        "narrative": "Token Weight Histogram comparing Pareto-optimal codecs on the article (% of tokens per bit-length bin with mean-bit markers).",
+        "imageRelPath": "screenshots/05-05-token-histogram-pareto-overlay.png",
+        "index": 5
+      },
+      "id": 20,
+      "durationMs": 125
+    },
+    {
+      "kind": "narration",
+      "label": "cue-6",
+      "startMs": 65250,
+      "endMs": 77490,
+      "durationMs": 12240,
+      "data": {
+        "cueIndex": 6,
+        "text": "Switching to the Tokenizers preset compares Bytes, BPE, and Words codecs side by side across Overlay, Grouped Bars, and native ecdc.wasm SVG histogram cards.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 21
+    },
+    {
+      "kind": "select",
+      "label": "ah-preset",
+      "startMs": 65250,
+      "endMs": 66372,
+      "point": {
+        "x": 163.8,
+        "y": 220,
+        "normX": 0.1137,
+        "normY": 0.22
+      },
+      "box": {
+        "x": 43.8,
+        "y": 204,
+        "width": 240,
+        "height": 32,
+        "normX": 0.0304,
+        "normY": 0.204,
+        "normWidth": 0.1667,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "select",
+        "id": "ah-preset",
+        "text": "English Strategies (Huffman / GW / Arith / Range) English Context Orders (o0 → o"
+      },
+      "data": {
+        "value": "tokenizers"
+      },
+      "id": 22,
+      "durationMs": 1122
+    },
+    {
+      "kind": "select",
+      "label": "ah-mode",
+      "startMs": 66386,
+      "endMs": 67571,
+      "point": {
+        "x": 399.8,
+        "y": 220,
+        "normX": 0.2776,
+        "normY": 0.22
+      },
+      "box": {
+        "x": 297.8,
+        "y": 204,
+        "width": 204,
+        "height": 32,
+        "normX": 0.2068,
+        "normY": 0.204,
+        "normWidth": 0.1417,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "select",
+        "id": "ah-mode",
+        "text": "Overlay (% of tokens) Overlay (Token count) Grouped Bars (%) Individual WASM SVG"
+      },
+      "data": {
+        "value": "grouped"
+      },
+      "id": 23,
+      "durationMs": 1185
+    },
+    {
+      "kind": "screenshot",
+      "label": "06-token-histogram-tokenizers-grouped",
+      "startMs": 77973,
+      "endMs": 78094,
+      "data": {
+        "slug": "06-token-histogram-tokenizers-grouped",
+        "narrative": "Grouped Bars comparison of Bytes, BPE, and Words tokenizers showing how larger tokens shift bit-weight distributions.",
+        "imageRelPath": "screenshots/06-06-token-histogram-tokenizers-grouped.png",
+        "index": 6
+      },
+      "id": 24,
+      "durationMs": 121
+    },
+    {
+      "kind": "select",
+      "label": "ah-mode",
+      "startMs": 78094,
+      "endMs": 79241,
+      "point": {
+        "x": 399.8,
+        "y": 220,
+        "normX": 0.2776,
+        "normY": 0.22
+      },
+      "box": {
+        "x": 297.8,
+        "y": 204,
+        "width": 204,
+        "height": 32,
+        "normX": 0.2068,
+        "normY": 0.204,
+        "normWidth": 0.1417,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "select",
+        "id": "ah-mode",
+        "text": "Overlay (% of tokens) Overlay (Token count) Grouped Bars (%) Individual WASM SVG"
+      },
+      "data": {
+        "value": "cards"
+      },
+      "id": 25,
+      "durationMs": 1147
+    },
+    {
+      "kind": "screenshot",
+      "label": "07-token-histogram-wasm-svg-cards",
+      "startMs": 79273,
+      "endMs": 79414,
+      "data": {
+        "slug": "07-token-histogram-wasm-svg-cards",
+        "narrative": "Individual native ecdc.wasm SVG histogram cards rendered side by side for each selected codec.",
+        "imageRelPath": "screenshots/07-07-token-histogram-wasm-svg-cards.png",
+        "index": 7
+      },
+      "id": 26,
+      "durationMs": 141
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 79439,
+      "endMs": 83337,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.1,
+          "y": 374.8,
+          "width": 254.7,
+          "height": 281.3,
+          "normX": 0.657,
+          "normY": 0.3748,
+          "normWidth": 0.1769,
+          "normHeight": 0.2813
+        }
+      },
+      "id": 27,
+      "durationMs": 3898
+    }
+  ]
+}

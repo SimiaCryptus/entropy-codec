@@ -1,0 +1,829 @@
+{
+  "schemaVersion": 1,
+  "slug": "06-language-detection",
+  "title": "Episode 6 — Language Classification Lab & Arithmetic Entropy Histograms",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:42:29.254Z",
+  "clockOriginEpochMs": 1796906423227,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 115640,
+    "rawVideoDurationMs": 115120
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 2,
+      "endMs": 2459,
+      "durationMs": 2457,
+      "label": "Language Classification Lab & Arithmetic Histograms"
+    },
+    "gameplay": {
+      "startMs": 2459,
+      "endMs": 111331,
+      "durationMs": 108872,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 111331,
+      "endMs": 115208,
+      "durationMs": 3877,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 6: Language Classification Lab & Arithmetic vs Huffman CLI benchmark",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 115210,
+        "durationMs": 115241
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Language Classification Lab & Arithmetic Histograms",
+      "startMs": 2,
+      "endMs": 2459,
+      "box": {
+        "x": 168.4,
+        "y": 282.8,
+        "width": 1103.2,
+        "height": 470.3,
+        "normX": 0.1169,
+        "normY": 0.2828,
+        "normWidth": 0.7661,
+        "normHeight": 0.4703
+      },
+      "data": {
+        "badge": "Episode 6",
+        "title": "Language Classification Lab & Arithmetic Histograms",
+        "subtitle": "Classify natural languages with exact fractional cross-entropy in the interactive Language Lab and 4-strategy CLI benchmark.",
+        "commands": [
+          "--arithmetic",
+          "--range",
+          "--histogram svg",
+          "6-Language Lab"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2457
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2584,
+      "endMs": 15144,
+      "durationMs": 12560,
+      "data": {
+        "cueIndex": 1,
+        "text": "Because Markov arithmetic coders score every transition by its exact fractional cross-entropy rather than dyadic integer bits, their bit-length histograms act as a sharp, zero-dependency language classifier.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 15612,
+      "endMs": 22732,
+      "durationMs": 7120,
+      "data": {
+        "cueIndex": 2,
+        "text": "First, we train an Order-2 Arithmetic codec on our English training corpus and switch to the Encode and Decode tab.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 15612,
+      "endMs": 16688,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "arithmetic"
+      },
+      "id": 4,
+      "durationMs": 1076
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 17374,
+      "endMs": 17842,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 16711
+      },
+      "id": 5,
+      "durationMs": 468
+    },
+    {
+      "kind": "click",
+      "label": "2. Encode / Decode",
+      "startMs": 18546,
+      "endMs": 19068,
+      "point": {
+        "x": 288.9,
+        "y": 269.1,
+        "normX": 0.2006,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 209.4,
+        "y": 252.1,
+        "width": 159.1,
+        "height": 34,
+        "normX": 0.1454,
+        "normY": 0.2521,
+        "normWidth": 0.1105,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "2. Encode / Decode"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17854
+      },
+      "id": 6,
+      "durationMs": 522
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 23203,
+      "endMs": 31603,
+      "durationMs": 8400,
+      "data": {
+        "cueIndex": 3,
+        "text": "Encoding an unseen English sentence produces a tight, left-skewed fractional SVG histogram with low average bits per token.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "click",
+      "label": "codec-plaintext",
+      "startMs": 23868,
+      "endMs": 24050,
+      "point": {
+        "x": 384.4,
+        "y": 482.1,
+        "normX": 0.2669,
+        "normY": 0.4821
+      },
+      "box": {
+        "x": 75.8,
+        "y": 407.1,
+        "width": 617.2,
+        "height": 150,
+        "normX": 0.0526,
+        "normY": 0.4071,
+        "normWidth": 0.4286,
+        "normHeight": 0.15
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "codec-plaintext",
+        "text": "The quick brown fox jumps over the lazy dog."
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 23222
+      },
+      "id": 8,
+      "durationMs": 182
+    },
+    {
+      "kind": "type",
+      "label": "codec-plaintext",
+      "startMs": 24050,
+      "endMs": 26925,
+      "point": {
+        "x": 384.4,
+        "y": 482.1,
+        "normX": 0.2669,
+        "normY": 0.4821
+      },
+      "box": {
+        "x": 75.8,
+        "y": 407.1,
+        "width": 617.2,
+        "height": 150,
+        "normX": 0.0526,
+        "normY": 0.4071,
+        "normWidth": 0.4286,
+        "normHeight": 0.15
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "codec-plaintext",
+        "text": "The quick brown fox jumps over the lazy dog."
+      },
+      "data": {
+        "text": "Software engineers debug performance bottlenecks by profiling memory allocations, inspecting flame graphs, and verifying latency distributions under realistic workloads."
+      },
+      "id": 9,
+      "durationMs": 2875
+    },
+    {
+      "kind": "click",
+      "label": "btn-encode",
+      "startMs": 27575,
+      "endMs": 28141,
+      "point": {
+        "x": 123.3,
+        "y": 591.1,
+        "normX": 0.0856,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 95,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.066,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-encode",
+        "className": "btn primary",
+        "text": "Encode →"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 26925
+      },
+      "id": 10,
+      "durationMs": 566
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-english-arithmetic-matched-svg",
+      "startMs": 32085,
+      "endMs": 32219,
+      "data": {
+        "slug": "01-english-arithmetic-matched-svg",
+        "narrative": "English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram.",
+        "imageRelPath": "screenshots/01-01-english-arithmetic-matched-svg.png",
+        "index": 1
+      },
+      "id": 11,
+      "durationMs": 134
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 32219,
+      "endMs": 40459,
+      "durationMs": 8240,
+      "data": {
+        "cueIndex": 4,
+        "text": "The histogram panel supports three live formats: SVG charts, ASCII text bar charts, and machine-readable JSON.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
+    },
+    {
+      "kind": "select",
+      "label": "histogram-format",
+      "startMs": 32219,
+      "endMs": 33297,
+      "point": {
+        "x": 960.7,
+        "y": 848.3,
+        "normX": 0.6671,
+        "normY": 0.8483
+      },
+      "box": {
+        "x": 894.2,
+        "y": 828.8,
+        "width": 133,
+        "height": 39,
+        "normX": 0.621,
+        "normY": 0.8288,
+        "normWidth": 0.0924,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "histogram-format",
+        "ariaLabel": "Histogram format",
+        "text": "SVG Chart TXT Bar Chart JSON Data"
+      },
+      "data": {
+        "value": "txt"
+      },
+      "id": 13,
+      "durationMs": 1078
+    },
+    {
+      "kind": "select",
+      "label": "histogram-format",
+      "startMs": 34116,
+      "endMs": 35153,
+      "point": {
+        "x": 960.7,
+        "y": 848.3,
+        "normX": 0.6671,
+        "normY": 0.8483
+      },
+      "box": {
+        "x": 894.2,
+        "y": 828.8,
+        "width": 133,
+        "height": 39,
+        "normX": 0.621,
+        "normY": 0.8288,
+        "normWidth": 0.0924,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "histogram-format",
+        "ariaLabel": "Histogram format",
+        "text": "SVG Chart TXT Bar Chart JSON Data"
+      },
+      "data": {
+        "value": "json"
+      },
+      "id": 14,
+      "durationMs": 1037
+    },
+    {
+      "kind": "select",
+      "label": "histogram-format",
+      "startMs": 35972,
+      "endMs": 37006,
+      "point": {
+        "x": 960.7,
+        "y": 848.3,
+        "normX": 0.6671,
+        "normY": 0.8483
+      },
+      "box": {
+        "x": 894.2,
+        "y": 828.8,
+        "width": 133,
+        "height": 39,
+        "normX": 0.621,
+        "normY": 0.8288,
+        "normWidth": 0.0924,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "histogram-format",
+        "ariaLabel": "Histogram format",
+        "text": "SVG Chart TXT Bar Chart JSON Data"
+      },
+      "data": {
+        "value": "svg"
+      },
+      "id": 15,
+      "durationMs": 1034
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-histogram-formats",
+      "startMs": 40931,
+      "endMs": 41071,
+      "data": {
+        "slug": "02-histogram-formats",
+        "narrative": "Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI.",
+        "imageRelPath": "screenshots/02-02-histogram-formats.png",
+        "index": 2
+      },
+      "id": 16,
+      "durationMs": 140
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 41071,
+      "endMs": 49551,
+      "durationMs": 8480,
+      "data": {
+        "cueIndex": 5,
+        "text": "Now watch what happens when we encode a German sentence using the same English arithmetic codec. The distribution shifts sharply to the right.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 17
+    },
+    {
+      "kind": "click",
+      "label": "btn-encode-histogram",
+      "startMs": 41777,
+      "endMs": 42352,
+      "point": {
+        "x": 1111.6,
+        "y": 848.3,
+        "normX": 0.772,
+        "normY": 0.8483
+      },
+      "box": {
+        "x": 1035.2,
+        "y": 830.3,
+        "width": 152.9,
+        "height": 36,
+        "normX": 0.7189,
+        "normY": 0.8303,
+        "normWidth": 0.1062,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-encode-histogram",
+        "className": "btn primary",
+        "text": "Output Histogram"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41087
+      },
+      "id": 18,
+      "durationMs": 575
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-german-on-english-arithmetic",
+      "startMs": 50036,
+      "endMs": 50164,
+      "data": {
+        "slug": "03-german-on-english-arithmetic",
+        "narrative": "German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail.",
+        "imageRelPath": "screenshots/03-03-german-on-english-arithmetic.png",
+        "index": 3
+      },
+      "id": 19,
+      "durationMs": 128
+    },
+    {
+      "kind": "narration",
+      "label": "cue-6",
+      "startMs": 50165,
+      "endMs": 59605,
+      "durationMs": 9440,
+      "data": {
+        "cueIndex": 6,
+        "text": "Next, we open the interactive Language Lab tab, which trains six European language codecs on demand and ranks any input by minimum mean bits per token.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 20
+    },
+    {
+      "kind": "click",
+      "label": "7. Language Lab",
+      "startMs": 50856,
+      "endMs": 51378,
+      "point": {
+        "x": 1039.7,
+        "y": 269.1,
+        "normX": 0.722,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 969.2,
+        "y": 252.1,
+        "width": 141.1,
+        "height": 34,
+        "normX": 0.673,
+        "normY": 0.2521,
+        "normWidth": 0.098,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "7. Language Lab"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 50165
+      },
+      "id": 21,
+      "durationMs": 522
+    },
+    {
+      "kind": "click",
+      "label": "btn-lab-classify",
+      "startMs": 52084,
+      "endMs": 52656,
+      "point": {
+        "x": 141.9,
+        "y": 752.3,
+        "normX": 0.0985,
+        "normY": 0.7523
+      },
+      "box": {
+        "x": 75.8,
+        "y": 734.3,
+        "width": 132.1,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.7343,
+        "normWidth": 0.0918,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-lab-classify",
+        "className": "btn primary",
+        "text": "Train & Classify"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 51389
+      },
+      "id": 22,
+      "durationMs": 572
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-language-lab-german-arithmetic",
+      "startMs": 60104,
+      "endMs": 60261,
+      "data": {
+        "slug": "04-language-lab-german-arithmetic",
+        "narrative": "Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs.",
+        "imageRelPath": "screenshots/04-04-language-lab-german-arithmetic.png",
+        "index": 4
+      },
+      "id": 23,
+      "durationMs": 157
+    },
+    {
+      "kind": "narration",
+      "label": "cue-7",
+      "startMs": 60261,
+      "endMs": 71941,
+      "durationMs": 11680,
+      "data": {
+        "cueIndex": 7,
+        "text": "Switching to a French sample and toggling from Arithmetic to the byte-renormalizing Range Coder classifies French instantaneously with side-by-side winner and runner-up SVG histograms.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 24
+    },
+    {
+      "kind": "click",
+      "label": "Sample: FR",
+      "startMs": 60969,
+      "endMs": 61398,
+      "point": {
+        "x": 982.3,
+        "y": 390.1,
+        "normX": 0.6822,
+        "normY": 0.3901
+      },
+      "box": {
+        "x": 930.9,
+        "y": 372.1,
+        "width": 102.8,
+        "height": 36,
+        "normX": 0.6464,
+        "normY": 0.3721,
+        "normWidth": 0.0714,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "text": "Sample: FR"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 60262
+      },
+      "id": 25,
+      "durationMs": 429
+    },
+    {
+      "kind": "select",
+      "label": "lab-strategy",
+      "startMs": 61398,
+      "endMs": 62555,
+      "point": {
+        "x": 242.8,
+        "y": 517.1,
+        "normX": 0.1686,
+        "normY": 0.5171
+      },
+      "box": {
+        "x": 75.8,
+        "y": 497.6,
+        "width": 334,
+        "height": 39,
+        "normX": 0.0526,
+        "normY": 0.4976,
+        "normWidth": 0.2319,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "lab-strategy",
+        "text": "Arithmetic Coder (Fractional, Sort-Preserving) Range Coder (Fast, Fractional) Ca"
+      },
+      "data": {
+        "value": "range"
+      },
+      "id": 26,
+      "durationMs": 1157
+    },
+    {
+      "kind": "screenshot",
+      "label": "05-language-lab-french-range",
+      "startMs": 72421,
+      "endMs": 72596,
+      "data": {
+        "slug": "05-language-lab-french-range",
+        "narrative": "Language Lab classifying French with the fast byte-renormalizing Range Coder.",
+        "imageRelPath": "screenshots/05-05-language-lab-french-range.png",
+        "index": 5
+      },
+      "id": 27,
+      "durationMs": 175
+    },
+    {
+      "kind": "narration",
+      "label": "cue-8",
+      "startMs": 72728,
+      "endMs": 84088,
+      "durationMs": 11360,
+      "data": {
+        "cueIndex": 8,
+        "text": "To benchmark this systematically, we ran a CLI experiment comparing Canonical Huffman, Garsia-Wachs, Arithmetic, and Range coders across six languages and thirty held-out documents.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 28
+    },
+    {
+      "kind": "screenshot",
+      "label": "06-research-report-overview",
+      "startMs": 84572,
+      "endMs": 84732,
+      "data": {
+        "slug": "06-research-report-overview",
+        "narrative": "CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms.",
+        "imageRelPath": "screenshots/06-06-research-report-overview.png",
+        "index": 6
+      },
+      "id": 29,
+      "durationMs": 160
+    },
+    {
+      "kind": "narration",
+      "label": "cue-9",
+      "startMs": 84732,
+      "endMs": 98412,
+      "durationMs": 13680,
+      "data": {
+        "cueIndex": 9,
+        "text": "Eliminating Huffman's dyadic rounding noise lifts unigram accuracy from eighty percent to ninety-three point three percent, while Order-2 Arithmetic and Range achieve one hundred percent accuracy with the widest separation margin.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 30
+    },
+    {
+      "kind": "screenshot",
+      "label": "07-research-report-ablation-and-strategies",
+      "startMs": 98899,
+      "endMs": 99020,
+      "data": {
+        "slug": "07-research-report-ablation-and-strategies",
+        "narrative": "Order x Strategy Ablation (k=0 accuracy jumps 80.0% -> 93.3% with Arithmetic) and 4-Strategy Comparison.",
+        "imageRelPath": "screenshots/07-07-research-report-ablation-and-strategies.png",
+        "index": 7
+      },
+      "id": 31,
+      "durationMs": 121
+    },
+    {
+      "kind": "narration",
+      "label": "cue-10",
+      "startMs": 99020,
+      "endMs": 110700,
+      "durationMs": 11680,
+      "data": {
+        "cueIndex": 10,
+        "text": "Finally, the four-strategy comparison, six-by-six mean bit-length matrix, and CLI-generated SVG histograms confirm crisp diagonal separation across all six languages.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 32
+    },
+    {
+      "kind": "screenshot",
+      "label": "08-research-report-histograms",
+      "startMs": 111190,
+      "endMs": 111319,
+      "data": {
+        "slug": "08-research-report-histograms",
+        "narrative": "Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs.",
+        "imageRelPath": "screenshots/08-08-research-report-histograms.png",
+        "index": 8
+      },
+      "id": 33,
+      "durationMs": 129
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 111331,
+      "endMs": 115208,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 34,
+      "durationMs": 3877
+    }
+  ]
+}

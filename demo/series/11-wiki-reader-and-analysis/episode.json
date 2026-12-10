@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "slug": "11-wiki-reader-and-analysis",
+  "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T11:23:03.524Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 7
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 83.72,
+    "cueCount": 6
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 11: Browse compressed Wikipedia articles and run live Pareto & Token Histogram plots in WASM",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Rendered Wikipedia article decoded live in WebAssembly with .sfx compression ratio, codec ID, and decode latency.",
+          "imageRelPath": "screenshots/01-01-wiki-rendered-article.png",
+          "alt": "Rendered Wikipedia article decoded live in WebAssembly with .sfx compression ratio, codec ID, and decode latency."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Search navigation and Raw Source tab displaying bit-exact decoded wikitext.",
+          "imageRelPath": "screenshots/02-02-wiki-raw-source.png",
+          "alt": "Search navigation and Raw Source tab displaying bit-exact decoded wikitext."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Live in-browser Pareto Plot benchmarking Codec Library models + Archive Codec on the Claude Shannon article.",
+          "imageRelPath": "screenshots/03-03-article-pareto-plot.png",
+          "alt": "Live in-browser Pareto Plot benchmarking Codec Library models + Archive Codec on the Claude Shannon article."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Reconfigured Pareto Plot: Bits/Byte vs Decode Throughput (MB/s) with selected Pareto-optimal codec inspector.",
+          "imageRelPath": "screenshots/04-04-article-pareto-bits-vs-decode.png",
+          "alt": "Reconfigured Pareto Plot: Bits/Byte vs Decode Throughput (MB/s) with selected Pareto-optimal codec inspector."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Token Weight Histogram comparing Pareto-optimal codecs on the article (% of tokens per bit-length bin with mean-bit markers).",
+          "imageRelPath": "screenshots/05-05-token-histogram-pareto-overlay.png",
+          "alt": "Token Weight Histogram comparing Pareto-optimal codecs on the article (% of tokens per bit-length bin with mean-bit markers)."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Grouped Bars comparison of Bytes, BPE, and Words tokenizers showing how larger tokens shift bit-weight distributions.",
+          "imageRelPath": "screenshots/06-06-token-histogram-tokenizers-grouped.png",
+          "alt": "Grouped Bars comparison of Bytes, BPE, and Words tokenizers showing how larger tokens shift bit-weight distributions."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Individual native ecdc.wasm SVG histogram cards rendered side by side for each selected codec.",
+          "imageRelPath": "screenshots/07-07-token-histogram-wasm-svg-cards.png",
+          "alt": "Individual native ecdc.wasm SVG histogram cards rendered side by side for each selected codec."
+        }
+      ],
+      "durationMs": 83519
+    }
+  ]
+}

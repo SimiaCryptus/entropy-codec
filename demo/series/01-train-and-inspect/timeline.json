@@ -3,48 +3,422 @@
   "slug": "01-train-and-inspect",
   "title": "Episode 1 — Training & Inspecting Markov Codecs",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T09:12:27.777Z",
-  "clockOriginEpochMs": 1796893917700,
+  "generatedAt": "2026-12-10T12:37:00.501Z",
+  "clockOriginEpochMs": 1796906170210,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 30077
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 45600,
+    "rawVideoDurationMs": 45080
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 15,
+      "endMs": 2571,
+      "durationMs": 2556,
+      "label": "Training & Inspecting Markov Codecs"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 30077,
-      "durationMs": 30077,
+      "startMs": 2571,
+      "endMs": 41244,
+      "durationMs": 38673,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 41244,
+      "endMs": 45118,
+      "durationMs": 3874,
+      "label": "Explore entropy-codec · Studio"
+    },
     "sections": [
       {
         "title": "Episode 1: Train and inspect Markov prefix-free codecs",
-        "status": "failed",
+        "status": "passed",
         "startMs": 0,
-        "endMs": 29955,
-        "durationMs": 30001
+        "endMs": 45121,
+        "durationMs": 45173
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Training & Inspecting Markov Codecs",
+      "startMs": 15,
+      "endMs": 2571,
+      "box": {
+        "x": 168.4,
+        "y": 282.8,
+        "width": 1103.2,
+        "height": 470.3,
+        "normX": 0.1169,
+        "normY": 0.2828,
+        "normWidth": 0.7661,
+        "normHeight": 0.4703
+      },
+      "data": {
+        "badge": "Episode 1",
+        "title": "Training & Inspecting Markov Codecs",
+        "subtitle": "Configure n-gram order, prefix-code strategy, and Unicode alphabets in Entropy Codec Studio.",
+        "commands": [
+          "Order-k Markov",
+          "Garsia-Wachs",
+          "Canonical Huffman",
+          "UTF-8"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2556
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2911,
+      "endMs": 9791,
+      "durationMs": 6880,
+      "data": {
+        "cueIndex": 1,
+        "text": "Welcome to Entropy Codec Studio, powered by a zero-dependency Rust engine for Markov prefix-free coding.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 10259,
+      "endMs": 17459,
+      "durationMs": 7200,
+      "data": {
+        "cueIndex": 2,
+        "text": "On launch, Studio connects to the native server and compiles an order-two Garsia-Wachs codec over the English preset.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
       "kind": "screenshot",
       "label": "01-english-garsia-wachs",
-      "startMs": 225,
-      "endMs": 344,
+      "startMs": 17941,
+      "endMs": 18059,
       "data": {
         "slug": "01-english-garsia-wachs",
         "narrative": "Initial studio view with compiled order-2 Garsia-Wachs codec on English prose.",
         "imageRelPath": "screenshots/01-01-english-garsia-wachs.png",
         "index": 1
       },
-      "id": 1,
-      "durationMs": 119
+      "id": 4,
+      "durationMs": 118
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 18059,
+      "endMs": 24299,
+      "durationMs": 6240,
+      "data": {
+        "cueIndex": 3,
+        "text": "Let's switch to the structured JSON preset and compile a Canonical Huffman codec for maximum compression.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 5
+    },
+    {
+      "kind": "click",
+      "label": "Preset: JSON",
+      "startMs": 18746,
+      "endMs": 19218,
+      "point": {
+        "x": 1096.5,
+        "y": 390.1,
+        "normX": 0.7615,
+        "normY": 0.3901
+      },
+      "box": {
+        "x": 1039.8,
+        "y": 372.1,
+        "width": 113.5,
+        "height": 36,
+        "normX": 0.7221,
+        "normY": 0.3721,
+        "normWidth": 0.0788,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "text": "Preset: JSON"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 18060
+      },
+      "id": 6,
+      "durationMs": 472
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 19218,
+      "endMs": 20328,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "huffman"
+      },
+      "id": 7,
+      "durationMs": 1110
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 20986,
+      "endMs": 21554,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 20328
+      },
+      "id": 8,
+      "durationMs": 568
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-json-huffman",
+      "startMs": 24785,
+      "endMs": 24884,
+      "data": {
+        "slug": "02-json-huffman",
+        "narrative": "Order-2 Canonical Huffman codec compiled on structured JSON logs.",
+        "imageRelPath": "screenshots/02-02-json-huffman.png",
+        "index": 2
+      },
+      "id": 9,
+      "durationMs": 99
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 24884,
+      "endMs": 32324,
+      "durationMs": 7440,
+      "data": {
+        "cueIndex": 4,
+        "text": "Next, select the Multilingual UTF-8 preset, which automatically switches the alphabet to Unicode scalar values.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 10
+    },
+    {
+      "kind": "click",
+      "label": "Preset: Multilingual UTF-8",
+      "startMs": 25583,
+      "endMs": 26111,
+      "point": {
+        "x": 1262.7,
+        "y": 390.1,
+        "normX": 0.8769,
+        "normY": 0.3901
+      },
+      "box": {
+        "x": 1161.3,
+        "y": 372.1,
+        "width": 202.9,
+        "height": 36,
+        "normX": 0.8064,
+        "normY": 0.3721,
+        "normWidth": 0.1409,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "text": "Preset: Multilingual UTF-8"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 24884
+      },
+      "id": 11,
+      "durationMs": 528
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 26111,
+      "endMs": 27233,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "garsia_wachs"
+      },
+      "id": 12,
+      "durationMs": 1122
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 27899,
+      "endMs": 28463,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 27234
+      },
+      "id": 13,
+      "durationMs": 564
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-utf8-garsia-wachs",
+      "startMs": 32810,
+      "endMs": 32918,
+      "data": {
+        "slug": "03-utf8-garsia-wachs",
+        "narrative": "Sort-preserving UTF-8 codec trained on multilingual Unicode text.",
+        "imageRelPath": "screenshots/03-03-utf8-garsia-wachs.png",
+        "index": 3
+      },
+      "id": 14,
+      "durationMs": 108
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 32918,
+      "endMs": 40758,
+      "durationMs": 7840,
+      "data": {
+        "cueIndex": 5,
+        "text": "Each compiled codec shows its state count, maximum code length, serialized file size, and runtime memory footprint.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 15
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 41244,
+      "endMs": 45118,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 16,
+      "durationMs": 3874
     }
   ]
 }

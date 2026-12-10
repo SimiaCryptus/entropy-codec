@@ -69,7 +69,7 @@ test("Episode 4: Verify sort-preserving order across strategies", async ({
     commands: ["Garsia-Wachs", "EOS-Delimited", "x < y ⇔ enc(x) < enc(y)"],
   });
 
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
 

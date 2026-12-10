@@ -69,7 +69,7 @@ test("Episode 2: Encode, decode round-trip, and export .ecdc", async ({
     commands: ["Encode", "Decode", "Round-Trip", "Export .ecdc"],
   });
 
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
 

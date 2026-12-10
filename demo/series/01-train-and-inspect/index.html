@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Episode 1 — Training &amp; Inspecting Markov Codecs</title>
+  <meta name="demo-duration" content="45.6s" />
+  <meta name="demo-tts-provider" content="elevenlabs" />
+  <meta name="demo-cue-count" content="5" />
   <meta name="demo-timeline" content="timeline.json" />
   <link rel="stylesheet" href="../../demo.css" />
 </head>
@@ -16,19 +19,36 @@
       </div>
       <h1>Episode 1 — Training &amp; Inspecting Markov Codecs</h1>
       <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-10T09:12:27.778Z</li>
-        <li><strong>Tests:</strong> 0/1 passed, 1 failed</li>
-        <li><strong>Screenshots:</strong> 1</li>
+        <li><strong>Generated:</strong> 2026-12-10T12:37:00.503Z</li>
+        <li><strong>Tests:</strong> 1/1 passed</li>
+        <li><strong>Screenshots:</strong> 3</li>
         <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (45.6s, 5 cues via <code>elevenlabs</code>)</li>
+        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
       </ul>
     </div>
   </header>
   <main>
+    <section class="video-section">
+      <h2>Narrated Video</h2>
+      <video class="video-player" controls preload="metadata" src="video.mp4">
+        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+      </video>
+      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
+    </section>
     <section class="report-section">
-      <h2>1. Episode 1: Train and inspect Markov prefix-free codecs <span class="status-badge failed">FAIL (30.0s)</span></h2>
+      <h2>1. Episode 1: Train and inspect Markov prefix-free codecs <span class="status-badge passed">PASS (45.2s)</span></h2>
         <figure class="screenshot-card">
           <figcaption>Initial studio view with compiled order-2 Garsia-Wachs codec on English prose.</figcaption>
           <img src="screenshots/01-01-english-garsia-wachs.png" alt="Initial studio view with compiled order-2 Garsia-Wachs codec on English prose." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Order-2 Canonical Huffman codec compiled on structured JSON logs.</figcaption>
+          <img src="screenshots/02-02-json-huffman.png" alt="Order-2 Canonical Huffman codec compiled on structured JSON logs." loading="lazy" />
+        </figure>
+        <figure class="screenshot-card">
+          <figcaption>Sort-preserving UTF-8 codec trained on multilingual Unicode text.</figcaption>
+          <img src="screenshots/03-03-utf8-garsia-wachs.png" alt="Sort-preserving UTF-8 codec trained on multilingual Unicode text." loading="lazy" />
         </figure>
     </section>
   </main>

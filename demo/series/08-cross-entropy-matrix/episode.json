@@ -3,14 +3,23 @@
   "slug": "08-cross-entropy-matrix",
   "title": "Episode 8 — Model Cross-Entropy Matrix",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T09:15:10.219Z",
+  "generatedAt": "2026-12-10T11:14:52.562Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
     "sectionsFailed": 0,
     "screenshots": 5
   },
-  "video": null,
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 60.36,
+    "cueCount": 5
+  },
   "timelineRelPath": "timeline.json",
   "sections": [
     {
@@ -48,7 +57,7 @@
           "alt": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy."
         }
       ],
-      "durationMs": 5665
+      "durationMs": 59985
     }
   ]
 }

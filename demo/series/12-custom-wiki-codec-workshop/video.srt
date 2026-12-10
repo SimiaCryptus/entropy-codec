@@ -1,24 +1,24 @@
 1
-00:00:02,780 --> 00:00:10,060
+00:00:02,663 --> 00:00:09,943
 As you browse Wikipedia articles, you can add seed articles to a codec shopping list right from the article header or sidebar.
 
 2
-00:00:10,625 --> 00:00:19,105
+00:00:10,507 --> 00:00:18,987
 Inside the Custom Codec Workshop, we configure a single browser-trained prototype codec and train it directly in WebAssembly on our shopping list.
 
 3
-00:00:19,673 --> 00:00:33,513
+00:00:19,575 --> 00:00:33,415
 Once trained, the streaming benefit scanner evaluates unseen archive articles live in ecdc.wasm, surfacing related Information Theory articles that compress better with our custom codec while ranking unrelated topics lower.
 
 4
-00:00:34,135 --> 00:00:42,375
+00:00:34,032 --> 00:00:42,272
 With one click, we re-train the custom codec on the discovered matching articles, upgrading it to version two on the expanded topic cluster.
 
 5
-00:00:42,966 --> 00:00:52,726
+00:00:42,860 --> 00:00:52,620
 Opening a matched article and switching to the Pareto Plot now plots our custom codec in gold alongside all archive-specific codecs and the prebuilt Codec Library.
 
 6
-00:00:53,353 --> 00:01:03,753
+00:00:53,276 --> 00:01:03,676
 And in the Token Histogram tab, our custom codec and archive-specific codecs appear right alongside library models so we can compare their token bit-weight distributions directly.
 

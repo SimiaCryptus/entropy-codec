@@ -6,6 +6,7 @@ library/.cache/
 experiments/wikipedia-encoder/.cache/
 library
 *.mp*
+*.webm
 *.tar
 *.ecar
 *.ecar.*

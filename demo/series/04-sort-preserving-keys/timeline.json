@@ -1,0 +1,624 @@
+{
+  "schemaVersion": 1,
+  "slug": "04-sort-preserving-keys",
+  "title": "Episode 4 — Sort-Preserving Compression",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:39:42.548Z",
+  "clockOriginEpochMs": 1796906330485,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 47240,
+    "rawVideoDurationMs": 46720
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 3,
+      "endMs": 2500,
+      "durationMs": 2497,
+      "label": "Sort-Preserving Compression"
+    },
+    "gameplay": {
+      "startMs": 2500,
+      "endMs": 42894,
+      "durationMs": 40394,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 42894,
+      "endMs": 46761,
+      "durationMs": 3867,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 4: Verify sort-preserving order across strategies",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 46761,
+        "durationMs": 46811
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Sort-Preserving Compression",
+      "startMs": 3,
+      "endMs": 2500,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 4",
+        "title": "Sort-Preserving Compression",
+        "subtitle": "Compare Garsia-Wachs, Canonical Huffman, and Gilbert-Moore on lexicographical key order.",
+        "commands": [
+          "Garsia-Wachs",
+          "EOS-Delimited",
+          "x < y ⇔ enc(x) < enc(y)"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2497
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2696,
+      "endMs": 10056,
+      "durationMs": 7360,
+      "data": {
+        "cueIndex": 1,
+        "text": "Sort-preserving compression lets databases and indexes compare compressed keys directly without decoding them first.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "4. Sort-Preservation",
+      "startMs": 3588,
+      "endMs": 4152,
+      "point": {
+        "x": 640.2,
+        "y": 269.1,
+        "normX": 0.4446,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 558.3,
+        "y": 252.1,
+        "width": 163.8,
+        "height": 34,
+        "normX": 0.3877,
+        "normY": 0.2521,
+        "normWidth": 0.1137,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "4. Sort-Preservation"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2696
+      },
+      "id": 3,
+      "durationMs": 564
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 10540,
+      "endMs": 19340,
+      "durationMs": 8800,
+      "data": {
+        "cueIndex": 2,
+        "text": "With Garsia-Wachs and EOS-delimited framing, every key's encoded rank matches its original rank, even for variable-length prefix pairs.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "btn-sort-check",
+      "startMs": 11323,
+      "endMs": 11960,
+      "point": {
+        "x": 186.2,
+        "y": 591.1,
+        "normX": 0.1293,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 220.9,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.1534,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-sort-check",
+        "className": "btn primary",
+        "text": "Verify Lexicographical Order"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 10541
+      },
+      "id": 5,
+      "durationMs": 637
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-garsia-wachs-pass",
+      "startMs": 19840,
+      "endMs": 20057,
+      "data": {
+        "slug": "01-garsia-wachs-pass",
+        "narrative": "Garsia-Wachs with EOS-delimited framing preserves exact lexicographical order across all 10 keys.",
+        "imageRelPath": "screenshots/01-01-garsia-wachs-pass.png",
+        "index": 1
+      },
+      "id": 6,
+      "durationMs": 217
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 20057,
+      "endMs": 26457,
+      "durationMs": 6400,
+      "data": {
+        "cueIndex": 3,
+        "text": "Watch what happens when we switch to Canonical Huffman, which optimizes bit length without preserving alphabet order.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "click",
+      "label": "1. Train & Inspect",
+      "startMs": 20917,
+      "endMs": 21433,
+      "point": {
+        "x": 130.1,
+        "y": 269.1,
+        "normX": 0.0903,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 56.8,
+        "y": 252.1,
+        "width": 146.6,
+        "height": 34,
+        "normX": 0.0394,
+        "normY": 0.2521,
+        "normWidth": 0.1018,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "1. Train & Inspect"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 20057
+      },
+      "id": 8,
+      "durationMs": 516
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 21433,
+      "endMs": 22750,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "huffman"
+      },
+      "id": 9,
+      "durationMs": 1317
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 23602,
+      "endMs": 24168,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 22750
+      },
+      "id": 10,
+      "durationMs": 566
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 26934,
+      "endMs": 33654,
+      "durationMs": 6720,
+      "data": {
+        "cueIndex": 4,
+        "text": "The verifier immediately flags a failure: compressed byte order no longer matches the original key order.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 11
+    },
+    {
+      "kind": "click",
+      "label": "4. Sort-Preservation",
+      "startMs": 27734,
+      "endMs": 28205,
+      "point": {
+        "x": 640.2,
+        "y": 269.1,
+        "normX": 0.4446,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 558.3,
+        "y": 252.1,
+        "width": 163.8,
+        "height": 34,
+        "normX": 0.3877,
+        "normY": 0.2521,
+        "normWidth": 0.1137,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "4. Sort-Preservation"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 26934
+      },
+      "id": 12,
+      "durationMs": 471
+    },
+    {
+      "kind": "click",
+      "label": "btn-sort-check",
+      "startMs": 28881,
+      "endMs": 29452,
+      "point": {
+        "x": 186.2,
+        "y": 591.1,
+        "normX": 0.1293,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 220.9,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.1534,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-sort-check",
+        "className": "btn primary",
+        "text": "Verify Lexicographical Order"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 28205
+      },
+      "id": 13,
+      "durationMs": 571
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-huffman-fail",
+      "startMs": 34130,
+      "endMs": 34267,
+      "data": {
+        "slug": "02-huffman-fail",
+        "narrative": "Canonical Huffman breaks lexicographical rank order, caught by the sort verifier.",
+        "imageRelPath": "screenshots/02-02-huffman-fail.png",
+        "index": 2
+      },
+      "id": 14,
+      "durationMs": 137
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 34267,
+      "endMs": 42267,
+      "durationMs": 8000,
+      "data": {
+        "cueIndex": 5,
+        "text": "Switching to Gilbert-Moore restores exact lexicographical order across all keys while keeping fast linear-time tree construction.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 15
+    },
+    {
+      "kind": "click",
+      "label": "1. Train & Inspect",
+      "startMs": 34958,
+      "endMs": 35375,
+      "point": {
+        "x": 130.1,
+        "y": 269.1,
+        "normX": 0.0903,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 56.8,
+        "y": 252.1,
+        "width": 146.6,
+        "height": 34,
+        "normX": 0.0394,
+        "normY": 0.2521,
+        "normWidth": 0.1018,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "1. Train & Inspect"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 34267
+      },
+      "id": 16,
+      "durationMs": 417
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 35375,
+      "endMs": 36488,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "gilbert_moore"
+      },
+      "id": 17,
+      "durationMs": 1113
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 37161,
+      "endMs": 37678,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 36488
+      },
+      "id": 18,
+      "durationMs": 517
+    },
+    {
+      "kind": "click",
+      "label": "4. Sort-Preservation",
+      "startMs": 38345,
+      "endMs": 38812,
+      "point": {
+        "x": 640.2,
+        "y": 269.1,
+        "normX": 0.4446,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 558.3,
+        "y": 252.1,
+        "width": 163.8,
+        "height": 34,
+        "normX": 0.3877,
+        "normY": 0.2521,
+        "normWidth": 0.1137,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "4. Sort-Preservation"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 37678
+      },
+      "id": 19,
+      "durationMs": 467
+    },
+    {
+      "kind": "click",
+      "label": "btn-sort-check",
+      "startMs": 39481,
+      "endMs": 40051,
+      "point": {
+        "x": 186.2,
+        "y": 591.1,
+        "normX": 0.1293,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 220.9,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.1534,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-sort-check",
+        "className": "btn primary",
+        "text": "Verify Lexicographical Order"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 38812
+      },
+      "id": 20,
+      "durationMs": 570
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-gilbert-moore-pass",
+      "startMs": 42752,
+      "endMs": 42884,
+      "data": {
+        "slug": "03-gilbert-moore-pass",
+        "narrative": "Gilbert-Moore restores exact lexicographical order across every encoded key.",
+        "imageRelPath": "screenshots/03-03-gilbert-moore-pass.png",
+        "index": 3
+      },
+      "id": 21,
+      "durationMs": 132
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 42894,
+      "endMs": 46761,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 22,
+      "durationMs": 3867
+    }
+  ]
+}

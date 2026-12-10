@@ -1,0 +1,527 @@
+{
+  "schemaVersion": 1,
+  "slug": "05-throughput-benchmark",
+  "title": "Episode 5 — Native Rust Throughput Benchmark",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:40:23.109Z",
+  "clockOriginEpochMs": 1796906382640,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 36440,
+    "rawVideoDurationMs": 35920
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 1,
+      "endMs": 2462,
+      "durationMs": 2461,
+      "label": "Native Rust Throughput Benchmark"
+    },
+    "gameplay": {
+      "startMs": 2462,
+      "endMs": 32123,
+      "durationMs": 29661,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 32123,
+      "endMs": 35985,
+      "durationMs": 3862,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 5: Benchmark native Rust encode and decode throughput",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 35985,
+        "durationMs": 36017
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Native Rust Throughput Benchmark",
+      "startMs": 1,
+      "endMs": 2462,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 5",
+        "title": "Native Rust Throughput Benchmark",
+        "subtitle": "Measure 64-bit table-driven encode and decode throughput across English prose and JSON logs.",
+        "commands": [
+          "Native Rust",
+          "64-bit Bit I/O",
+          "Lookup Tables",
+          "MB/s"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2461
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2580,
+      "endMs": 8020,
+      "durationMs": 5440,
+      "data": {
+        "cueIndex": 1,
+        "text": "Finally, let's benchmark the table-driven 64-bit codec on the native Rust backend.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "5. Benchmark",
+      "startMs": 3297,
+      "endMs": 3818,
+      "point": {
+        "x": 789.3,
+        "y": 269.1,
+        "normX": 0.5481,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 728.1,
+        "y": 252.1,
+        "width": 122.3,
+        "height": 34,
+        "normX": 0.5056,
+        "normY": 0.2521,
+        "normWidth": 0.085,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "5. Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2581
+      },
+      "id": 3,
+      "durationMs": 521
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 8491,
+      "endMs": 15691,
+      "durationMs": 7200,
+      "data": {
+        "cueIndex": 2,
+        "text": "Running five hundred iterations over the English corpus measures both encode and decode throughput in megabytes per second.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "bench-iters",
+      "startMs": 9153,
+      "endMs": 9329,
+      "point": {
+        "x": 285.8,
+        "y": 449.4,
+        "normX": 0.1985,
+        "normY": 0.4494
+      },
+      "box": {
+        "x": 75.8,
+        "y": 430.9,
+        "width": 420,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.4309,
+        "normWidth": 0.2917,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "bench-iters"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 8511
+      },
+      "id": 5,
+      "durationMs": 176
+    },
+    {
+      "kind": "type",
+      "label": "bench-iters",
+      "startMs": 9329,
+      "endMs": 9777,
+      "point": {
+        "x": 285.8,
+        "y": 449.4,
+        "normX": 0.1985,
+        "normY": 0.4494
+      },
+      "box": {
+        "x": 75.8,
+        "y": 430.9,
+        "width": 420,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.4309,
+        "normWidth": 0.2917,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "bench-iters"
+      },
+      "data": {
+        "text": "500"
+      },
+      "id": 6,
+      "durationMs": 448
+    },
+    {
+      "kind": "click",
+      "label": "btn-bench",
+      "startMs": 10430,
+      "endMs": 10991,
+      "point": {
+        "x": 144.5,
+        "y": 533.5,
+        "normX": 0.1003,
+        "normY": 0.5335
+      },
+      "box": {
+        "x": 75.8,
+        "y": 515.5,
+        "width": 137.3,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5155,
+        "normWidth": 0.0954,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-bench",
+        "className": "btn primary",
+        "text": "Run Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 9778
+      },
+      "id": 7,
+      "durationMs": 561
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-english-benchmark",
+      "startMs": 16175,
+      "endMs": 16257,
+      "data": {
+        "slug": "01-english-benchmark",
+        "narrative": "Native Rust throughput benchmark on English prose with order-2 Garsia-Wachs.",
+        "imageRelPath": "screenshots/01-01-english-benchmark.png",
+        "index": 1
+      },
+      "id": 8,
+      "durationMs": 82
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 16257,
+      "endMs": 23297,
+      "durationMs": 7040,
+      "data": {
+        "cueIndex": 3,
+        "text": "Structured logs compress even further. Let's retrain on the JSON preset with Canonical Huffman and benchmark again.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 9
+    },
+    {
+      "kind": "click",
+      "label": "1. Train & Inspect",
+      "startMs": 16908,
+      "endMs": 17322,
+      "point": {
+        "x": 130.1,
+        "y": 269.1,
+        "normX": 0.0903,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 56.8,
+        "y": 252.1,
+        "width": 146.6,
+        "height": 34,
+        "normX": 0.0394,
+        "normY": 0.2521,
+        "normWidth": 0.1018,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "1. Train & Inspect"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 16257
+      },
+      "id": 10,
+      "durationMs": 414
+    },
+    {
+      "kind": "click",
+      "label": "Preset: JSON",
+      "startMs": 17996,
+      "endMs": 18410,
+      "point": {
+        "x": 1096.5,
+        "y": 390.1,
+        "normX": 0.7615,
+        "normY": 0.3901
+      },
+      "box": {
+        "x": 1039.8,
+        "y": 372.1,
+        "width": 113.5,
+        "height": 36,
+        "normX": 0.7221,
+        "normY": 0.3721,
+        "normWidth": 0.0788,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "className": "btn",
+        "text": "Preset: JSON"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17322
+      },
+      "id": 11,
+      "durationMs": 414
+    },
+    {
+      "kind": "select",
+      "label": "opt-strategy",
+      "startMs": 18410,
+      "endMs": 19476,
+      "point": {
+        "x": 828.4,
+        "y": 463.3,
+        "normX": 0.5752,
+        "normY": 0.4633
+      },
+      "box": {
+        "x": 726,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 39,
+        "normX": 0.5042,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "opt-strategy",
+        "text": "Garsia-Wachs (Sort-Preserving) Fuzzy Huffman (Randomized Polarity) Canonical Huf"
+      },
+      "data": {
+        "value": "huffman"
+      },
+      "id": 12,
+      "durationMs": 1066
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 20126,
+      "endMs": 20641,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19476
+      },
+      "id": 13,
+      "durationMs": 515
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 23779,
+      "endMs": 31539,
+      "durationMs": 7760,
+      "data": {
+        "cueIndex": 4,
+        "text": "Higher compression ratios shrink the encoded payload dramatically while sustaining fast table-driven encode and decode speeds.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 14
+    },
+    {
+      "kind": "click",
+      "label": "5. Benchmark",
+      "startMs": 24434,
+      "endMs": 24903,
+      "point": {
+        "x": 789.3,
+        "y": 269.1,
+        "normX": 0.5481,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 728.1,
+        "y": 252.1,
+        "width": 122.3,
+        "height": 34,
+        "normX": 0.5056,
+        "normY": 0.2521,
+        "normWidth": 0.085,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "5. Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 23780
+      },
+      "id": 15,
+      "durationMs": 469
+    },
+    {
+      "kind": "click",
+      "label": "btn-bench",
+      "startMs": 25579,
+      "endMs": 26140,
+      "point": {
+        "x": 144.5,
+        "y": 533.5,
+        "normX": 0.1003,
+        "normY": 0.5335
+      },
+      "box": {
+        "x": 75.8,
+        "y": 515.5,
+        "width": 137.3,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5155,
+        "normWidth": 0.0954,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-bench",
+        "className": "btn primary",
+        "text": "Run Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 24903
+      },
+      "id": 16,
+      "durationMs": 561
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-json-benchmark",
+      "startMs": 32021,
+      "endMs": 32115,
+      "data": {
+        "slug": "02-json-benchmark",
+        "narrative": "Native Rust throughput benchmark on structured JSON logs with Canonical Huffman.",
+        "imageRelPath": "screenshots/02-02-json-benchmark.png",
+        "index": 2
+      },
+      "id": 17,
+      "durationMs": 94
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 32123,
+      "endMs": 35985,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 18,
+      "durationMs": 3862
+    }
+  ]
+}

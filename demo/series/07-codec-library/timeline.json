@@ -1,0 +1,585 @@
+{
+  "schemaVersion": 1,
+  "slug": "07-codec-library",
+  "title": "Episode 7 — Prebuilt Codec Library",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T11:13:46.583Z",
+  "clockOriginEpochMs": 1796901163323,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 58280,
+    "rawVideoDurationMs": 57760
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 9,
+      "endMs": 2558,
+      "durationMs": 2549,
+      "label": "Prebuilt Codec Library"
+    },
+    "gameplay": {
+      "startMs": 2558,
+      "endMs": 53893,
+      "durationMs": 51335,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 53893,
+      "endMs": 57797,
+      "durationMs": 3904,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 7: Explore, filter, configure, and load models from the Prebuilt Codec Library",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 57800,
+        "durationMs": 57909
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Prebuilt Codec Library",
+      "startMs": 9,
+      "endMs": 2558,
+      "box": {
+        "x": 164.3,
+        "y": 303.4,
+        "width": 1111.5,
+        "height": 411.6,
+        "normX": 0.1141,
+        "normY": 0.3034,
+        "normWidth": 0.7718,
+        "normHeight": 0.4116
+      },
+      "data": {
+        "badge": "Episode 7",
+        "title": "Prebuilt Codec Library",
+        "subtitle": "Browse 166 JSON-specified codecs across 13 domains (>5 MB each), filter by strategy & encoding, and launch directly in Studio.",
+        "commands": [
+          "166 Models",
+          "68+ MB Corpora",
+          "bytes · utf8 · bpe · words"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2549
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2732,
+      "endMs": 12892,
+      "durationMs": 10160,
+      "data": {
+        "cueIndex": 1,
+        "text": "The Prebuilt Codec Library hosts over one hundred and sixty models specified by individual JSON files and trained on more than five megabytes of data per domain.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "btn-library",
+      "startMs": 3437,
+      "endMs": 4168,
+      "point": {
+        "x": 1072.3,
+        "y": 37.4,
+        "normX": 0.7447,
+        "normY": 0.0374
+      },
+      "box": {
+        "x": 1011.5,
+        "y": 18.3,
+        "width": 121.6,
+        "height": 38.2,
+        "normX": 0.7024,
+        "normY": 0.0183,
+        "normWidth": 0.0845,
+        "normHeight": 0.0382
+      },
+      "target": {
+        "tag": "a",
+        "id": "btn-library",
+        "className": "btn",
+        "text": "Codec Library"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2733
+      },
+      "id": 3,
+      "durationMs": 731
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-library-overview",
+      "startMs": 13575,
+      "endMs": 17403,
+      "data": {
+        "slug": "01-library-overview",
+        "narrative": "Prebuilt Codec Library overview showing all 166 models, summary KPIs, and >68 MB total training corpora.",
+        "imageRelPath": "screenshots/01-01-library-overview.png",
+        "index": 1
+      },
+      "id": 4,
+      "durationMs": 3828
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 17403,
+      "endMs": 29243,
+      "durationMs": 11840,
+      "data": {
+        "cueIndex": 2,
+        "text": "Every filter dropdown is populated dynamically from catalog.json. Let's narrow the view to sort-preserving BPE-token codecs across human languages, code, and structured data.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 5
+    },
+    {
+      "kind": "select",
+      "label": "filter-encoding",
+      "startMs": 17403,
+      "endMs": 18762,
+      "point": {
+        "x": 1055.8,
+        "y": 359.5,
+        "normX": 0.7332,
+        "normY": 0.3595
+      },
+      "box": {
+        "x": 950.3,
+        "y": 340,
+        "width": 211.1,
+        "height": 39,
+        "normX": 0.6599,
+        "normY": 0.34,
+        "normWidth": 0.1466,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "filter-encoding",
+        "text": "All Encodings Bpe Tokens Bytes Utf8 Words"
+      },
+      "data": {
+        "value": "bpe-tokens"
+      },
+      "id": 6,
+      "durationMs": 1359
+    },
+    {
+      "kind": "click",
+      "label": "filter-sort-only",
+      "startMs": 19430,
+      "endMs": 19879,
+      "point": {
+        "x": 1181.9,
+        "y": 361,
+        "normX": 0.8208,
+        "normY": 0.361
+      },
+      "box": {
+        "x": 1175.4,
+        "y": 354.5,
+        "width": 13,
+        "height": 13,
+        "normX": 0.8162,
+        "normY": 0.3545,
+        "normWidth": 0.009,
+        "normHeight": 0.013
+      },
+      "target": {
+        "tag": "input",
+        "id": "filter-sort-only"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 18762
+      },
+      "id": 7,
+      "durationMs": 449
+    },
+    {
+      "kind": "click",
+      "label": "filter-search",
+      "startMs": 20608,
+      "endMs": 20805,
+      "point": {
+        "x": 286.9,
+        "y": 360.5,
+        "normX": 0.1992,
+        "normY": 0.3605
+      },
+      "box": {
+        "x": 75.8,
+        "y": 342,
+        "width": 422.2,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.342,
+        "normWidth": 0.2932,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "filter-search"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19917
+      },
+      "id": 8,
+      "durationMs": 197
+    },
+    {
+      "kind": "type",
+      "label": "filter-search",
+      "startMs": 20805,
+      "endMs": 21371,
+      "point": {
+        "x": 286.9,
+        "y": 360.5,
+        "normX": 0.1992,
+        "normY": 0.3605
+      },
+      "box": {
+        "x": 75.8,
+        "y": 342,
+        "width": 422.2,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.342,
+        "normWidth": 0.2932,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "filter-search"
+      },
+      "data": {
+        "text": "rust"
+      },
+      "id": 9,
+      "durationMs": 566
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-filtered-bpe-models",
+      "startMs": 29734,
+      "endMs": 29872,
+      "data": {
+        "slug": "02-filtered-bpe-models",
+        "narrative": "Library filtered to sort-preserving BPE-token Rust codecs.",
+        "imageRelPath": "screenshots/02-02-filtered-bpe-models.png",
+        "index": 2
+      },
+      "id": 10,
+      "durationMs": 138
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 29872,
+      "endMs": 41552,
+      "durationMs": 11680,
+      "data": {
+        "cueIndex": 3,
+        "text": "The table supports live column presets, drag-to-reorder headers, and custom visibility. Switching to the Benchmarks preset highlights encode and decode throughput alongside runtime RAM.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 11
+    },
+    {
+      "kind": "click",
+      "label": "btn-reset-filters",
+      "startMs": 30556,
+      "endMs": 31104,
+      "point": {
+        "x": 1333.4,
+        "y": 363,
+        "normX": 0.926,
+        "normY": 0.363
+      },
+      "box": {
+        "x": 1302.7,
+        "y": 347,
+        "width": 61.5,
+        "height": 32,
+        "normX": 0.9046,
+        "normY": 0.347,
+        "normWidth": 0.0427,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-reset-filters",
+        "className": "btn",
+        "text": "Reset"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 29873
+      },
+      "id": 12,
+      "durationMs": 548
+    },
+    {
+      "kind": "click",
+      "label": "btn-columns",
+      "startMs": 32020,
+      "endMs": 32602,
+      "point": {
+        "x": 1312.2,
+        "y": 438.5,
+        "normX": 0.9113,
+        "normY": 0.4385
+      },
+      "box": {
+        "x": 1254.3,
+        "y": 425,
+        "width": 115.9,
+        "height": 27,
+        "normX": 0.871,
+        "normY": 0.425,
+        "normWidth": 0.0805,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-columns",
+        "className": "btn sm",
+        "text": "Columns (13/26)"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 31104
+      },
+      "id": 13,
+      "durationMs": 582
+    },
+    {
+      "kind": "click",
+      "label": "Benchmarks",
+      "startMs": 33511,
+      "endMs": 34226,
+      "point": {
+        "x": 1149.8,
+        "y": 527,
+        "normX": 0.7985,
+        "normY": 0.527
+      },
+      "box": {
+        "x": 1106.2,
+        "y": 517,
+        "width": 87.1,
+        "height": 20,
+        "normX": 0.7682,
+        "normY": 0.517,
+        "normWidth": 0.0605,
+        "normHeight": 0.02
+      },
+      "target": {
+        "tag": "button",
+        "text": "Benchmarks"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 32602
+      },
+      "id": 14,
+      "durationMs": 715
+    },
+    {
+      "kind": "click",
+      "label": "btn-close-cols",
+      "startMs": 35098,
+      "endMs": 35574,
+      "point": {
+        "x": 1331.5,
+        "y": 484.5,
+        "normX": 0.9247,
+        "normY": 0.4845
+      },
+      "box": {
+        "x": 1305.9,
+        "y": 471,
+        "width": 51.3,
+        "height": 27,
+        "normX": 0.9069,
+        "normY": 0.471,
+        "normWidth": 0.0356,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-close-cols",
+        "className": "btn sm",
+        "text": "Done"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 34226
+      },
+      "id": 15,
+      "durationMs": 476
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-benchmarks-columns",
+      "startMs": 42105,
+      "endMs": 45332,
+      "data": {
+        "slug": "03-benchmarks-columns",
+        "narrative": "Benchmarks column preset showing throughput, encoded sizes, and runtime memory.",
+        "imageRelPath": "screenshots/03-03-benchmarks-columns.png",
+        "index": 3
+      },
+      "id": 16,
+      "durationMs": 3227
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 45332,
+      "endMs": 53252,
+      "durationMs": 7920,
+      "data": {
+        "cueIndex": 4,
+        "text": "Any prebuilt codec can be loaded directly into the Studio with one click, automatically attaching its BPE merge table when needed.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 17
+    },
+    {
+      "kind": "select",
+      "label": "filter-strategy",
+      "startMs": 45333,
+      "endMs": 46614,
+      "point": {
+        "x": 834.7,
+        "y": 359.5,
+        "normX": 0.5797,
+        "normY": 0.3595
+      },
+      "box": {
+        "x": 729.2,
+        "y": 340,
+        "width": 211.1,
+        "height": 39,
+        "normX": 0.5064,
+        "normY": 0.34,
+        "normWidth": 0.1466,
+        "normHeight": 0.039
+      },
+      "target": {
+        "tag": "select",
+        "id": "filter-strategy",
+        "text": "All Strategies Arithmetic Fuzzy Huffman Garsia-Wachs Gilbert-Moore Neural Networ"
+      },
+      "data": {
+        "value": "range"
+      },
+      "id": 18,
+      "durationMs": 1281
+    },
+    {
+      "kind": "click",
+      "label": "Open in Studio",
+      "startMs": 47312,
+      "endMs": 47912,
+      "point": {
+        "x": 1194.7,
+        "y": 664.1,
+        "normX": 0.8297,
+        "normY": 0.6641
+      },
+      "box": {
+        "x": 1436.6,
+        "y": 650.1,
+        "width": 108.3,
+        "height": 28,
+        "normX": 0.9976,
+        "normY": 0.6501,
+        "normWidth": 0.0752,
+        "normHeight": 0.028
+      },
+      "target": {
+        "tag": "a",
+        "className": "btn primary sm",
+        "text": "Open in Studio"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 46614
+      },
+      "id": 19,
+      "durationMs": 600
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-loaded-in-studio",
+      "startMs": 53758,
+      "endMs": 53881,
+      "data": {
+        "slug": "04-loaded-in-studio",
+        "narrative": "Prebuilt .ecdc codec loaded directly into the Studio from the library.",
+        "imageRelPath": "screenshots/04-04-loaded-in-studio.png",
+        "index": 4
+      },
+      "id": 20,
+      "durationMs": 123
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 53893,
+      "endMs": 57797,
+      "box": {
+        "x": 166.1,
+        "y": 236.9,
+        "width": 1107.8,
+        "height": 552.4,
+        "normX": 0.1154,
+        "normY": 0.2369,
+        "normWidth": 0.7693,
+        "normHeight": 0.5524
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
+        }
+      },
+      "id": 21,
+      "durationMs": 3904
+    }
+  ]
+}

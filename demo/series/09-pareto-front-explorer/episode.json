@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "slug": "09-pareto-front-explorer",
+  "title": "Episode 9 — Model Pareto Front Explorer",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T11:15:51.657Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 54.16,
+    "cueCount": 4
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 9: Explore domain Pareto frontiers across compression, throughput, and model size",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Default English Prose Pareto front: Compression Ratio (X) vs Encode Throughput MB/s (log Y), point size = .ecdc bytes.",
+          "imageRelPath": "screenshots/01-01-english-pareto-default.png",
+          "alt": "Default English Prose Pareto front: Compression Ratio (X) vs Encode Throughput MB/s (log Y), point size = .ecdc bytes."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Inspecting a Pareto-optimal codec with full metrics, dominated count, and Studio link.",
+          "imageRelPath": "screenshots/02-02-frontier-model-inspector.png",
+          "alt": "Inspecting a Pareto-optimal codec with full metrics, dominated count, and Studio link."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Rust Source Pareto front comparing Huffman, Range, BPE-512, and Neural codecs.",
+          "imageRelPath": "screenshots/03-03-rust-pareto-front.png",
+          "alt": "Rust Source Pareto front comparing Huffman, Range, BPE-512, and Neural codecs."
+        },
+        {
+          "kind": "screenshot",
+          "text": "JSON API Logs 3D Pareto front (Bits/Byte × Decode MB/s × .ecdc Size), colored by encoding.",
+          "imageRelPath": "screenshots/04-04-json-3d-pareto-configured.png",
+          "alt": "JSON API Logs 3D Pareto front (Bits/Byte × Decode MB/s × .ecdc Size), colored by encoding."
+        }
+      ],
+      "durationMs": 53795
+    }
+  ]
+}

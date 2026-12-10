@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Entropy Codec emblem">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#152038"/>
+      <stop offset="52%" stop-color="#0d1424"/>
+      <stop offset="100%" stop-color="#080c15"/>
+    </linearGradient>
+
+    <radialGradient id="topGlow" cx="42%" cy="25%" r="58%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#818cf8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0a0d14" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58c4ff" stop-opacity="0.58"/>
+      <stop offset="50%" stop-color="#334668" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#a594ff" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="edgeRootLeft" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e6edf7"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+
+    <linearGradient id="edgeRootRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e6edf7"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+
+    <linearGradient id="bar1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="bar2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="bar3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.26"/>
+    </linearGradient>
+    <linearGradient id="bar4" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.28"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Self-contained rounded badge -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bgGrad)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#topGlow)"/>
+  <rect x="25.5" y="25.5" width="461" height="461" rx="106.5" fill="none" stroke="url(#rimGrad)" stroke-width="3.5"/>
+
+  <!-- Subtle bit-depth guide lines -->
+  <g stroke="#293b5a" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.7">
+    <line x1="94" y1="210" x2="418" y2="210"/>
+    <line x1="94" y1="276" x2="418" y2="276"/>
+    <line x1="94" y1="340" x2="418" y2="340"/>
+  </g>
+
+  <!-- Frequency / Probability bars seated flush on baseline y=420 -->
+  <!-- Columns centered at x = 148, 220, 292, 364 (symmetric around 256) -->
+  <g>
+    <path d="M 122 420 L 122 260 A 12 12 0 0 1 134 248 L 162 248 A 12 12 0 0 1 174 260 L 174 420 Z" fill="url(#bar1)" stroke="#34d399" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M 194 420 L 194 326 A 12 12 0 0 1 206 314 L 234 314 A 12 12 0 0 1 246 326 L 246 420 Z" fill="url(#bar2)" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M 266 420 L 266 387 A 11 11 0 0 1 277 376 L 307 376 A 11 11 0 0 1 318 387 L 318 420 Z" fill="url(#bar3)" stroke="#818cf8" stroke-opacity="0.6" stroke-width="2"/>
+    <path d="M 338 420 L 338 387 A 11 11 0 0 1 349 376 L 379 376 A 11 11 0 0 1 390 387 L 390 420 Z" fill="url(#bar4)" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="2"/>
+    <!-- Crisp baseline -->
+    <line x1="98" y1="420" x2="414" y2="420" stroke="#3b5175" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Symmetric-fork Prefix-Free Binary Tree -->
+  <!-- Root (211, 124) -> Leaf1 (148, 210) & IntA (274, 204) -->
+  <!-- IntA (274, 204) -> Leaf2 (220, 276) & IntB (328, 272) -->
+  <!-- IntB (328, 272) -> Leaf3 (292, 340) & Leaf4 (364, 340) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 211 124 L 148 210" stroke="url(#edgeRootLeft)" stroke-width="12"/>
+    <path d="M 211 124 L 274 204" stroke="url(#edgeRootRight)" stroke-width="12"/>
+    <path d="M 274 204 L 220 276" stroke="#38bdf8" stroke-width="11"/>
+    <path d="M 274 204 L 328 272" stroke="#818cf8" stroke-width="11"/>
+    <path d="M 328 272 L 292 340" stroke="#818cf8" stroke-width="10"/>
+    <path d="M 328 272 L 364 340" stroke="#fbbf24" stroke-width="10"/>
+  </g>
+
+  <!-- Clean Markov context crown arc above Root (no edge collisions) -->
+  <path d="M 180 112 A 34 34 0 0 1 242 112" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" opacity="0.58"/>
+
+  <!-- Tree Nodes -->
+  <g>
+    <!-- Root node (Markov state) -->
+    <circle cx="211" cy="124" r="21" fill="#0d1424" stroke="#e6edf7" stroke-width="6.5"/>
+    <circle cx="211" cy="124" r="7.5" fill="#38bdf8"/>
+
+    <!-- Internal node A -->
+    <circle cx="274" cy="204" r="15" fill="#0d1424" stroke="#93c5fd" stroke-width="5.5"/>
+    <circle cx="274" cy="204" r="5" fill="#e6edf7"/>
+
+    <!-- Internal node B -->
+    <circle cx="328" cy="272" r="14" fill="#0d1424" stroke="#a5b4fc" stroke-width="5"/>
+    <circle cx="328" cy="272" r="4.5" fill="#e6edf7"/>
+
+    <!-- Leaf 1 (depth 1, code 0 — emerald) -->
+    <circle cx="148" cy="210" r="18" fill="#34d399" stroke="#0d1424" stroke-width="4.5"/>
+    <circle cx="148" cy="210" r="6.5" fill="#ecfdf5"/>
+
+    <!-- Leaf 2 (depth 2, code 10 — cyan) -->
+    <circle cx="220" cy="276" r="17" fill="#38bdf8" stroke="#0d1424" stroke-width="4.5"/>
+    <circle cx="220" cy="276" r="6" fill="#f0f9ff"/>
+
+    <!-- Leaf 3 (depth 3, code 110 — violet) -->
+    <circle cx="292" cy="340" r="16" fill="#818cf8" stroke="#0d1424" stroke-width="4.5"/>
+    <circle cx="292" cy="340" r="5.5" fill="#eef2ff"/>
+
+    <!-- Leaf 4 (depth 3, code 111 — amber) -->
+    <circle cx="364" cy="340" r="16" fill="#fbbf24" stroke="#0d1424" stroke-width="4.5"/>
+    <circle cx="364" cy="340" r="5.5" fill="#fffbeb"/>
+  </g>
+</svg>

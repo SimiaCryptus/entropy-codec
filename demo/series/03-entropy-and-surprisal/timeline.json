@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-entropy-and-surprisal",
+  "title": "Episode 3 — Entropy Analysis & Surprisal Heatmaps",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:38:50.257Z",
+  "clockOriginEpochMs": 1796906273474,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 48400,
+    "rawVideoDurationMs": 47880
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 1,
+      "endMs": 2461,
+      "durationMs": 2460,
+      "label": "Entropy Analysis & Surprisal Heatmaps"
+    },
+    "gameplay": {
+      "startMs": 2461,
+      "endMs": 44087,
+      "durationMs": 41626,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 44087,
+      "endMs": 47962,
+      "durationMs": 3875,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 3: Information-theoretic analysis and surprisal heatmap",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 47963,
+        "durationMs": 47997
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Entropy Analysis & Surprisal Heatmaps",
+      "startMs": 1,
+      "endMs": 2461,
+      "box": {
+        "x": 168.4,
+        "y": 282.8,
+        "width": 1103.2,
+        "height": 470.3,
+        "normX": 0.1169,
+        "normY": 0.2828,
+        "normWidth": 0.7661,
+        "normHeight": 0.4703
+      },
+      "data": {
+        "badge": "Episode 3",
+        "title": "Entropy Analysis & Surprisal Heatmaps",
+        "subtitle": "Measure empirical H0 and conditional Hk entropy, coding redundancy, and per-symbol bit costs.",
+        "commands": [
+          "Empirical H0",
+          "Conditional Hk",
+          "Redundancy",
+          "Surprisal Map"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2460
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2591,
+      "endMs": 9231,
+      "durationMs": 6640,
+      "data": {
+        "cueIndex": 1,
+        "text": "The Entropy and Surprisal tab reveals how closely a compiled codec approaches Shannon's theoretical limits.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "3. Entropy & Surprisal",
+      "startMs": 3322,
+      "endMs": 3840,
+      "point": {
+        "x": 463.4,
+        "y": 269.1,
+        "normX": 0.3218,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 374.5,
+        "y": 252.1,
+        "width": 177.9,
+        "height": 34,
+        "normX": 0.26,
+        "normY": 0.2521,
+        "normWidth": 0.1235,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "3. Entropy & Surprisal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2591
+      },
+      "id": 3,
+      "durationMs": 518
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 9704,
+      "endMs": 20584,
+      "durationMs": 10880,
+      "data": {
+        "cueIndex": 2,
+        "text": "Here we evaluate a familiar sentence followed by an unexpected ZZZ999 burst, computing empirical entropy, coding redundancy, and compression ratio.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "btn-analyze",
+      "startMs": 10343,
+      "endMs": 10908,
+      "point": {
+        "x": 183.4,
+        "y": 591.1,
+        "normX": 0.1273,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 215.2,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.1494,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-analyze",
+        "className": "btn primary",
+        "text": "Analyze Entropy & Surprisal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 9704
+      },
+      "id": 5,
+      "durationMs": 565
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-order2-surprisal-heatmap",
+      "startMs": 21084,
+      "endMs": 21208,
+      "data": {
+        "slug": "01-order2-surprisal-heatmap",
+        "narrative": "Order-2 entropy metrics and per-symbol surprisal heatmap highlighting the ZZZ999 burst.",
+        "imageRelPath": "screenshots/01-01-order2-surprisal-heatmap.png",
+        "index": 1
+      },
+      "id": 6,
+      "durationMs": 124
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 21208,
+      "endMs": 29768,
+      "durationMs": 8560,
+      "data": {
+        "cueIndex": 3,
+        "text": "In the surprisal heatmap, predictable symbols glow cool teal at a few bits, while surprising characters flare warm amber and crimson.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 30235,
+      "endMs": 36715,
+      "durationMs": 6480,
+      "data": {
+        "cueIndex": 4,
+        "text": "Let's compare against an order-zero unigram model to see how conditional context lowers bits per symbol.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 8
+    },
+    {
+      "kind": "click",
+      "label": "1. Train & Inspect",
+      "startMs": 30901,
+      "endMs": 31367,
+      "point": {
+        "x": 130.1,
+        "y": 269.1,
+        "normX": 0.0903,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 56.8,
+        "y": 252.1,
+        "width": 146.6,
+        "height": 34,
+        "normX": 0.0394,
+        "normY": 0.2521,
+        "normWidth": 0.1018,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "1. Train & Inspect"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 30235
+      },
+      "id": 9,
+      "durationMs": 466
+    },
+    {
+      "kind": "click",
+      "label": "opt-order",
+      "startMs": 32097,
+      "endMs": 32311,
+      "point": {
+        "x": 178.2,
+        "y": 462.3,
+        "normX": 0.1237,
+        "normY": 0.4623
+      },
+      "box": {
+        "x": 75.8,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "opt-order"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 31399
+      },
+      "id": 10,
+      "durationMs": 214
+    },
+    {
+      "kind": "type",
+      "label": "opt-order",
+      "startMs": 32311,
+      "endMs": 32712,
+      "point": {
+        "x": 178.2,
+        "y": 462.3,
+        "normX": 0.1237,
+        "normY": 0.4623
+      },
+      "box": {
+        "x": 75.8,
+        "y": 443.8,
+        "width": 204.7,
+        "height": 37,
+        "normX": 0.0526,
+        "normY": 0.4438,
+        "normWidth": 0.1422,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "input",
+        "id": "opt-order"
+      },
+      "data": {
+        "text": "0"
+      },
+      "id": 11,
+      "durationMs": 401
+    },
+    {
+      "kind": "click",
+      "label": "btn-train",
+      "startMs": 33364,
+      "endMs": 33884,
+      "point": {
+        "x": 165.5,
+        "y": 698.5,
+        "normX": 0.115,
+        "normY": 0.6985
+      },
+      "box": {
+        "x": 75.8,
+        "y": 680.5,
+        "width": 179.5,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.6805,
+        "normWidth": 0.1247,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-train",
+        "className": "btn primary",
+        "text": "Train & Compile Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 32712
+      },
+      "id": 12,
+      "durationMs": 520
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 37249,
+      "endMs": 43489,
+      "durationMs": 6240,
+      "data": {
+        "cueIndex": 5,
+        "text": "Without two-character context, bits per symbol rises and fewer characters stay cool in the heatmap.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 13
+    },
+    {
+      "kind": "click",
+      "label": "3. Entropy & Surprisal",
+      "startMs": 38492,
+      "endMs": 39176,
+      "point": {
+        "x": 463.4,
+        "y": 269.1,
+        "normX": 0.3218,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 374.5,
+        "y": 252.1,
+        "width": 177.9,
+        "height": 34,
+        "normX": 0.26,
+        "normY": 0.2521,
+        "normWidth": 0.1235,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "3. Entropy & Surprisal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 37250
+      },
+      "id": 14,
+      "durationMs": 684
+    },
+    {
+      "kind": "click",
+      "label": "btn-analyze",
+      "startMs": 40401,
+      "endMs": 41205,
+      "point": {
+        "x": 183.4,
+        "y": 591.1,
+        "normX": 0.1273,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 215.2,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.1494,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-analyze",
+        "className": "btn primary",
+        "text": "Analyze Entropy & Surprisal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 39176
+      },
+      "id": 15,
+      "durationMs": 804
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-order0-surprisal-comparison",
+      "startMs": 43979,
+      "endMs": 44078,
+      "data": {
+        "slug": "02-order0-surprisal-comparison",
+        "narrative": "Order-0 unigram baseline showing higher bits per symbol without Markov context.",
+        "imageRelPath": "screenshots/02-02-order0-surprisal-comparison.png",
+        "index": 2
+      },
+      "id": 16,
+      "durationMs": 99
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 44087,
+      "endMs": 47962,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 17,
+      "durationMs": 3875
+    }
+  ]
+}

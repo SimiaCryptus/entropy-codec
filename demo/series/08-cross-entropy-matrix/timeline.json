@@ -3,54 +3,126 @@
   "slug": "08-cross-entropy-matrix",
   "title": "Episode 8 — Model Cross-Entropy Matrix",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T09:15:10.217Z",
-  "clockOriginEpochMs": 1796894104571,
+  "generatedAt": "2026-12-10T11:14:52.561Z",
+  "clockOriginEpochMs": 1796901226726,
   "viewport": {
     "width": 1440,
     "height": 1000
   },
   "video": {
-    "durationMs": 5646
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 60360,
+    "rawVideoDurationMs": 59840
   },
   "segments": {
-    "introSplash": null,
+    "introSplash": {
+      "startMs": 16,
+      "endMs": 2501,
+      "durationMs": 2485,
+      "label": "Model Cross-Entropy Matrix"
+    },
     "gameplay": {
-      "startMs": 0,
-      "endMs": 5646,
-      "durationMs": 5646,
+      "startMs": 2501,
+      "endMs": 56006,
+      "durationMs": 53505,
       "label": "gameplay"
     },
-    "outroSplash": null,
+    "outroSplash": {
+      "startMs": 56006,
+      "endMs": 59907,
+      "durationMs": 3901,
+      "label": "Explore entropy-codec · Studio"
+    },
     "sections": [
       {
         "title": "Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard)",
         "status": "passed",
         "startMs": 0,
-        "endMs": 5624,
-        "durationMs": 5665
+        "endMs": 59909,
+        "durationMs": 59985
       }
     ]
   },
   "events": [
     {
+      "kind": "splash_intro",
+      "label": "Model Cross-Entropy Matrix",
+      "startMs": 16,
+      "endMs": 2501,
+      "box": {
+        "x": 168.4,
+        "y": 313.7,
+        "width": 1103.2,
+        "height": 408.5,
+        "normX": 0.1169,
+        "normY": 0.3137,
+        "normWidth": 0.7661,
+        "normHeight": 0.4085
+      },
+      "data": {
+        "badge": "Episode 8",
+        "title": "Model Cross-Entropy Matrix",
+        "subtitle": "Inspect 2,760 cross-corpus evaluations H(Corpus, Model) across all 184 codecs and 15 domains.",
+        "commands": [
+          "184 × 15 Matrix",
+          "100% Domain ID",
+          "KL Excess Bits",
+          "Leaderboard"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2485
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2936,
+      "endMs": 12776,
+      "durationMs": 9840,
+      "data": {
+        "cueIndex": 1,
+        "text": "At the end of every library build, ecdc evaluates every model against every domain corpus to produce a cross-entropy JSON report in bits per byte.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
       "kind": "screenshot",
       "label": "01-model-corpus-matrix",
-      "startMs": 649,
-      "endMs": 912,
+      "startMs": 13309,
+      "endMs": 13581,
       "data": {
         "slug": "01-model-corpus-matrix",
         "narrative": "Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs.",
         "imageRelPath": "screenshots/01-01-model-corpus-matrix.png",
         "index": 1
       },
-      "id": 1,
-      "durationMs": 263
+      "id": 3,
+      "durationMs": 272
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 13581,
+      "endMs": 23341,
+      "durationMs": 9760,
+      "data": {
+        "cueIndex": 2,
+        "text": "In the Model by Corpus heatmap, glowing cyan cells mark each model's in-domain training corpus. Clicking any row opens its full cross-corpus profile.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
     },
     {
       "kind": "click",
       "label": "URLs & API Paths (BPE-512) · Markov Order-2 Range Range bpe-tokens n=2 Self-ID 0",
-      "startMs": 912,
-      "endMs": 1307,
+      "startMs": 14526,
+      "endMs": 15349,
       "point": {
         "x": 1048.8,
         "y": 585.3,
@@ -72,35 +144,50 @@
         "text": "URLs & API Paths (BPE-512) · Markov Order-2 Range Range bpe-tokens n=2 Self-ID 0"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 13581
       },
-      "id": 2,
-      "durationMs": 395
+      "id": 5,
+      "durationMs": 823
     },
     {
       "kind": "screenshot",
       "label": "02-model-profile-inspector",
-      "startMs": 1433,
-      "endMs": 1743,
+      "startMs": 23968,
+      "endMs": 24330,
       "data": {
         "slug": "02-model-profile-inspector",
         "narrative": "Per-model cross-corpus profile inspector showing bits/byte across all 15 domains.",
         "imageRelPath": "screenshots/02-02-model-profile-inspector.png",
         "index": 2
       },
-      "id": 3,
-      "durationMs": 310
+      "id": 6,
+      "durationMs": 362
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 24330,
+      "endMs": 33930,
+      "durationMs": 9600,
+      "data": {
+        "cueIndex": 3,
+        "text": "Switching to Excess Bits displays the empirical KL-divergence gap above the best model on each corpus, making domain specialization immediately clear.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
     },
     {
       "kind": "click",
       "label": "ce-insp-close",
-      "startMs": 1743,
-      "endMs": 2114,
+      "startMs": 25375,
+      "endMs": 26040,
       "point": {
         "x": 1338.3,
-        "y": 1260.7,
+        "y": 560.7,
         "normX": 0.9294,
-        "normY": 1.2607
+        "normY": 0.5607
       },
       "box": {
         "x": 1312.4,
@@ -119,16 +206,17 @@
         "text": "Close"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 24330
       },
-      "id": 4,
-      "durationMs": 371
+      "id": 8,
+      "durationMs": 665
     },
     {
       "kind": "select",
       "label": "ce-metric",
-      "startMs": 2114,
-      "endMs": 2469,
+      "startMs": 26040,
+      "endMs": 27630,
       "point": {
         "x": 1218.5,
         "y": 86.5,
@@ -153,14 +241,14 @@
       "data": {
         "value": "excess"
       },
-      "id": 5,
-      "durationMs": 355
+      "id": 9,
+      "durationMs": 1590
     },
     {
       "kind": "select",
       "label": "ce-encoding",
-      "startMs": 2469,
-      "endMs": 2649,
+      "startMs": 27630,
+      "endMs": 29004,
       "point": {
         "x": 743.6,
         "y": 86.5,
@@ -185,28 +273,42 @@
       "data": {
         "value": "bpe-tokens"
       },
-      "id": 6,
-      "durationMs": 180
+      "id": 10,
+      "durationMs": 1374
     },
     {
       "kind": "screenshot",
       "label": "03-excess-bits-bpe",
-      "startMs": 2672,
-      "endMs": 2819,
+      "startMs": 34416,
+      "endMs": 34556,
       "data": {
         "slug": "03-excess-bits-bpe",
         "narrative": "Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs.",
         "imageRelPath": "screenshots/03-03-excess-bits-bpe.png",
         "index": 3
       },
-      "id": 7,
-      "durationMs": 147
+      "id": 11,
+      "durationMs": 140
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 34556,
+      "endMs": 44156,
+      "durationMs": 9600,
+      "data": {
+        "cueIndex": 4,
+        "text": "The Domain by Domain matrix aggregates across filtered models to reveal structural similarity between related languages, codebases, and telemetry formats.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
     },
     {
       "kind": "click",
       "label": "ce-reset",
-      "startMs": 2819,
-      "endMs": 3073,
+      "startMs": 35252,
+      "endMs": 35912,
       "point": {
         "x": 1333.4,
         "y": 90,
@@ -230,16 +332,17 @@
         "text": "Reset"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 34556
       },
-      "id": 8,
-      "durationMs": 254
+      "id": 13,
+      "durationMs": 660
     },
     {
       "kind": "click",
       "label": "Domain × Domain Matrix",
-      "startMs": 3073,
-      "endMs": 3296,
+      "startMs": 36846,
+      "endMs": 37467,
       "point": {
         "x": 338.8,
         "y": 446,
@@ -263,30 +366,45 @@
         "text": "Domain × Domain Matrix"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 35912
       },
-      "id": 9,
-      "durationMs": 223
+      "id": 14,
+      "durationMs": 621
     },
     {
       "kind": "screenshot",
       "label": "04-domain-domain-matrix",
-      "startMs": 3431,
-      "endMs": 3654,
+      "startMs": 44776,
+      "endMs": 45034,
       "data": {
         "slug": "04-domain-domain-matrix",
         "narrative": "15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.",
         "imageRelPath": "screenshots/04-04-domain-domain-matrix.png",
         "index": 4
       },
-      "id": 10,
-      "durationMs": 223
+      "id": 15,
+      "durationMs": 258
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 45034,
+      "endMs": 53994,
+      "durationMs": 8960,
+      "data": {
+        "cueIndex": 5,
+        "text": "Finally, the Corpus Leaderboard ranks every model on any target domain by cross-entropy, showing compression ratio and direct Studio links.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
     },
     {
       "kind": "click",
       "label": "Corpus Leaderboard",
-      "startMs": 3654,
-      "endMs": 3891,
+      "startMs": 45987,
+      "endMs": 46770,
       "point": {
         "x": 515.4,
         "y": 446,
@@ -310,16 +428,17 @@
         "text": "Corpus Leaderboard"
       },
       "data": {
-        "button": "left"
+        "button": "left",
+        "glideStartMs": 45034
       },
-      "id": 11,
-      "durationMs": 237
+      "id": 17,
+      "durationMs": 783
     },
     {
       "kind": "select",
       "label": "ce-lb-corpus",
-      "startMs": 3891,
-      "endMs": 4236,
+      "startMs": 46770,
+      "endMs": 48531,
       "point": {
         "x": 318.4,
         "y": 491.5,
@@ -344,22 +463,56 @@
       "data": {
         "value": "rust.rs"
       },
-      "id": 12,
-      "durationMs": 345
+      "id": 18,
+      "durationMs": 1761
     },
     {
       "kind": "screenshot",
       "label": "05-corpus-leaderboard",
-      "startMs": 4431,
-      "endMs": 5622,
+      "startMs": 54695,
+      "endMs": 55935,
       "data": {
         "slug": "05-corpus-leaderboard",
         "narrative": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy.",
         "imageRelPath": "screenshots/05-05-corpus-leaderboard.png",
         "index": 5
       },
-      "id": 13,
-      "durationMs": 1191
+      "id": 19,
+      "durationMs": 1240
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 56006,
+      "endMs": 59907,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 20,
+      "durationMs": 3901
     }
   ]
 }

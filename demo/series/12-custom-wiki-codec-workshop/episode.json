@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "slug": "12-custom-wiki-codec-workshop",
+  "title": "Episode 12 — Custom Wiki Codec Workshop & Streaming Discovery",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:44:47.467Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 6
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 68.6,
+    "cueCount": 6
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 12: Build an article shopping list, train a custom codec, stream-scan for matches, re-train, and compare in Pareto & Histogram",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Adding seed Wikipedia articles (Claude Shannon & Huffman coding) to the custom codec shopping list.",
+          "imageRelPath": "screenshots/01-01-article-shopping-list-selection.png",
+          "alt": "Adding seed Wikipedia articles (Claude Shannon & Huffman coding) to the custom codec shopping list."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Prototype custom order-3 Range codec trained in WebAssembly on the 2-article shopping list.",
+          "imageRelPath": "screenshots/02-02-prototype-codec-trained.png",
+          "alt": "Prototype custom order-3 Range codec trained in WebAssembly on the 2-article shopping list."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Streaming scan results ranking unseen archive articles by compression gain against the archive baseline.",
+          "imageRelPath": "screenshots/03-03-streaming-benefit-scan-results.png",
+          "alt": "Streaming scan results ranking unseen archive articles by compression gain against the archive baseline."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Custom codec re-trained (v2) on the expanded cluster of discovered matching articles.",
+          "imageRelPath": "screenshots/04-04-retrained-on-matching-cluster.png",
+          "alt": "Custom codec re-trained (v2) on the expanded cluster of discovered matching articles."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Article Pareto Plot showing the custom v2 codec (gold) alongside both archive-specific codecs and the Codec Library.",
+          "imageRelPath": "screenshots/05-05-pareto-with-custom-and-archive-codecs.png",
+          "alt": "Article Pareto Plot showing the custom v2 codec (gold) alongside both archive-specific codecs and the Codec Library."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Token Weight Histogram comparing the custom-trained v2 codec, archive-specific codecs, and library codecs.",
+          "imageRelPath": "screenshots/06-06-histogram-with-custom-and-archive-codecs.png",
+          "alt": "Token Weight Histogram comparing the custom-trained v2 codec, archive-specific codecs, and library codecs."
+        }
+      ],
+      "durationMs": 68343
+    }
+  ]
+}

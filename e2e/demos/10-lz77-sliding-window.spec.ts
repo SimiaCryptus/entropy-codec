@@ -70,7 +70,7 @@ test("Episode 10: Integrated LZ77 sliding-window compression on small and large 
     commands: ["--lz77", "--lz77-window 32768", "Lazy Matching", "Small & Large Payloads"],
   });
 
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
 

@@ -3,28 +3,49 @@
   "slug": "01-train-and-inspect",
   "title": "Episode 1 — Training & Inspecting Markov Codecs",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T09:12:27.778Z",
+  "generatedAt": "2026-12-10T12:37:00.503Z",
   "stats": {
     "sectionsTotal": 1,
-    "sectionsPassed": 0,
-    "sectionsFailed": 1,
-    "screenshots": 1
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
   },
-  "video": null,
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 45.6,
+    "cueCount": 5
+  },
   "timelineRelPath": "timeline.json",
   "sections": [
     {
       "title": "Episode 1: Train and inspect Markov prefix-free codecs",
-      "status": "failed",
+      "status": "passed",
       "entries": [
         {
           "kind": "screenshot",
           "text": "Initial studio view with compiled order-2 Garsia-Wachs codec on English prose.",
           "imageRelPath": "screenshots/01-01-english-garsia-wachs.png",
           "alt": "Initial studio view with compiled order-2 Garsia-Wachs codec on English prose."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Order-2 Canonical Huffman codec compiled on structured JSON logs.",
+          "imageRelPath": "screenshots/02-02-json-huffman.png",
+          "alt": "Order-2 Canonical Huffman codec compiled on structured JSON logs."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Sort-preserving UTF-8 codec trained on multilingual Unicode text.",
+          "imageRelPath": "screenshots/03-03-utf8-garsia-wachs.png",
+          "alt": "Sort-preserving UTF-8 codec trained on multilingual Unicode text."
         }
       ],
-      "durationMs": 30001
+      "durationMs": 45173
     }
   ]
 }

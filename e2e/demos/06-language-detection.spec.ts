@@ -140,7 +140,7 @@ test("Episode 6: Language Classification Lab & Arithmetic vs Huffman CLI benchma
   });
 
   // 1. Studio UI: Train English Order-2 Arithmetic codec
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
   await installDemoCursor(page, paced);

@@ -1,11 +1,15 @@
 {
   "schemaVersion": 1,
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T09:15:10.543Z",
+  "generatedAt": "2026-12-10T12:44:57.945Z",
   "episodes": [
     {
       "slug": "01-train-and-inspect",
       "title": "Episode 1 — Training & Inspecting Markov Codecs",
+      "duration": "45.6s",
+      "durationSec": 45.6,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
@@ -16,78 +20,94 @@
     {
       "slug": "02-encode-decode-roundtrip",
       "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
+      "duration": "47.7s",
+      "durationSec": 47.68,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "03-entropy-and-surprisal",
       "title": "Episode 3 — Entropy Analysis & Surprisal Heatmaps",
+      "duration": "48.4s",
+      "durationSec": 48.4,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "04-sort-preserving-keys",
       "title": "Episode 4 — Sort-Preserving Compression",
+      "duration": "47.2s",
+      "durationSec": 47.24,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "05-throughput-benchmark",
       "title": "Episode 5 — Native Rust Throughput Benchmark",
       "duration": "36.4s",
-      "durationSec": 36.4,
+      "durationSec": 36.44,
       "provider": "elevenlabs",
       "cueCount": 4,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "06-language-detection",
       "title": "Episode 6 — Language Classification Lab & Arithmetic Entropy Histograms",
       "duration": "115.6s",
-      "durationSec": 115.6,
+      "durationSec": 115.64,
       "provider": "elevenlabs",
       "cueCount": 10,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "07-codec-library",
       "title": "Episode 7 — Prebuilt Codec Library",
-      "duration": "57.5s",
-      "durationSec": 57.5,
+      "duration": "58.3s",
+      "durationSec": 58.28,
       "provider": "elevenlabs",
       "cueCount": 4,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "08-cross-entropy-matrix",
       "title": "Episode 8 — Model Cross-Entropy Matrix",
+      "duration": "60.4s",
+      "durationSec": 60.36,
+      "provider": "elevenlabs",
+      "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
@@ -98,54 +118,58 @@
     {
       "slug": "09-pareto-front-explorer",
       "title": "Episode 9 — Model Pareto Front Explorer",
-      "duration": "54.0s",
-      "durationSec": 54,
+      "duration": "54.2s",
+      "durationSec": 54.16,
       "provider": "elevenlabs",
       "cueCount": 4,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "10-lz77-sliding-window",
       "title": "Episode 10 — Integrated LZ77 Sliding-Window Compression",
-      "duration": "57.0s",
-      "durationSec": 57,
+      "duration": "57.1s",
+      "durationSec": 57.08,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "11-wiki-reader-and-analysis",
       "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
       "duration": "83.7s",
-      "durationSec": 83.7,
+      "durationSec": 83.72,
       "provider": "elevenlabs",
       "cueCount": 6,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     },
     {
       "slug": "12-custom-wiki-codec-workshop",
       "title": "Episode 12 — Custom Wiki Codec Workshop & Streaming Discovery",
+      "duration": "68.6s",
+      "durationSec": 68.6,
+      "provider": "elevenlabs",
+      "cueCount": 6,
       "hasVideo": true,
       "hasSrt": true,
       "hasVtt": true,
       "hasReport": true,
-      "hasManifest": false,
-      "hasTimeline": false
+      "hasManifest": true,
+      "hasTimeline": true
     }
   ]
 }

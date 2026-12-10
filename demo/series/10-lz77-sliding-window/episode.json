@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "slug": "10-lz77-sliding-window",
+  "title": "Episode 10 — Integrated LZ77 Sliding-Window Compression",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:43:32.131Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 3
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 57.08,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 10: Integrated LZ77 sliding-window compression on small and large payloads",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Order-2 Canonical Huffman + LZ77 (32 KiB window, lazy matching) compiled on structured JSON.",
+          "imageRelPath": "screenshots/01-01-lz77-trained.png",
+          "alt": "Order-2 Canonical Huffman + LZ77 (32 KiB window, lazy matching) compiled on structured JSON."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Lossless encode/decode round-trip on a 256-byte structured JSON payload with LZ77 enabled.",
+          "imageRelPath": "screenshots/02-02-small-payload-roundtrip.png",
+          "alt": "Lossless encode/decode round-trip on a 256-byte structured JSON payload with LZ77 enabled."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Throughput and compression ratio benchmark with integrated LZ77 + Markov coding.",
+          "imageRelPath": "screenshots/03-03-large-payload-benchmark.png",
+          "alt": "Throughput and compression ratio benchmark with integrated LZ77 + Markov coding."
+        }
+      ],
+      "durationMs": 56703
+    }
+  ]
+}

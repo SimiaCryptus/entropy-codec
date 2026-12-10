@@ -328,13 +328,16 @@ test("Episode 12: Build an article shopping list, train a custom codec, stream-s
     await expect(page.locator("#wasm-badge")).toContainText("Ready");
     await expect(page.locator("#article-title")).toContainText("Claude Shannon");
 
-    // 1. Add 2 seed articles to the shopping list (one via article header, one via sidebar + button)
+    // 1. Add 2 seed articles to the shopping list (one via article header, one via search dropdown + button)
     await narrator.speakDuring(page, NARRATION.buildBasket, async () => {
       await demoClick(page, page.locator("#btn-article-basket"), paced, 350);
       await expect(page.locator("#btn-article-basket")).toContainText("In Basket");
+      await demoType(page, page.locator("#search-input"), "Huffman", paced, 250);
       const huffmanBtn = page
-        .locator('#article-list li[title="Huffman coding"] .li-basket-btn')
+        .locator("#search-results .search-item", { hasText: "Huffman coding" })
+        .locator(".li-basket-btn")
         .first();
+      await expect(huffmanBtn).toBeVisible();
       await demoClick(page, huffmanBtn, paced, 350);
       await expect(page.locator("#topbar-basket-badge")).toContainText("2");
     });

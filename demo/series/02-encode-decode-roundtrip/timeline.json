@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "slug": "02-encode-decode-roundtrip",
+  "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:37:53.280Z",
+  "clockOriginEpochMs": 1796906220605,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 47680,
+    "rawVideoDurationMs": 47160
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 2,
+      "endMs": 2462,
+      "durationMs": 2460,
+      "label": "Encoding, Decoding & .ecdc Portability"
+    },
+    "gameplay": {
+      "startMs": 2462,
+      "endMs": 43371,
+      "durationMs": 40909,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 43371,
+      "endMs": 47241,
+      "durationMs": 3870,
+      "label": "Explore entropy-codec · Studio"
+    },
+    "sections": [
+      {
+        "title": "Episode 2: Encode, decode round-trip, and export .ecdc",
+        "status": "passed",
+        "startMs": 0,
+        "endMs": 47243,
+        "durationMs": 47278
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Encoding, Decoding & .ecdc Portability",
+      "startMs": 2,
+      "endMs": 2462,
+      "box": {
+        "x": 168.4,
+        "y": 282.8,
+        "width": 1103.2,
+        "height": 470.3,
+        "normX": 0.1169,
+        "normY": 0.2828,
+        "normWidth": 0.7661,
+        "normHeight": 0.4703
+      },
+      "data": {
+        "badge": "Episode 2",
+        "title": "Encoding, Decoding & .ecdc Portability",
+        "subtitle": "Compress text to hex bitstreams, verify lossless round-trips, and export portable binary models.",
+        "commands": [
+          "Encode",
+          "Decode",
+          "Round-Trip",
+          "Export .ecdc"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2460
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2584,
+      "endMs": 10024,
+      "durationMs": 7440,
+      "data": {
+        "cueIndex": 1,
+        "text": "Once a Markov codec is compiled, switch to the Encode and Decode tab to compress payloads into compact bitstreams.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "2. Encode / Decode",
+      "startMs": 3305,
+      "endMs": 3844,
+      "point": {
+        "x": 288.9,
+        "y": 269.1,
+        "normX": 0.2006,
+        "normY": 0.2691
+      },
+      "box": {
+        "x": 209.4,
+        "y": 252.1,
+        "width": 159.1,
+        "height": 34,
+        "normX": 0.1454,
+        "normY": 0.2521,
+        "normWidth": 0.1105,
+        "normHeight": 0.034
+      },
+      "target": {
+        "tag": "button",
+        "className": "tab-btn",
+        "text": "2. Encode / Decode"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2585
+      },
+      "id": 3,
+      "durationMs": 539
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 10500,
+      "endMs": 19540,
+      "durationMs": 9040,
+      "data": {
+        "cueIndex": 2,
+        "text": "Clicking Encode compresses the plaintext into a hex bitstream and reports the exact input size, encoded bytes, ratio, and latency.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "btn-encode",
+      "startMs": 11146,
+      "endMs": 11709,
+      "point": {
+        "x": 123.3,
+        "y": 591.1,
+        "normX": 0.0856,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 75.8,
+        "y": 573.1,
+        "width": 95,
+        "height": 36,
+        "normX": 0.0526,
+        "normY": 0.5731,
+        "normWidth": 0.066,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-encode",
+        "className": "btn primary",
+        "text": "Encode →"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 10500
+      },
+      "id": 5,
+      "durationMs": 563
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-encoded-bitstream",
+      "startMs": 20025,
+      "endMs": 20159,
+      "data": {
+        "slug": "01-encoded-bitstream",
+        "narrative": "Plaintext encoded to a compact hex bitstream with compression ratio and latency.",
+        "imageRelPath": "screenshots/01-01-encoded-bitstream.png",
+        "index": 1
+      },
+      "id": 6,
+      "durationMs": 134
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 20159,
+      "endMs": 26879,
+      "durationMs": 6720,
+      "data": {
+        "cueIndex": 3,
+        "text": "Clicking Decode Back reconstructs the exact original string from the self-delimiting EOS bitstream.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "click",
+      "label": "btn-decode",
+      "startMs": 20830,
+      "endMs": 21391,
+      "point": {
+        "x": 813.2,
+        "y": 671.3,
+        "normX": 0.5647,
+        "normY": 0.6713
+      },
+      "box": {
+        "x": 747,
+        "y": 653.3,
+        "width": 132.4,
+        "height": 36,
+        "normX": 0.5187,
+        "normY": 0.6533,
+        "normWidth": 0.0919,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-decode",
+        "className": "btn primary",
+        "text": "← Decode Back"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 20160
+      },
+      "id": 8,
+      "durationMs": 561
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-decoded-output",
+      "startMs": 27359,
+      "endMs": 27488,
+      "data": {
+        "slug": "02-decoded-output",
+        "narrative": "Lossless decoding back to the original plaintext.",
+        "imageRelPath": "screenshots/02-02-decoded-output.png",
+        "index": 2
+      },
+      "id": 9,
+      "durationMs": 129
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 27488,
+      "endMs": 33568,
+      "durationMs": 6080,
+      "data": {
+        "cueIndex": 4,
+        "text": "Let's enter a custom sentence and run Verify Round-Trip to encode and decode in one step.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 10
+    },
+    {
+      "kind": "click",
+      "label": "codec-plaintext",
+      "startMs": 28181,
+      "endMs": 28369,
+      "point": {
+        "x": 384.4,
+        "y": 482.1,
+        "normX": 0.2669,
+        "normY": 0.4821
+      },
+      "box": {
+        "x": 75.8,
+        "y": 407.1,
+        "width": 617.2,
+        "height": 150,
+        "normX": 0.0526,
+        "normY": 0.4071,
+        "normWidth": 0.4286,
+        "normHeight": 0.15
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "codec-plaintext",
+        "text": "The quick brown fox jumps over the lazy dog."
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 27515
+      },
+      "id": 11,
+      "durationMs": 188
+    },
+    {
+      "kind": "type",
+      "label": "codec-plaintext",
+      "startMs": 28369,
+      "endMs": 30863,
+      "point": {
+        "x": 384.4,
+        "y": 482.1,
+        "normX": 0.2669,
+        "normY": 0.4821
+      },
+      "box": {
+        "x": 75.8,
+        "y": 407.1,
+        "width": 617.2,
+        "height": 150,
+        "normX": 0.0526,
+        "normY": 0.4071,
+        "normWidth": 0.4286,
+        "normHeight": 0.15
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "codec-plaintext",
+        "text": "The quick brown fox jumps over the lazy dog."
+      },
+      "data": {
+        "text": "Higher-order Markov models capture local statistical structure."
+      },
+      "id": 12,
+      "durationMs": 2494
+    },
+    {
+      "kind": "click",
+      "label": "btn-roundtrip",
+      "startMs": 31527,
+      "endMs": 32104,
+      "point": {
+        "x": 251.7,
+        "y": 591.1,
+        "normX": 0.1748,
+        "normY": 0.5911
+      },
+      "box": {
+        "x": 178.8,
+        "y": 573.1,
+        "width": 145.9,
+        "height": 36,
+        "normX": 0.1241,
+        "normY": 0.5731,
+        "normWidth": 0.1013,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-roundtrip",
+        "className": "btn",
+        "text": "Verify Round-Trip"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 30863
+      },
+      "id": 13,
+      "durationMs": 577
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-custom-roundtrip",
+      "startMs": 34048,
+      "endMs": 34189,
+      "data": {
+        "slug": "03-custom-roundtrip",
+        "narrative": "Custom payload verified with one-click round-trip encoding and decoding.",
+        "imageRelPath": "screenshots/03-03-custom-roundtrip.png",
+        "index": 3
+      },
+      "id": 14,
+      "durationMs": 141
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 34189,
+      "endMs": 42749,
+      "durationMs": 8560,
+      "data": {
+        "cueIndex": 5,
+        "text": "You can also export any compiled model as a portable .ecdc binary file for the CLI, C library, or WebAssembly.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 15
+    },
+    {
+      "kind": "click",
+      "label": "btn-export-ecdc",
+      "startMs": 34885,
+      "endMs": 35458,
+      "point": {
+        "x": 765.6,
+        "y": 138,
+        "normX": 0.5317,
+        "normY": 0.138
+      },
+      "box": {
+        "x": 709.8,
+        "y": 120,
+        "width": 111.6,
+        "height": 36,
+        "normX": 0.4929,
+        "normY": 0.12,
+        "normWidth": 0.0775,
+        "normHeight": 0.036
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-export-ecdc",
+        "className": "btn",
+        "text": "Export .ecdc"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 34191
+      },
+      "id": 16,
+      "durationMs": 573
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-export-ecdc",
+      "startMs": 43223,
+      "endMs": 43362,
+      "data": {
+        "slug": "04-export-ecdc",
+        "narrative": "Portable .ecdc binary model exported directly from the Studio header.",
+        "imageRelPath": "screenshots/04-04-export-ecdc.png",
+        "index": 4
+      },
+      "id": 17,
+      "durationMs": 139
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore entropy-codec · Studio",
+      "startMs": 43371,
+      "endMs": 47241,
+      "box": {
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
+      },
+      "data": {
+        "heading": "Explore entropy-codec · Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "cargo build --release && ./target/release/ecdc ui",
+        "theme": "system",
+        "qrBox": {
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
+        }
+      },
+      "id": 18,
+      "durationMs": 3870
+    }
+  ]
+}

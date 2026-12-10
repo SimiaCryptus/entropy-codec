@@ -69,7 +69,7 @@ test("Episode 3: Information-theoretic analysis and surprisal heatmap", async ({
     commands: ["Empirical H0", "Conditional Hk", "Redundancy", "Surprisal Map"],
   });
 
-  await page.goto(appUrl);
+  await page.goto(`${appUrl}/?mode=workbench`);
   await expect(page.locator("#backend-badge")).toContainText("Native Server");
   await expect(page.locator("#codec-status")).toContainText("Active Codec #1");
 

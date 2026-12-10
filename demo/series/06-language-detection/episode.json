@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "slug": "06-language-detection",
+  "title": "Episode 6 — Language Classification Lab & Arithmetic Entropy Histograms",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-10T12:42:29.257Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 8
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 115.64,
+    "cueCount": 10
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Episode 6: Language Classification Lab & Arithmetic vs Huffman CLI benchmark",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "note",
+          "text": "Showcases the interactive 6-language Studio Language Lab (`Arithmetic` & `Range` fractional coders) interleaved with the 4-strategy CLI benchmark report (`demo/language-detection-report.html`)."
+        },
+        {
+          "kind": "command",
+          "text": "node experiments/language-detection/run_experiment.mjs",
+          "output": "k=0: Huffman 80.0% -> Arithmetic 93.3% (+46% margin) | k=2: Arithmetic & Range 100.0% (30/30), 3.949 b/tok, margin +0.221 b/tok"
+        },
+        {
+          "kind": "screenshot",
+          "text": "English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram.",
+          "imageRelPath": "screenshots/01-01-english-arithmetic-matched-svg.png",
+          "alt": "English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI.",
+          "imageRelPath": "screenshots/02-02-histogram-formats.png",
+          "alt": "Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI."
+        },
+        {
+          "kind": "screenshot",
+          "text": "German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail.",
+          "imageRelPath": "screenshots/03-03-german-on-english-arithmetic.png",
+          "alt": "German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs.",
+          "imageRelPath": "screenshots/04-04-language-lab-german-arithmetic.png",
+          "alt": "Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Language Lab classifying French with the fast byte-renormalizing Range Coder.",
+          "imageRelPath": "screenshots/05-05-language-lab-french-range.png",
+          "alt": "Language Lab classifying French with the fast byte-renormalizing Range Coder."
+        },
+        {
+          "kind": "screenshot",
+          "text": "CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms.",
+          "imageRelPath": "screenshots/06-06-research-report-overview.png",
+          "alt": "CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Order x Strategy Ablation (k=0 accuracy jumps 80.0% -> 93.3% with Arithmetic) and 4-Strategy Comparison.",
+          "imageRelPath": "screenshots/07-07-research-report-ablation-and-strategies.png",
+          "alt": "Order x Strategy Ablation (k=0 accuracy jumps 80.0% -> 93.3% with Arithmetic) and 4-Strategy Comparison."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs.",
+          "imageRelPath": "screenshots/08-08-research-report-histograms.png",
+          "alt": "Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs."
+        }
+      ],
+      "durationMs": 115241
+    }
+  ]
+}
