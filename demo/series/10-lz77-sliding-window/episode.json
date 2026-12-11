@@ -3,7 +3,7 @@
   "slug": "10-lz77-sliding-window",
   "title": "Episode 10 — Integrated LZ77 Sliding-Window Compression",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:43:32.131Z",
+  "generatedAt": "2026-12-10T14:00:42.220Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 57.08,
+    "durationSec": 57.24,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -45,7 +45,7 @@
           "alt": "Throughput and compression ratio benchmark with integrated LZ77 + Markov coding."
         }
       ],
-      "durationMs": 56703
+      "durationMs": 56837
     }
   ]
 }

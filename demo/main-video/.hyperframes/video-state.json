@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "b61f5dad-9f70-44de-a999-26b98441adf9",
-  "currentRevision": "9acb95f1-b0a1-45ce-b91d-f0a014bceab3",
+  "currentRevision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
   "pendingChanges": false,
   "files": {
     "assets/logo.svg": {
@@ -65,8 +65,8 @@
       "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/76/764d1c66ba7b173ddf20ee89198dec7ae077ae6174e5532c31f03586d0d47990"
     },
     "index.html": {
-      "hash": "b21049e6ca17778f40a20cb673aba8650a4809ba7a7b5eadd97e8b1366fe094d",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/b2/b21049e6ca17778f40a20cb673aba8650a4809ba7a7b5eadd97e8b1366fe094d"
+      "hash": "e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/e5/e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e"
     },
     "render.sh": {
       "hash": "cf11979c68eedffd8db6c96bf31e6d705b4e26a89cd553c4f06002eb9bc092da",
@@ -77,32 +77,32 @@
       "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/64/64135a700a54de58e6a03418288bcee129eedc4936aad76bc15efca46667525f"
     },
     "assets/clips/01-train-and-inspect.mp4": {
-      "hash": "aa13fe79cb2fe742612f3c037e7cc26cc9e8d08e687d3b8438936cdc867d6e0a",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/aa/aa13fe79cb2fe742612f3c037e7cc26cc9e8d08e687d3b8438936cdc867d6e0a"
+      "hash": "2f360e94edbdad2cdb4b3b0750169cb84fdbb7710b4543292e422621c40a799f",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/2f/2f360e94edbdad2cdb4b3b0750169cb84fdbb7710b4543292e422621c40a799f"
     },
     "assets/clips/03-entropy-and-surprisal.mp4": {
-      "hash": "755e32f93380b4b58f178d95747edca11fed9d5ad52f21cba13165fc92f78bf2",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/75/755e32f93380b4b58f178d95747edca11fed9d5ad52f21cba13165fc92f78bf2"
+      "hash": "02e7acf88a0e4889c94b0da32545d5429826d027a37125516faa86eb2193fb7f",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/02/02e7acf88a0e4889c94b0da32545d5429826d027a37125516faa86eb2193fb7f"
     },
     "assets/clips/04-sort-preserving-keys.mp4": {
-      "hash": "c9bef8862c78aba3e0f69df97760d3d7df7e15860e334bfb5ff649d08760b912",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/c9/c9bef8862c78aba3e0f69df97760d3d7df7e15860e334bfb5ff649d08760b912"
+      "hash": "d532bcf1613186304e5bcf4b476dc404bbafc51fcac5802327221fcf7a7bf8e6",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/d5/d532bcf1613186304e5bcf4b476dc404bbafc51fcac5802327221fcf7a7bf8e6"
     },
     "assets/clips/08-cross-entropy-matrix.mp4": {
-      "hash": "ff78c809786f84ff09313afe40eb4ccbe3a59e4b41067627ecf7b318781c9d8b",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/ff/ff78c809786f84ff09313afe40eb4ccbe3a59e4b41067627ecf7b318781c9d8b"
+      "hash": "0fc0876b1c8896a7c6e25fd4ee7a37d035cb6032205b5ceaede36b5818fc9da6",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/0f/0fc0876b1c8896a7c6e25fd4ee7a37d035cb6032205b5ceaede36b5818fc9da6"
     },
     "assets/clips/09-pareto-front-explorer.mp4": {
-      "hash": "905e7e79ea3015277f0d803e36cdde3cede4acaf45d3e1fc19fffad2a5ef434a",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/90/905e7e79ea3015277f0d803e36cdde3cede4acaf45d3e1fc19fffad2a5ef434a"
+      "hash": "f90fc30de2e175366127d0e484615b1bc190ae94318290eeb202461136e2afa3",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/f9/f90fc30de2e175366127d0e484615b1bc190ae94318290eeb202461136e2afa3"
     },
     "assets/clips/10-lz77-sliding-window.mp4": {
-      "hash": "a17a94a3b028c6ea610e3dc59d77c49f358e4765b0f69a3db2b2550ac079b74d",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/a1/a17a94a3b028c6ea610e3dc59d77c49f358e4765b0f69a3db2b2550ac079b74d"
+      "hash": "ab9337394612898924e6394206955992c2ddc47c6ef60fa9d3eccdba5a158fad",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/ab/ab9337394612898924e6394206955992c2ddc47c6ef60fa9d3eccdba5a158fad"
     },
     "assets/clips/11-wiki-reader-and-analysis.mp4": {
-      "hash": "f9a500cc05d3fd1b1a8b0c70089e905d7827d48bccf61307e575039dcf54d7fa",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/f9/f9a500cc05d3fd1b1a8b0c70089e905d7827d48bccf61307e575039dcf54d7fa"
+      "hash": "1b9c508f4130e507ce05cbaa336028a907ebf4b188d6ccffcc990484d020c1c7",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/1b/1b9c508f4130e507ce05cbaa336028a907ebf4b188d6ccffcc990484d020c1c7"
     },
     "compositions/generated/fx-1-1.html": {
       "hash": "e7aa59498b334917c8fcce88977e1fd8332603ef2cc5b3f89440ee3053ee4db3",
@@ -274,12 +274,55 @@
           "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/b2/b21049e6ca17778f40a20cb673aba8650a4809ba7a7b5eadd97e8b1366fe094d"
         }
       }
+    },
+    "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1796911411558,
+      "endedAt": 1796911411637,
+      "files": {
+        "assets/clips/01-train-and-inspect.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/aa/aa13fe79cb2fe742612f3c037e7cc26cc9e8d08e687d3b8438936cdc867d6e0a",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/2f/2f360e94edbdad2cdb4b3b0750169cb84fdbb7710b4543292e422621c40a799f"
+        },
+        "assets/clips/03-entropy-and-surprisal.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/75/755e32f93380b4b58f178d95747edca11fed9d5ad52f21cba13165fc92f78bf2",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/02/02e7acf88a0e4889c94b0da32545d5429826d027a37125516faa86eb2193fb7f"
+        },
+        "assets/clips/04-sort-preserving-keys.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/c9/c9bef8862c78aba3e0f69df97760d3d7df7e15860e334bfb5ff649d08760b912",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/d5/d532bcf1613186304e5bcf4b476dc404bbafc51fcac5802327221fcf7a7bf8e6"
+        },
+        "assets/clips/08-cross-entropy-matrix.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/ff/ff78c809786f84ff09313afe40eb4ccbe3a59e4b41067627ecf7b318781c9d8b",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/0f/0fc0876b1c8896a7c6e25fd4ee7a37d035cb6032205b5ceaede36b5818fc9da6"
+        },
+        "assets/clips/09-pareto-front-explorer.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/90/905e7e79ea3015277f0d803e36cdde3cede4acaf45d3e1fc19fffad2a5ef434a",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/f9/f90fc30de2e175366127d0e484615b1bc190ae94318290eeb202461136e2afa3"
+        },
+        "assets/clips/10-lz77-sliding-window.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/a1/a17a94a3b028c6ea610e3dc59d77c49f358e4765b0f69a3db2b2550ac079b74d",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/ab/ab9337394612898924e6394206955992c2ddc47c6ef60fa9d3eccdba5a158fad"
+        },
+        "assets/clips/11-wiki-reader-and-analysis.mp4": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/f9/f9a500cc05d3fd1b1a8b0c70089e905d7827d48bccf61307e575039dcf54d7fa",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/1b/1b9c508f4130e507ce05cbaa336028a907ebf4b188d6ccffcc990484d020c1c7"
+        },
+        "index.html": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/b2/b21049e6ca17778f40a20cb673aba8650a4809ba7a7b5eadd97e8b1366fe094d",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/e5/e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "9acb95f1-b0a1-45ce-b91d-f0a014bceab3",
-      "id": "68e46430-0be7-4ebb-9a5b-aff4597db36e"
+      "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
+      "id": "13310126-0b9f-47fc-b07f-ff74131e4273"
     },
     "revisions": {
       "706fef52-f348-4672-bd5b-810d02729446": [
@@ -324,7 +367,6 @@
         {
           "id": "56f695b0-079f-4452-800f-0dcde61cc02a",
           "scope": "project",
-          "report": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/main-video/.hyperframes/artifacts/checks/56f695b0-079f-4452-800f-0dcde61cc02a.json",
           "metadata": {
             "ok": true,
             "browserSkipped": false,
@@ -354,7 +396,9 @@
           "revision": "2af37491-3b89-401d-9f79-b45cd85eb765",
           "inputFingerprint": "77008bf78291e9d4ee6181d213cda6bf47f6817327e9358815238609b2bf320b",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "ecb47c89-9890-42c1-ad93-a8882eca7747"
         }
       ],
       "9acb95f1-b0a1-45ce-b91d-f0a014bceab3": [
@@ -390,6 +434,43 @@
           "contentHash": "8f119c23506a0b48c5977e45231790971ab608bf71ae44fd1ddd70103ddf7a6e",
           "revision": "9acb95f1-b0a1-45ce-b91d-f0a014bceab3",
           "inputFingerprint": "d10f863c2304d1b35d5ab4538e53f4c88ec7b7243f3d7ad2c107d531a54c70f9",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e": [
+        {
+          "id": "13310126-0b9f-47fc-b07f-ff74131e4273",
+          "scope": "project",
+          "report": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/main-video/.hyperframes/artifacts/checks/13310126-0b9f-47fc-b07f-ff74131e4273.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1796911422086,
+          "contentHash": "5cdf94fc318f2d3d72707f657d9b6091fbdea0e74423c22c21bdf0075c88537b",
+          "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
+          "inputFingerprint": "2676e09bfc8ec02ce3645525c751dc58e2e56b3d8a6ea35ffb7d68ce180ebdd2",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
@@ -693,15 +774,15 @@
   },
   "renders": {
     "latest": {
-      "id": "1f6f6a35-1c52-4faa-ac1f-4330fb1199c5",
-      "completedAt": 1796906784390,
+      "id": "ecb47c89-9890-42c1-ad93-a8882eca7747",
+      "completedAt": 1796911471037,
       "output": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/demo.mp4",
       "status": "completed",
-      "revision": "9acb95f1-b0a1-45ce-b91d-f0a014bceab3"
+      "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e"
     },
     "retainedRevisions": [
-      "9acb95f1-b0a1-45ce-b91d-f0a014bceab3",
-      "2af37491-3b89-401d-9f79-b45cd85eb765"
+      "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
+      "9acb95f1-b0a1-45ce-b91d-f0a014bceab3"
     ]
   },
   "pendingArtifactCleanup": []

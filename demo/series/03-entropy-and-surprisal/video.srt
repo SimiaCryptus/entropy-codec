@@ -1,20 +1,20 @@
 1
-00:00:02,591 --> 00:00:09,231
+00:00:02,642 --> 00:00:09,282
 The Entropy and Surprisal tab reveals how closely a compiled codec approaches Shannon's theoretical limits.
 
 2
-00:00:09,704 --> 00:00:20,584
+00:00:09,756 --> 00:00:20,636
 Here we evaluate a familiar sentence followed by an unexpected ZZZ999 burst, computing empirical entropy, coding redundancy, and compression ratio.
 
 3
-00:00:21,208 --> 00:00:29,768
+00:00:21,257 --> 00:00:29,817
 In the surprisal heatmap, predictable symbols glow cool teal at a few bits, while surprising characters flare warm amber and crimson.
 
 4
-00:00:30,235 --> 00:00:36,715
+00:00:30,284 --> 00:00:36,764
 Let's compare against an order-zero unigram model to see how conditional context lowers bits per symbol.
 
 5
-00:00:37,249 --> 00:00:43,489
+00:00:37,240 --> 00:00:43,480
 Without two-character context, bits per symbol rises and fewer characters stay cool in the heatmap.
 

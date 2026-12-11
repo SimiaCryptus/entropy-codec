@@ -3,7 +3,7 @@
   "slug": "03-entropy-and-surprisal",
   "title": "Episode 3 — Entropy Analysis & Surprisal Heatmaps",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:38:50.259Z",
+  "generatedAt": "2026-12-10T13:52:54.327Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -39,7 +39,7 @@
           "alt": "Order-0 unigram baseline showing higher bits per symbol without Markov context."
         }
       ],
-      "durationMs": 47997
+      "durationMs": 48020
     }
   ]
 }

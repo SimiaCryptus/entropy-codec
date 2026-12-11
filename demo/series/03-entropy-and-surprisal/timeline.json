@@ -3,8 +3,8 @@
   "slug": "03-entropy-and-surprisal",
   "title": "Episode 3 — Entropy Analysis & Surprisal Heatmaps",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:38:50.257Z",
-  "clockOriginEpochMs": 1796906273474,
+  "generatedAt": "2026-12-10T13:52:54.326Z",
+  "clockOriginEpochMs": 1796910721509,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -18,21 +18,21 @@
   },
   "segments": {
     "introSplash": {
-      "startMs": 1,
-      "endMs": 2461,
-      "durationMs": 2460,
+      "startMs": 2,
+      "endMs": 2492,
+      "durationMs": 2490,
       "label": "Entropy Analysis & Surprisal Heatmaps"
     },
     "gameplay": {
-      "startMs": 2461,
-      "endMs": 44087,
-      "durationMs": 41626,
+      "startMs": 2492,
+      "endMs": 44072,
+      "durationMs": 41580,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 44087,
-      "endMs": 47962,
-      "durationMs": 3875,
+      "startMs": 44072,
+      "endMs": 47953,
+      "durationMs": 3881,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 3: Information-theoretic analysis and surprisal heatmap",
         "status": "passed",
         "startMs": 0,
-        "endMs": 47963,
-        "durationMs": 47997
+        "endMs": 47955,
+        "durationMs": 48020
       }
     ]
   },
@@ -49,8 +49,8 @@
     {
       "kind": "splash_intro",
       "label": "Entropy Analysis & Surprisal Heatmaps",
-      "startMs": 1,
-      "endMs": 2461,
+      "startMs": 2,
+      "endMs": 2492,
       "box": {
         "x": 168.4,
         "y": 282.8,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2460
+      "durationMs": 2490
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2591,
-      "endMs": 9231,
+      "startMs": 2642,
+      "endMs": 9282,
       "durationMs": 6640,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "click",
       "label": "3. Entropy & Surprisal",
-      "startMs": 3322,
-      "endMs": 3840,
+      "startMs": 3345,
+      "endMs": 3870,
       "point": {
         "x": 463.4,
         "y": 269.1,
@@ -118,16 +118,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2591
+        "glideStartMs": 2642
       },
       "id": 3,
-      "durationMs": 518
+      "durationMs": 525
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 9704,
-      "endMs": 20584,
+      "startMs": 9756,
+      "endMs": 20636,
       "durationMs": 10880,
       "data": {
         "cueIndex": 2,
@@ -140,8 +140,8 @@
     {
       "kind": "click",
       "label": "btn-analyze",
-      "startMs": 10343,
-      "endMs": 10908,
+      "startMs": 10395,
+      "endMs": 10959,
       "point": {
         "x": 183.4,
         "y": 591.1,
@@ -166,16 +166,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 9704
+        "glideStartMs": 9756
       },
       "id": 5,
-      "durationMs": 565
+      "durationMs": 564
     },
     {
       "kind": "screenshot",
       "label": "01-order2-surprisal-heatmap",
-      "startMs": 21084,
-      "endMs": 21208,
+      "startMs": 21139,
+      "endMs": 21257,
       "data": {
         "slug": "01-order2-surprisal-heatmap",
         "narrative": "Order-2 entropy metrics and per-symbol surprisal heatmap highlighting the ZZZ999 burst.",
@@ -183,13 +183,13 @@
         "index": 1
       },
       "id": 6,
-      "durationMs": 124
+      "durationMs": 118
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 21208,
-      "endMs": 29768,
+      "startMs": 21257,
+      "endMs": 29817,
       "durationMs": 8560,
       "data": {
         "cueIndex": 3,
@@ -202,8 +202,8 @@
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 30235,
-      "endMs": 36715,
+      "startMs": 30284,
+      "endMs": 36764,
       "durationMs": 6480,
       "data": {
         "cueIndex": 4,
@@ -216,8 +216,8 @@
     {
       "kind": "click",
       "label": "1. Train & Inspect",
-      "startMs": 30901,
-      "endMs": 31367,
+      "startMs": 30933,
+      "endMs": 31401,
       "point": {
         "x": 130.1,
         "y": 269.1,
@@ -241,16 +241,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30235
+        "glideStartMs": 30284
       },
       "id": 9,
-      "durationMs": 466
+      "durationMs": 468
     },
     {
       "kind": "click",
       "label": "opt-order",
-      "startMs": 32097,
-      "endMs": 32311,
+      "startMs": 32120,
+      "endMs": 32314,
       "point": {
         "x": 178.2,
         "y": 462.3,
@@ -273,16 +273,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 31399
+        "glideStartMs": 31429
       },
       "id": 10,
-      "durationMs": 214
+      "durationMs": 194
     },
     {
       "kind": "type",
       "label": "opt-order",
-      "startMs": 32311,
-      "endMs": 32712,
+      "startMs": 32314,
+      "endMs": 32699,
       "point": {
         "x": 178.2,
         "y": 462.3,
@@ -307,13 +307,13 @@
         "text": "0"
       },
       "id": 11,
-      "durationMs": 401
+      "durationMs": 385
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 33364,
-      "endMs": 33884,
+      "startMs": 33366,
+      "endMs": 33885,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -338,16 +338,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32712
+        "glideStartMs": 32700
       },
       "id": 12,
-      "durationMs": 520
+      "durationMs": 519
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 37249,
-      "endMs": 43489,
+      "startMs": 37240,
+      "endMs": 43480,
       "durationMs": 6240,
       "data": {
         "cueIndex": 5,
@@ -360,8 +360,8 @@
     {
       "kind": "click",
       "label": "3. Entropy & Surprisal",
-      "startMs": 38492,
-      "endMs": 39176,
+      "startMs": 37890,
+      "endMs": 38372,
       "point": {
         "x": 463.4,
         "y": 269.1,
@@ -385,16 +385,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37250
+        "glideStartMs": 37241
       },
       "id": 14,
-      "durationMs": 684
+      "durationMs": 482
     },
     {
       "kind": "click",
       "label": "btn-analyze",
-      "startMs": 40401,
-      "endMs": 41205,
+      "startMs": 39049,
+      "endMs": 39610,
       "point": {
         "x": 183.4,
         "y": 591.1,
@@ -419,16 +419,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39176
+        "glideStartMs": 38373
       },
       "id": 15,
-      "durationMs": 804
+      "durationMs": 561
     },
     {
       "kind": "screenshot",
       "label": "02-order0-surprisal-comparison",
-      "startMs": 43979,
-      "endMs": 44078,
+      "startMs": 43966,
+      "endMs": 44064,
       "data": {
         "slug": "02-order0-surprisal-comparison",
         "narrative": "Order-0 unigram baseline showing higher bits per symbol without Markov context.",
@@ -436,13 +436,13 @@
         "index": 2
       },
       "id": 16,
-      "durationMs": 99
+      "durationMs": 98
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 44087,
-      "endMs": 47962,
+      "startMs": 44072,
+      "endMs": 47953,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -470,7 +470,7 @@
         }
       },
       "id": 17,
-      "durationMs": 3875
+      "durationMs": 3881
     }
   ]
 }

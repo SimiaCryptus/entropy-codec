@@ -3,7 +3,7 @@
   "slug": "02-encode-decode-roundtrip",
   "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:37:53.282Z",
+  "generatedAt": "2026-12-10T13:52:01.399Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 47.68,
+    "durationSec": 47.76,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -51,7 +51,7 @@
           "alt": "Portable .ecdc binary model exported directly from the Studio header."
         }
       ],
-      "durationMs": 47278
+      "durationMs": 47380
     }
   ]
 }

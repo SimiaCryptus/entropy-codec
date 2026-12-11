@@ -3,7 +3,7 @@
   "slug": "12-custom-wiki-codec-workshop",
   "title": "Episode 12 — Custom Wiki Codec Workshop & Streaming Discovery",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:44:47.467Z",
+  "generatedAt": "2026-12-10T14:03:28.361Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 68.6,
+    "durationSec": 68.96,
     "cueCount": 6
   },
   "timelineRelPath": "timeline.json",
@@ -63,7 +63,7 @@
           "alt": "Token Weight Histogram comparing the custom-trained v2 codec, archive-specific codecs, and library codecs."
         }
       ],
-      "durationMs": 68343
+      "durationMs": 68536
     }
   ]
 }

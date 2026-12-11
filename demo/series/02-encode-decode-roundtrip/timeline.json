@@ -3,8 +3,8 @@
   "slug": "02-encode-decode-roundtrip",
   "title": "Episode 2 — Encoding, Decoding & .ecdc Portability",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:37:53.280Z",
-  "clockOriginEpochMs": 1796906220605,
+  "generatedAt": "2026-12-10T13:52:01.398Z",
+  "clockOriginEpochMs": 1796910669149,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 47680,
-    "rawVideoDurationMs": 47160
+    "durationMs": 47760,
+    "rawVideoDurationMs": 47240
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2462,
-      "durationMs": 2460,
+      "endMs": 2531,
+      "durationMs": 2529,
       "label": "Encoding, Decoding & .ecdc Portability"
     },
     "gameplay": {
-      "startMs": 2462,
-      "endMs": 43371,
-      "durationMs": 40909,
+      "startMs": 2531,
+      "endMs": 43427,
+      "durationMs": 40896,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 43371,
-      "endMs": 47241,
-      "durationMs": 3870,
+      "startMs": 43427,
+      "endMs": 47300,
+      "durationMs": 3873,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 2: Encode, decode round-trip, and export .ecdc",
         "status": "passed",
         "startMs": 0,
-        "endMs": 47243,
-        "durationMs": 47278
+        "endMs": 47301,
+        "durationMs": 47380
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Encoding, Decoding & .ecdc Portability",
       "startMs": 2,
-      "endMs": 2462,
+      "endMs": 2531,
       "box": {
-        "x": 168.4,
-        "y": 282.8,
-        "width": 1103.2,
-        "height": 470.3,
-        "normX": 0.1169,
-        "normY": 0.2828,
-        "normWidth": 0.7661,
-        "normHeight": 0.4703
+        "x": 165.1,
+        "y": 274.5,
+        "width": 1109.7,
+        "height": 473.1,
+        "normX": 0.1147,
+        "normY": 0.2745,
+        "normWidth": 0.7706,
+        "normHeight": 0.4731
       },
       "data": {
         "badge": "Episode 2",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2460
+      "durationMs": 2529
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2584,
-      "endMs": 10024,
+      "startMs": 2684,
+      "endMs": 10124,
       "durationMs": 7440,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "click",
       "label": "2. Encode / Decode",
-      "startMs": 3305,
-      "endMs": 3844,
+      "startMs": 3389,
+      "endMs": 3937,
       "point": {
         "x": 288.9,
         "y": 269.1,
@@ -118,16 +118,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2585
+        "glideStartMs": 2684
       },
       "id": 3,
-      "durationMs": 539
+      "durationMs": 548
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10500,
-      "endMs": 19540,
+      "startMs": 10597,
+      "endMs": 19637,
       "durationMs": 9040,
       "data": {
         "cueIndex": 2,
@@ -140,8 +140,8 @@
     {
       "kind": "click",
       "label": "btn-encode",
-      "startMs": 11146,
-      "endMs": 11709,
+      "startMs": 11241,
+      "endMs": 11812,
       "point": {
         "x": 123.3,
         "y": 591.1,
@@ -166,16 +166,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10500
+        "glideStartMs": 10597
       },
       "id": 5,
-      "durationMs": 563
+      "durationMs": 571
     },
     {
       "kind": "screenshot",
       "label": "01-encoded-bitstream",
-      "startMs": 20025,
-      "endMs": 20159,
+      "startMs": 20119,
+      "endMs": 20243,
       "data": {
         "slug": "01-encoded-bitstream",
         "narrative": "Plaintext encoded to a compact hex bitstream with compression ratio and latency.",
@@ -183,13 +183,13 @@
         "index": 1
       },
       "id": 6,
-      "durationMs": 134
+      "durationMs": 124
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 20159,
-      "endMs": 26879,
+      "startMs": 20243,
+      "endMs": 26963,
       "durationMs": 6720,
       "data": {
         "cueIndex": 3,
@@ -202,8 +202,8 @@
     {
       "kind": "click",
       "label": "btn-decode",
-      "startMs": 20830,
-      "endMs": 21391,
+      "startMs": 20912,
+      "endMs": 21476,
       "point": {
         "x": 813.2,
         "y": 671.3,
@@ -228,16 +228,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20160
+        "glideStartMs": 20243
       },
       "id": 8,
-      "durationMs": 561
+      "durationMs": 564
     },
     {
       "kind": "screenshot",
       "label": "02-decoded-output",
-      "startMs": 27359,
-      "endMs": 27488,
+      "startMs": 27442,
+      "endMs": 27561,
       "data": {
         "slug": "02-decoded-output",
         "narrative": "Lossless decoding back to the original plaintext.",
@@ -245,13 +245,13 @@
         "index": 2
       },
       "id": 9,
-      "durationMs": 129
+      "durationMs": 119
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 27488,
-      "endMs": 33568,
+      "startMs": 27561,
+      "endMs": 33641,
       "durationMs": 6080,
       "data": {
         "cueIndex": 4,
@@ -264,8 +264,8 @@
     {
       "kind": "click",
       "label": "codec-plaintext",
-      "startMs": 28181,
-      "endMs": 28369,
+      "startMs": 28258,
+      "endMs": 28452,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -289,16 +289,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27515
+        "glideStartMs": 27593
       },
       "id": 11,
-      "durationMs": 188
+      "durationMs": 194
     },
     {
       "kind": "type",
       "label": "codec-plaintext",
-      "startMs": 28369,
-      "endMs": 30863,
+      "startMs": 28452,
+      "endMs": 30930,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -324,13 +324,13 @@
         "text": "Higher-order Markov models capture local statistical structure."
       },
       "id": 12,
-      "durationMs": 2494
+      "durationMs": 2478
     },
     {
       "kind": "click",
       "label": "btn-roundtrip",
-      "startMs": 31527,
-      "endMs": 32104,
+      "startMs": 31584,
+      "endMs": 32153,
       "point": {
         "x": 251.7,
         "y": 591.1,
@@ -355,16 +355,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30863
+        "glideStartMs": 30930
       },
       "id": 13,
-      "durationMs": 577
+      "durationMs": 569
     },
     {
       "kind": "screenshot",
       "label": "03-custom-roundtrip",
-      "startMs": 34048,
-      "endMs": 34189,
+      "startMs": 34122,
+      "endMs": 34239,
       "data": {
         "slug": "03-custom-roundtrip",
         "narrative": "Custom payload verified with one-click round-trip encoding and decoding.",
@@ -372,13 +372,13 @@
         "index": 3
       },
       "id": 14,
-      "durationMs": 141
+      "durationMs": 117
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 34189,
-      "endMs": 42749,
+      "startMs": 34239,
+      "endMs": 42799,
       "durationMs": 8560,
       "data": {
         "cueIndex": 5,
@@ -391,8 +391,8 @@
     {
       "kind": "click",
       "label": "btn-export-ecdc",
-      "startMs": 34885,
-      "endMs": 35458,
+      "startMs": 34913,
+      "endMs": 35489,
       "point": {
         "x": 765.6,
         "y": 138,
@@ -417,16 +417,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34191
+        "glideStartMs": 34240
       },
       "id": 16,
-      "durationMs": 573
+      "durationMs": 576
     },
     {
       "kind": "screenshot",
       "label": "04-export-ecdc",
-      "startMs": 43223,
-      "endMs": 43362,
+      "startMs": 43271,
+      "endMs": 43415,
       "data": {
         "slug": "04-export-ecdc",
         "narrative": "Portable .ecdc binary model exported directly from the Studio header.",
@@ -434,13 +434,13 @@
         "index": 4
       },
       "id": 17,
-      "durationMs": 139
+      "durationMs": 144
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 43371,
-      "endMs": 47241,
+      "startMs": 43427,
+      "endMs": 47300,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -468,7 +468,7 @@
         }
       },
       "id": 18,
-      "durationMs": 3870
+      "durationMs": 3873
     }
   ]
 }

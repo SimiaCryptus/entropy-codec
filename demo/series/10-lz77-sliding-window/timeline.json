@@ -3,8 +3,8 @@
   "slug": "10-lz77-sliding-window",
   "title": "Episode 10 — Integrated LZ77 Sliding-Window Compression",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:43:32.128Z",
-  "clockOriginEpochMs": 1796906549352,
+  "generatedAt": "2026-12-10T14:00:42.218Z",
+  "clockOriginEpochMs": 1796911179838,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 57080,
-    "rawVideoDurationMs": 56560
+    "durationMs": 57240,
+    "rawVideoDurationMs": 56720
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2460,
-      "durationMs": 2458,
+      "endMs": 2496,
+      "durationMs": 2494,
       "label": "Integrated LZ77 Sliding-Window Compression"
     },
     "gameplay": {
-      "startMs": 2460,
-      "endMs": 52807,
-      "durationMs": 50347,
+      "startMs": 2496,
+      "endMs": 52891,
+      "durationMs": 50395,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 52807,
-      "endMs": 56667,
-      "durationMs": 3860,
+      "startMs": 52891,
+      "endMs": 56770,
+      "durationMs": 3879,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 10: Integrated LZ77 sliding-window compression on small and large payloads",
         "status": "passed",
         "startMs": 0,
-        "endMs": 56669,
-        "durationMs": 56703
+        "endMs": 56772,
+        "durationMs": 56837
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Integrated LZ77 Sliding-Window Compression",
       "startMs": 2,
-      "endMs": 2460,
+      "endMs": 2496,
       "box": {
         "x": 168.4,
         "y": 282.8,
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2458
+      "durationMs": 2494
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2591,
-      "endMs": 10431,
+      "startMs": 2659,
+      "endMs": 10499,
       "durationMs": 7840,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10896,
-      "endMs": 19376,
+      "startMs": 10961,
+      "endMs": 19441,
       "durationMs": 8480,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "click",
       "label": "Preset: JSON",
-      "startMs": 11574,
-      "endMs": 11993,
+      "startMs": 11650,
+      "endMs": 12065,
       "point": {
         "x": 1096.5,
         "y": 390.1,
@@ -132,16 +132,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10896
+        "glideStartMs": 10962
       },
       "id": 4,
-      "durationMs": 419
+      "durationMs": 415
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 11993,
-      "endMs": 13077,
+      "startMs": 12065,
+      "endMs": 13130,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -167,13 +167,13 @@
         "value": "huffman"
       },
       "id": 5,
-      "durationMs": 1084
+      "durationMs": 1065
     },
     {
       "kind": "select",
       "label": "opt-lz77",
-      "startMs": 13077,
-      "endMs": 14108,
+      "startMs": 13130,
+      "endMs": 14164,
       "point": {
         "x": 1261.8,
         "y": 463.3,
@@ -199,13 +199,13 @@
         "value": "on"
       },
       "id": 6,
-      "durationMs": 1031
+      "durationMs": 1034
     },
     {
       "kind": "click",
       "label": "Balanced (32 KiB)",
-      "startMs": 14760,
-      "endMs": 15172,
+      "startMs": 14821,
+      "endMs": 15243,
       "point": {
         "x": 962.2,
         "y": 527.8,
@@ -229,16 +229,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14108
+        "glideStartMs": 14164
       },
       "id": 7,
-      "durationMs": 412
+      "durationMs": 422
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 15860,
-      "endMs": 16422,
+      "startMs": 15926,
+      "endMs": 16493,
       "point": {
         "x": 165.5,
         "y": 832.3,
@@ -263,16 +263,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15172
+        "glideStartMs": 15243
       },
       "id": 8,
-      "durationMs": 562
+      "durationMs": 567
     },
     {
       "kind": "screenshot",
       "label": "01-lz77-trained",
-      "startMs": 19862,
-      "endMs": 19990,
+      "startMs": 19929,
+      "endMs": 20070,
       "data": {
         "slug": "01-lz77-trained",
         "narrative": "Order-2 Canonical Huffman + LZ77 (32 KiB window, lazy matching) compiled on structured JSON.",
@@ -280,13 +280,13 @@
         "index": 1
       },
       "id": 9,
-      "durationMs": 128
+      "durationMs": 141
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 19990,
-      "endMs": 30390,
+      "startMs": 20070,
+      "endMs": 30470,
       "durationMs": 10400,
       "data": {
         "cueIndex": 3,
@@ -299,8 +299,8 @@
     {
       "kind": "click",
       "label": "2. Encode / Decode",
-      "startMs": 20682,
-      "endMs": 21111,
+      "startMs": 20730,
+      "endMs": 21162,
       "point": {
         "x": 288.9,
         "y": 269.1,
@@ -324,16 +324,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19990
+        "glideStartMs": 20070
       },
       "id": 11,
-      "durationMs": 429
+      "durationMs": 432
     },
     {
       "kind": "click",
       "label": "codec-plaintext",
-      "startMs": 21826,
-      "endMs": 22011,
+      "startMs": 21870,
+      "endMs": 22058,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -357,16 +357,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 21141
+        "glideStartMs": 21187
       },
       "id": 12,
-      "durationMs": 185
+      "durationMs": 188
     },
     {
       "kind": "type",
       "label": "codec-plaintext",
-      "startMs": 22011,
-      "endMs": 22439,
+      "startMs": 22058,
+      "endMs": 22487,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -392,13 +392,13 @@
         "text": "{\"event\":\"http.request\",\"service\":\"edge-gateway\",\"region\":\"us-east-1\",\"req_id\":\"req_a1b2c3\",\"upstream\":{\"service\":\"edge-gateway\",\"region\":\"us-east-1\",\"path\":\"/api/v1/items\",\"status\":200},\"audit\":{\"service\":\"edge-gateway\",\"path\":\"/api/v1/items\"}}"
       },
       "id": 13,
-      "durationMs": 428
+      "durationMs": 429
     },
     {
       "kind": "click",
       "label": "btn-roundtrip",
-      "startMs": 23101,
-      "endMs": 23666,
+      "startMs": 23142,
+      "endMs": 23720,
       "point": {
         "x": 251.7,
         "y": 591.1,
@@ -423,16 +423,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22439
+        "glideStartMs": 22487
       },
       "id": 14,
-      "durationMs": 565
+      "durationMs": 578
     },
     {
       "kind": "screenshot",
       "label": "02-small-payload-roundtrip",
-      "startMs": 30877,
-      "endMs": 31029,
+      "startMs": 30961,
+      "endMs": 31115,
       "data": {
         "slug": "02-small-payload-roundtrip",
         "narrative": "Lossless encode/decode round-trip on a 256-byte structured JSON payload with LZ77 enabled.",
@@ -440,13 +440,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 152
+      "durationMs": 154
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 31030,
-      "endMs": 41350,
+      "startMs": 31115,
+      "endMs": 41435,
       "durationMs": 10320,
       "data": {
         "cueIndex": 4,
@@ -459,8 +459,8 @@
     {
       "kind": "click",
       "label": "5. Benchmark",
-      "startMs": 31709,
-      "endMs": 32125,
+      "startMs": 31806,
+      "endMs": 32233,
       "point": {
         "x": 789.3,
         "y": 269.1,
@@ -484,16 +484,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 31030
+        "glideStartMs": 31115
       },
       "id": 17,
-      "durationMs": 416
+      "durationMs": 427
     },
     {
       "kind": "click",
       "label": "btn-bench",
-      "startMs": 32806,
-      "endMs": 33473,
+      "startMs": 32935,
+      "endMs": 33606,
       "point": {
         "x": 144.5,
         "y": 533.5,
@@ -518,16 +518,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32125
+        "glideStartMs": 32233
       },
       "id": 18,
-      "durationMs": 667
+      "durationMs": 671
     },
     {
       "kind": "screenshot",
       "label": "03-large-payload-benchmark",
-      "startMs": 41829,
-      "endMs": 41928,
+      "startMs": 41918,
+      "endMs": 42011,
       "data": {
         "slug": "03-large-payload-benchmark",
         "narrative": "Throughput and compression ratio benchmark with integrated LZ77 + Markov coding.",
@@ -535,13 +535,13 @@
         "index": 3
       },
       "id": 19,
-      "durationMs": 99
+      "durationMs": 93
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 41929,
-      "endMs": 52329,
+      "startMs": 42011,
+      "endMs": 52411,
       "durationMs": 10400,
       "data": {
         "cueIndex": 5,
@@ -554,8 +554,8 @@
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 52807,
-      "endMs": 56667,
+      "startMs": 52891,
+      "endMs": 56770,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -583,7 +583,7 @@
         }
       },
       "id": 21,
-      "durationMs": 3860
+      "durationMs": 3879
     }
   ]
 }

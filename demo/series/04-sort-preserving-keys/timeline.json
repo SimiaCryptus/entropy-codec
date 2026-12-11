@@ -3,8 +3,8 @@
   "slug": "04-sort-preserving-keys",
   "title": "Episode 4 — Sort-Preserving Compression",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:39:42.548Z",
-  "clockOriginEpochMs": 1796906330485,
+  "generatedAt": "2026-12-10T13:53:45.917Z",
+  "clockOriginEpochMs": 1796910774438,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 47240,
-    "rawVideoDurationMs": 46720
+    "durationMs": 47040,
+    "rawVideoDurationMs": 46520
   },
   "segments": {
     "introSplash": {
-      "startMs": 3,
-      "endMs": 2500,
-      "durationMs": 2497,
+      "startMs": 4,
+      "endMs": 2511,
+      "durationMs": 2507,
       "label": "Sort-Preserving Compression"
     },
     "gameplay": {
-      "startMs": 2500,
-      "endMs": 42894,
-      "durationMs": 40394,
+      "startMs": 2511,
+      "endMs": 42743,
+      "durationMs": 40232,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 42894,
-      "endMs": 46761,
-      "durationMs": 3867,
+      "startMs": 42743,
+      "endMs": 46616,
+      "durationMs": 3873,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 4: Verify sort-preserving order across strategies",
         "status": "passed",
         "startMs": 0,
-        "endMs": 46761,
-        "durationMs": 46811
+        "endMs": 46617,
+        "durationMs": 46681
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Sort-Preserving Compression",
-      "startMs": 3,
-      "endMs": 2500,
+      "startMs": 4,
+      "endMs": 2511,
       "box": {
-        "x": 168.4,
-        "y": 313.7,
-        "width": 1103.2,
-        "height": 408.5,
-        "normX": 0.1169,
-        "normY": 0.3137,
-        "normWidth": 0.7661,
-        "normHeight": 0.4085
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 4",
@@ -73,13 +73,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2497
+      "durationMs": 2507
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2696,
-      "endMs": 10056,
+      "startMs": 2684,
+      "endMs": 10044,
       "durationMs": 7360,
       "data": {
         "cueIndex": 1,
@@ -92,8 +92,8 @@
     {
       "kind": "click",
       "label": "4. Sort-Preservation",
-      "startMs": 3588,
-      "endMs": 4152,
+      "startMs": 3398,
+      "endMs": 3915,
       "point": {
         "x": 640.2,
         "y": 269.1,
@@ -117,16 +117,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2696
+        "glideStartMs": 2684
       },
       "id": 3,
-      "durationMs": 564
+      "durationMs": 517
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10540,
-      "endMs": 19340,
+      "startMs": 10518,
+      "endMs": 19318,
       "durationMs": 8800,
       "data": {
         "cueIndex": 2,
@@ -139,8 +139,8 @@
     {
       "kind": "click",
       "label": "btn-sort-check",
-      "startMs": 11323,
-      "endMs": 11960,
+      "startMs": 11173,
+      "endMs": 11735,
       "point": {
         "x": 186.2,
         "y": 591.1,
@@ -165,16 +165,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10541
+        "glideStartMs": 10518
       },
       "id": 5,
-      "durationMs": 637
+      "durationMs": 562
     },
     {
       "kind": "screenshot",
       "label": "01-garsia-wachs-pass",
-      "startMs": 19840,
-      "endMs": 20057,
+      "startMs": 19796,
+      "endMs": 19929,
       "data": {
         "slug": "01-garsia-wachs-pass",
         "narrative": "Garsia-Wachs with EOS-delimited framing preserves exact lexicographical order across all 10 keys.",
@@ -182,13 +182,13 @@
         "index": 1
       },
       "id": 6,
-      "durationMs": 217
+      "durationMs": 133
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 20057,
-      "endMs": 26457,
+      "startMs": 19929,
+      "endMs": 26329,
       "durationMs": 6400,
       "data": {
         "cueIndex": 3,
@@ -201,8 +201,8 @@
     {
       "kind": "click",
       "label": "1. Train & Inspect",
-      "startMs": 20917,
-      "endMs": 21433,
+      "startMs": 20599,
+      "endMs": 21067,
       "point": {
         "x": 130.1,
         "y": 269.1,
@@ -226,16 +226,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20057
+        "glideStartMs": 19929
       },
       "id": 8,
-      "durationMs": 516
+      "durationMs": 468
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 21433,
-      "endMs": 22750,
+      "startMs": 21067,
+      "endMs": 22215,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -261,13 +261,13 @@
         "value": "huffman"
       },
       "id": 9,
-      "durationMs": 1317
+      "durationMs": 1148
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 23602,
-      "endMs": 24168,
+      "startMs": 22873,
+      "endMs": 23384,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -292,16 +292,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22750
+        "glideStartMs": 22215
       },
       "id": 10,
-      "durationMs": 566
+      "durationMs": 511
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 26934,
-      "endMs": 33654,
+      "startMs": 26805,
+      "endMs": 33525,
       "durationMs": 6720,
       "data": {
         "cueIndex": 4,
@@ -314,8 +314,8 @@
     {
       "kind": "click",
       "label": "4. Sort-Preservation",
-      "startMs": 27734,
-      "endMs": 28205,
+      "startMs": 27465,
+      "endMs": 27937,
       "point": {
         "x": 640.2,
         "y": 269.1,
@@ -339,16 +339,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26934
+        "glideStartMs": 26805
       },
       "id": 12,
-      "durationMs": 471
+      "durationMs": 472
     },
     {
       "kind": "click",
       "label": "btn-sort-check",
-      "startMs": 28881,
-      "endMs": 29452,
+      "startMs": 28619,
+      "endMs": 29201,
       "point": {
         "x": 186.2,
         "y": 591.1,
@@ -373,16 +373,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 28205
+        "glideStartMs": 27937
       },
       "id": 13,
-      "durationMs": 571
+      "durationMs": 582
     },
     {
       "kind": "screenshot",
       "label": "02-huffman-fail",
-      "startMs": 34130,
-      "endMs": 34267,
+      "startMs": 34001,
+      "endMs": 34116,
       "data": {
         "slug": "02-huffman-fail",
         "narrative": "Canonical Huffman breaks lexicographical rank order, caught by the sort verifier.",
@@ -390,13 +390,13 @@
         "index": 2
       },
       "id": 14,
-      "durationMs": 137
+      "durationMs": 115
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 34267,
-      "endMs": 42267,
+      "startMs": 34116,
+      "endMs": 42116,
       "durationMs": 8000,
       "data": {
         "cueIndex": 5,
@@ -409,8 +409,8 @@
     {
       "kind": "click",
       "label": "1. Train & Inspect",
-      "startMs": 34958,
-      "endMs": 35375,
+      "startMs": 34791,
+      "endMs": 35215,
       "point": {
         "x": 130.1,
         "y": 269.1,
@@ -434,16 +434,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34267
+        "glideStartMs": 34116
       },
       "id": 16,
-      "durationMs": 417
+      "durationMs": 424
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 35375,
-      "endMs": 36488,
+      "startMs": 35215,
+      "endMs": 36338,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -469,13 +469,13 @@
         "value": "gilbert_moore"
       },
       "id": 17,
-      "durationMs": 1113
+      "durationMs": 1123
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 37161,
-      "endMs": 37678,
+      "startMs": 36992,
+      "endMs": 37514,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -500,16 +500,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 36488
+        "glideStartMs": 36338
       },
       "id": 18,
-      "durationMs": 517
+      "durationMs": 522
     },
     {
       "kind": "click",
       "label": "4. Sort-Preservation",
-      "startMs": 38345,
-      "endMs": 38812,
+      "startMs": 38197,
+      "endMs": 38667,
       "point": {
         "x": 640.2,
         "y": 269.1,
@@ -533,16 +533,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37678
+        "glideStartMs": 37514
       },
       "id": 19,
-      "durationMs": 467
+      "durationMs": 470
     },
     {
       "kind": "click",
       "label": "btn-sort-check",
-      "startMs": 39481,
-      "endMs": 40051,
+      "startMs": 39352,
+      "endMs": 39918,
       "point": {
         "x": 186.2,
         "y": 591.1,
@@ -567,16 +567,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 38812
+        "glideStartMs": 38667
       },
       "id": 20,
-      "durationMs": 570
+      "durationMs": 566
     },
     {
       "kind": "screenshot",
       "label": "03-gilbert-moore-pass",
-      "startMs": 42752,
-      "endMs": 42884,
+      "startMs": 42601,
+      "endMs": 42731,
       "data": {
         "slug": "03-gilbert-moore-pass",
         "narrative": "Gilbert-Moore restores exact lexicographical order across every encoded key.",
@@ -584,13 +584,13 @@
         "index": 3
       },
       "id": 21,
-      "durationMs": 132
+      "durationMs": 130
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 42894,
-      "endMs": 46761,
+      "startMs": 42743,
+      "endMs": 46616,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -618,7 +618,7 @@
         }
       },
       "id": 22,
-      "durationMs": 3867
+      "durationMs": 3873
     }
   ]
 }

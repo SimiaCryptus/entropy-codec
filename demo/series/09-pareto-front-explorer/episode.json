@@ -3,7 +3,7 @@
   "slug": "09-pareto-front-explorer",
   "title": "Episode 9 — Model Pareto Front Explorer",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:15:51.657Z",
+  "generatedAt": "2026-12-10T13:59:39.719Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 54.16,
+    "durationSec": 54.2,
     "cueCount": 4
   },
   "timelineRelPath": "timeline.json",
@@ -51,7 +51,7 @@
           "alt": "JSON API Logs 3D Pareto front (Bits/Byte × Decode MB/s × .ecdc Size), colored by encoding."
         }
       ],
-      "durationMs": 53795
+      "durationMs": 53798
     }
   ]
 }

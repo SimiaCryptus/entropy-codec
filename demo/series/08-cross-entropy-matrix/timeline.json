@@ -3,8 +3,8 @@
   "slug": "08-cross-entropy-matrix",
   "title": "Episode 8 — Model Cross-Entropy Matrix",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:14:52.561Z",
-  "clockOriginEpochMs": 1796901226726,
+  "generatedAt": "2026-12-10T13:58:40.560Z",
+  "clockOriginEpochMs": 1796911054732,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 60360,
-    "rawVideoDurationMs": 59840
+    "durationMs": 60480,
+    "rawVideoDurationMs": 59960
   },
   "segments": {
     "introSplash": {
-      "startMs": 16,
-      "endMs": 2501,
-      "durationMs": 2485,
+      "startMs": 17,
+      "endMs": 2518,
+      "durationMs": 2501,
       "label": "Model Cross-Entropy Matrix"
     },
     "gameplay": {
-      "startMs": 2501,
-      "endMs": 56006,
-      "durationMs": 53505,
+      "startMs": 2518,
+      "endMs": 56103,
+      "durationMs": 53585,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 56006,
-      "endMs": 59907,
-      "durationMs": 3901,
+      "startMs": 56103,
+      "endMs": 60008,
+      "durationMs": 3905,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 8: Explore the Cross-Entropy Report Viewer (Matrix, Domain Heatmap, Leaderboard)",
         "status": "passed",
         "startMs": 0,
-        "endMs": 59909,
-        "durationMs": 59985
+        "endMs": 60008,
+        "durationMs": 60082
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Model Cross-Entropy Matrix",
-      "startMs": 16,
-      "endMs": 2501,
+      "startMs": 17,
+      "endMs": 2518,
       "box": {
-        "x": 168.4,
-        "y": 313.7,
-        "width": 1103.2,
-        "height": 408.5,
-        "normX": 0.1169,
-        "normY": 0.3137,
-        "normWidth": 0.7661,
-        "normHeight": 0.4085
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.8,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 8",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2485
+      "durationMs": 2501
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2936,
-      "endMs": 12776,
+      "startMs": 2946,
+      "endMs": 12786,
       "durationMs": 9840,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "01-model-corpus-matrix",
-      "startMs": 13309,
-      "endMs": 13581,
+      "startMs": 13320,
+      "endMs": 13603,
       "data": {
         "slug": "01-model-corpus-matrix",
         "narrative": "Model × Corpus cross-entropy heatmap showing in-domain cells and summary KPIs.",
@@ -102,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 272
+      "durationMs": 283
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13581,
-      "endMs": 23341,
+      "startMs": 13603,
+      "endMs": 23363,
       "durationMs": 9760,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "URLs & API Paths (BPE-512) · Markov Order-2 Range Range bpe-tokens n=2 Self-ID 0",
-      "startMs": 14526,
-      "endMs": 15349,
+      "startMs": 14546,
+      "endMs": 15382,
       "point": {
         "x": 1048.8,
         "y": 585.3,
@@ -145,16 +145,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13581
+        "glideStartMs": 13603
       },
       "id": 5,
-      "durationMs": 823
+      "durationMs": 836
     },
     {
       "kind": "screenshot",
       "label": "02-model-profile-inspector",
-      "startMs": 23968,
-      "endMs": 24330,
+      "startMs": 24007,
+      "endMs": 24349,
       "data": {
         "slug": "02-model-profile-inspector",
         "narrative": "Per-model cross-corpus profile inspector showing bits/byte across all 15 domains.",
@@ -162,13 +162,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 362
+      "durationMs": 342
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 24330,
-      "endMs": 33930,
+      "startMs": 24349,
+      "endMs": 33949,
       "durationMs": 9600,
       "data": {
         "cueIndex": 3,
@@ -181,8 +181,8 @@
     {
       "kind": "click",
       "label": "ce-insp-close",
-      "startMs": 25375,
-      "endMs": 26040,
+      "startMs": 25369,
+      "endMs": 26044,
       "point": {
         "x": 1338.3,
         "y": 560.7,
@@ -207,16 +207,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24330
+        "glideStartMs": 24349
       },
       "id": 8,
-      "durationMs": 665
+      "durationMs": 675
     },
     {
       "kind": "select",
       "label": "ce-metric",
-      "startMs": 26040,
-      "endMs": 27630,
+      "startMs": 26044,
+      "endMs": 27662,
       "point": {
         "x": 1218.5,
         "y": 86.5,
@@ -242,13 +242,13 @@
         "value": "excess"
       },
       "id": 9,
-      "durationMs": 1590
+      "durationMs": 1618
     },
     {
       "kind": "select",
       "label": "ce-encoding",
-      "startMs": 27630,
-      "endMs": 29004,
+      "startMs": 27662,
+      "endMs": 29069,
       "point": {
         "x": 743.6,
         "y": 86.5,
@@ -274,13 +274,13 @@
         "value": "bpe-tokens"
       },
       "id": 10,
-      "durationMs": 1374
+      "durationMs": 1407
     },
     {
       "kind": "screenshot",
       "label": "03-excess-bits-bpe",
-      "startMs": 34416,
-      "endMs": 34556,
+      "startMs": 34438,
+      "endMs": 34598,
       "data": {
         "slug": "03-excess-bits-bpe",
         "narrative": "Excess Bits (Δ vs Best) heatmap filtered to BPE-token codecs.",
@@ -288,13 +288,13 @@
         "index": 3
       },
       "id": 11,
-      "durationMs": 140
+      "durationMs": 160
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34556,
-      "endMs": 44156,
+      "startMs": 34598,
+      "endMs": 44198,
       "durationMs": 9600,
       "data": {
         "cueIndex": 4,
@@ -307,8 +307,8 @@
     {
       "kind": "click",
       "label": "ce-reset",
-      "startMs": 35252,
-      "endMs": 35912,
+      "startMs": 35291,
+      "endMs": 35990,
       "point": {
         "x": 1333.4,
         "y": 90,
@@ -333,16 +333,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34556
+        "glideStartMs": 34598
       },
       "id": 13,
-      "durationMs": 660
+      "durationMs": 699
     },
     {
       "kind": "click",
       "label": "Domain × Domain Matrix",
-      "startMs": 36846,
-      "endMs": 37467,
+      "startMs": 36944,
+      "endMs": 37565,
       "point": {
         "x": 338.8,
         "y": 446,
@@ -367,7 +367,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 35912
+        "glideStartMs": 35991
       },
       "id": 14,
       "durationMs": 621
@@ -375,8 +375,8 @@
     {
       "kind": "screenshot",
       "label": "04-domain-domain-matrix",
-      "startMs": 44776,
-      "endMs": 45034,
+      "startMs": 44817,
+      "endMs": 45080,
       "data": {
         "slug": "04-domain-domain-matrix",
         "narrative": "15 × 15 Domain × Domain aggregated cross-entropy heatmap showing strong diagonal separation.",
@@ -384,13 +384,13 @@
         "index": 4
       },
       "id": 15,
-      "durationMs": 258
+      "durationMs": 263
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 45034,
-      "endMs": 53994,
+      "startMs": 45080,
+      "endMs": 54040,
       "durationMs": 8960,
       "data": {
         "cueIndex": 5,
@@ -403,8 +403,8 @@
     {
       "kind": "click",
       "label": "Corpus Leaderboard",
-      "startMs": 45987,
-      "endMs": 46770,
+      "startMs": 46053,
+      "endMs": 46854,
       "point": {
         "x": 515.4,
         "y": 446,
@@ -429,16 +429,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 45034
+        "glideStartMs": 45080
       },
       "id": 17,
-      "durationMs": 783
+      "durationMs": 801
     },
     {
       "kind": "select",
       "label": "ce-lb-corpus",
-      "startMs": 46770,
-      "endMs": 48531,
+      "startMs": 46854,
+      "endMs": 48662,
       "point": {
         "x": 318.4,
         "y": 491.5,
@@ -464,13 +464,13 @@
         "value": "rust.rs"
       },
       "id": 18,
-      "durationMs": 1761
+      "durationMs": 1808
     },
     {
       "kind": "screenshot",
       "label": "05-corpus-leaderboard",
-      "startMs": 54695,
-      "endMs": 55935,
+      "startMs": 54759,
+      "endMs": 56036,
       "data": {
         "slug": "05-corpus-leaderboard",
         "narrative": "Corpus Leaderboard ranking all models on Rust source code by cross-entropy.",
@@ -478,13 +478,13 @@
         "index": 5
       },
       "id": 19,
-      "durationMs": 1240
+      "durationMs": 1277
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 56006,
-      "endMs": 59907,
+      "startMs": 56103,
+      "endMs": 60008,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -512,7 +512,7 @@
         }
       },
       "id": 20,
-      "durationMs": 3901
+      "durationMs": 3905
     }
   ]
 }

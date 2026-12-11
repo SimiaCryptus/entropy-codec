@@ -3,8 +3,8 @@
   "slug": "12-custom-wiki-codec-workshop",
   "title": "Episode 12 — Custom Wiki Codec Workshop & Streaming Discovery",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:44:47.465Z",
-  "clockOriginEpochMs": 1796906612341,
+  "generatedAt": "2026-12-10T14:03:28.360Z",
+  "clockOriginEpochMs": 1796911333445,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 68600,
-    "rawVideoDurationMs": 68080
+    "durationMs": 68960,
+    "rawVideoDurationMs": 68440
   },
   "segments": {
     "introSplash": {
       "startMs": 3,
-      "endMs": 2459,
-      "durationMs": 2456,
+      "endMs": 2504,
+      "durationMs": 2501,
       "label": "Custom Wiki Codec Workshop"
     },
     "gameplay": {
-      "startMs": 2459,
-      "endMs": 64331,
-      "durationMs": 61872,
+      "startMs": 2504,
+      "endMs": 64465,
+      "durationMs": 61961,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 64331,
-      "endMs": 68197,
-      "durationMs": 3866,
+      "startMs": 64465,
+      "endMs": 68350,
+      "durationMs": 3885,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 12: Build an article shopping list, train a custom codec, stream-scan for matches, re-train, and compare in Pareto & Histogram",
         "status": "passed",
         "startMs": 0,
-        "endMs": 68198,
-        "durationMs": 68343
+        "endMs": 68352,
+        "durationMs": 68536
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Custom Wiki Codec Workshop",
       "startMs": 3,
-      "endMs": 2459,
+      "endMs": 2504,
       "box": {
-        "x": 168.4,
-        "y": 296.2,
-        "width": 1103.2,
-        "height": 443.5,
-        "normX": 0.1169,
-        "normY": 0.2962,
-        "normWidth": 0.7661,
-        "normHeight": 0.4435
+        "x": 166.1,
+        "y": 290.4,
+        "width": 1107.8,
+        "height": 445.3,
+        "normX": 0.1154,
+        "normY": 0.2904,
+        "normWidth": 0.7693,
+        "normHeight": 0.4453
       },
       "data": {
         "badge": "Episode 12",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2456
+      "durationMs": 2501
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2663,
-      "endMs": 9943,
+      "startMs": 2772,
+      "endMs": 10052,
       "durationMs": 7280,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "click",
       "label": "btn-article-basket",
-      "startMs": 3330,
-      "endMs": 3747,
+      "startMs": 3438,
+      "endMs": 3858,
       "point": {
         "x": 1315.9,
         "y": 88.5,
@@ -119,16 +119,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2663
+        "glideStartMs": 2772
       },
       "id": 3,
-      "durationMs": 417
+      "durationMs": 420
     },
     {
       "kind": "click",
       "label": "search-input",
-      "startMs": 4484,
-      "endMs": 4671,
+      "startMs": 4572,
+      "endMs": 4757,
       "point": {
         "x": 827.8,
         "y": 26,
@@ -151,16 +151,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 3795
+        "glideStartMs": 3897
       },
       "id": 4,
-      "durationMs": 187
+      "durationMs": 185
     },
     {
       "kind": "type",
       "label": "search-input",
-      "startMs": 4671,
-      "endMs": 5221,
+      "startMs": 4757,
+      "endMs": 5292,
       "point": {
         "x": 827.8,
         "y": 26,
@@ -185,13 +185,13 @@
         "text": "Huffman"
       },
       "id": 5,
-      "durationMs": 550
+      "durationMs": 535
     },
     {
       "kind": "click",
       "label": "+",
-      "startMs": 5878,
-      "endMs": 6298,
+      "startMs": 5952,
+      "endMs": 6362,
       "point": {
         "x": 917.9,
         "y": 66,
@@ -215,16 +215,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 5234
+        "glideStartMs": 5304
       },
       "id": 6,
-      "durationMs": 420
+      "durationMs": 410
     },
     {
       "kind": "screenshot",
       "label": "01-article-shopping-list-selection",
-      "startMs": 10414,
-      "endMs": 10507,
+      "startMs": 10522,
+      "endMs": 10629,
       "data": {
         "slug": "01-article-shopping-list-selection",
         "narrative": "Adding seed Wikipedia articles (Claude Shannon & Huffman coding) to the custom codec shopping list.",
@@ -232,13 +232,13 @@
         "index": 1
       },
       "id": 7,
-      "durationMs": 93
+      "durationMs": 107
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10507,
-      "endMs": 18987,
+      "startMs": 10629,
+      "endMs": 19109,
       "durationMs": 8480,
       "data": {
         "cueIndex": 2,
@@ -251,8 +251,8 @@
     {
       "kind": "click",
       "label": "btn-custom-codec",
-      "startMs": 11178,
-      "endMs": 11614,
+      "startMs": 11305,
+      "endMs": 11756,
       "point": {
         "x": 1227,
         "y": 26,
@@ -277,16 +277,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10507
+        "glideStartMs": 10629
       },
       "id": 9,
-      "durationMs": 436
+      "durationMs": 451
     },
     {
       "kind": "click",
       "label": "cc-name",
-      "startMs": 12350,
-      "endMs": 12532,
+      "startMs": 12469,
+      "endMs": 12654,
       "point": {
         "x": 1019.1,
         "y": 297.7,
@@ -309,16 +309,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 11648
+        "glideStartMs": 11804
       },
       "id": 10,
-      "durationMs": 182
+      "durationMs": 185
     },
     {
       "kind": "type",
       "label": "cc-name",
-      "startMs": 12532,
-      "endMs": 13454,
+      "startMs": 12654,
+      "endMs": 13585,
       "point": {
         "x": 1019.1,
         "y": 297.7,
@@ -343,13 +343,13 @@
         "text": "InfoTheory Custom"
       },
       "id": 11,
-      "durationMs": 922
+      "durationMs": 931
     },
     {
       "kind": "select",
       "label": "cc-strategy",
-      "startMs": 13454,
-      "endMs": 14376,
+      "startMs": 13585,
+      "endMs": 14520,
       "point": {
         "x": 733.4,
         "y": 357.2,
@@ -375,13 +375,13 @@
         "value": "range"
       },
       "id": 12,
-      "durationMs": 922
+      "durationMs": 935
     },
     {
       "kind": "select",
       "label": "cc-order",
-      "startMs": 14376,
-      "endMs": 15306,
+      "startMs": 14520,
+      "endMs": 15451,
       "point": {
         "x": 1114.3,
         "y": 357.2,
@@ -407,13 +407,13 @@
         "value": "3"
       },
       "id": 13,
-      "durationMs": 930
+      "durationMs": 931
     },
     {
       "kind": "click",
       "label": "cc-train-btn",
-      "startMs": 15948,
-      "endMs": 16475,
+      "startMs": 16102,
+      "endMs": 16573,
       "point": {
         "x": 721.4,
         "y": 409.2,
@@ -438,16 +438,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15306
+        "glideStartMs": 15451
       },
       "id": 14,
-      "durationMs": 527
+      "durationMs": 471
     },
     {
       "kind": "screenshot",
       "label": "02-prototype-codec-trained",
-      "startMs": 19459,
-      "endMs": 19575,
+      "startMs": 19580,
+      "endMs": 19702,
       "data": {
         "slug": "02-prototype-codec-trained",
         "narrative": "Prototype custom order-3 Range codec trained in WebAssembly on the 2-article shopping list.",
@@ -455,13 +455,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 116
+      "durationMs": 122
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 19575,
-      "endMs": 33415,
+      "startMs": 19702,
+      "endMs": 33542,
       "durationMs": 13840,
       "data": {
         "cueIndex": 3,
@@ -474,8 +474,8 @@
     {
       "kind": "click",
       "label": "cc-scan-btn",
-      "startMs": 20258,
-      "endMs": 20682,
+      "startMs": 20358,
+      "endMs": 20789,
       "point": {
         "x": 271.6,
         "y": 816.7,
@@ -500,16 +500,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19575
+        "glideStartMs": 19702
       },
       "id": 17,
-      "durationMs": 424
+      "durationMs": 431
     },
     {
       "kind": "screenshot",
       "label": "03-streaming-benefit-scan-results",
-      "startMs": 33902,
-      "endMs": 34031,
+      "startMs": 34028,
+      "endMs": 34138,
       "data": {
         "slug": "03-streaming-benefit-scan-results",
         "narrative": "Streaming scan results ranking unseen archive articles by compression gain against the archive baseline.",
@@ -517,13 +517,13 @@
         "index": 3
       },
       "id": 18,
-      "durationMs": 129
+      "durationMs": 110
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34032,
-      "endMs": 42272,
+      "startMs": 34138,
+      "endMs": 42378,
       "durationMs": 8240,
       "data": {
         "cueIndex": 4,
@@ -536,8 +536,8 @@
     {
       "kind": "click",
       "label": "cc-retrain-matches-btn",
-      "startMs": 34710,
-      "endMs": 35236,
+      "startMs": 34810,
+      "endMs": 35333,
       "point": {
         "x": 323.4,
         "y": 690.7,
@@ -562,16 +562,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34032
+        "glideStartMs": 34138
       },
       "id": 20,
-      "durationMs": 526
+      "durationMs": 523
     },
     {
       "kind": "screenshot",
       "label": "04-retrained-on-matching-cluster",
-      "startMs": 42751,
-      "endMs": 42860,
+      "startMs": 42855,
+      "endMs": 42983,
       "data": {
         "slug": "04-retrained-on-matching-cluster",
         "narrative": "Custom codec re-trained (v2) on the expanded cluster of discovered matching articles.",
@@ -579,13 +579,13 @@
         "index": 4
       },
       "id": 21,
-      "durationMs": 109
+      "durationMs": 128
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 42860,
-      "endMs": 52620,
+      "startMs": 42983,
+      "endMs": 52743,
       "durationMs": 9760,
       "data": {
         "cueIndex": 5,
@@ -598,8 +598,8 @@
     {
       "kind": "click",
       "label": "Arithmetic coding",
-      "startMs": 43548,
-      "endMs": 43928,
+      "startMs": 43667,
+      "endMs": 44046,
       "point": {
         "x": 146.5,
         "y": 753.5,
@@ -623,28 +623,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42860
+        "glideStartMs": 42984
       },
       "id": 23,
-      "durationMs": 380
+      "durationMs": 379
     },
     {
       "kind": "click",
       "label": "btn-view-pareto",
-      "startMs": 44632,
-      "endMs": 45073,
+      "startMs": 44759,
+      "endMs": 45184,
       "point": {
-        "x": 1084.4,
+        "x": 1083.9,
         "y": 88.5,
-        "normX": 0.753,
+        "normX": 0.7527,
         "normY": 0.0885
       },
       "box": {
-        "x": 1042.1,
+        "x": 1041.6,
         "y": 75,
         "width": 84.6,
         "height": 27,
-        "normX": 0.7237,
+        "normX": 0.7234,
         "normY": 0.075,
         "normWidth": 0.0587,
         "normHeight": 0.027
@@ -658,16 +658,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43943
+        "glideStartMs": 44062
       },
       "id": 24,
-      "durationMs": 441
+      "durationMs": 425
     },
     {
       "kind": "screenshot",
       "label": "05-pareto-with-custom-and-archive-codecs",
-      "startMs": 53134,
-      "endMs": 53276,
+      "startMs": 53265,
+      "endMs": 53398,
       "data": {
         "slug": "05-pareto-with-custom-and-archive-codecs",
         "narrative": "Article Pareto Plot showing the custom v2 codec (gold) alongside both archive-specific codecs and the Codec Library.",
@@ -675,13 +675,13 @@
         "index": 5
       },
       "id": 25,
-      "durationMs": 142
+      "durationMs": 133
     },
     {
       "kind": "narration",
       "label": "cue-6",
-      "startMs": 53276,
-      "endMs": 63676,
+      "startMs": 53398,
+      "endMs": 63798,
       "durationMs": 10400,
       "data": {
         "cueIndex": 6,
@@ -694,20 +694,20 @@
     {
       "kind": "click",
       "label": "btn-view-histogram",
-      "startMs": 53960,
-      "endMs": 54428,
+      "startMs": 54104,
+      "endMs": 54577,
       "point": {
-        "x": 1192.6,
+        "x": 1192.2,
         "y": 88.5,
-        "normX": 0.8282,
+        "normX": 0.8279,
         "normY": 0.0885
       },
       "box": {
-        "x": 1132.6,
+        "x": 1132.2,
         "y": 75,
         "width": 119.9,
         "height": 27,
-        "normX": 0.7866,
+        "normX": 0.7863,
         "normY": 0.075,
         "normWidth": 0.0833,
         "normHeight": 0.027
@@ -721,16 +721,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 53277
+        "glideStartMs": 53398
       },
       "id": 27,
-      "durationMs": 468
+      "durationMs": 473
     },
     {
       "kind": "screenshot",
       "label": "06-histogram-with-custom-and-archive-codecs",
-      "startMs": 64187,
-      "endMs": 64316,
+      "startMs": 64315,
+      "endMs": 64451,
       "data": {
         "slug": "06-histogram-with-custom-and-archive-codecs",
         "narrative": "Token Weight Histogram comparing the custom-trained v2 codec, archive-specific codecs, and library codecs.",
@@ -738,13 +738,13 @@
         "index": 6
       },
       "id": 28,
-      "durationMs": 129
+      "durationMs": 136
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 64331,
-      "endMs": 68197,
+      "startMs": 64465,
+      "endMs": 68350,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -772,7 +772,7 @@
         }
       },
       "id": 29,
-      "durationMs": 3866
+      "durationMs": 3885
     }
   ]
 }

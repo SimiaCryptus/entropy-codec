@@ -3,8 +3,8 @@
   "slug": "09-pareto-front-explorer",
   "title": "Episode 9 — Model Pareto Front Explorer",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:15:51.656Z",
-  "clockOriginEpochMs": 1796901292687,
+  "generatedAt": "2026-12-10T13:59:39.718Z",
+  "clockOriginEpochMs": 1796911120684,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 54160,
-    "rawVideoDurationMs": 53640
+    "durationMs": 54200,
+    "rawVideoDurationMs": 53680
   },
   "segments": {
     "introSplash": {
-      "startMs": 2,
-      "endMs": 2515,
-      "durationMs": 2513,
+      "startMs": 4,
+      "endMs": 2492,
+      "durationMs": 2488,
       "label": "Model Pareto Front Explorer"
     },
     "gameplay": {
-      "startMs": 2515,
-      "endMs": 49857,
-      "durationMs": 47342,
+      "startMs": 2492,
+      "endMs": 49848,
+      "durationMs": 47356,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 49857,
-      "endMs": 53725,
-      "durationMs": 3868,
+      "startMs": 49848,
+      "endMs": 53731,
+      "durationMs": 3883,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 9: Explore domain Pareto frontiers across compression, throughput, and model size",
         "status": "passed",
         "startMs": 0,
-        "endMs": 53726,
-        "durationMs": 53795
+        "endMs": 53732,
+        "durationMs": 53798
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Model Pareto Front Explorer",
-      "startMs": 2,
-      "endMs": 2515,
+      "startMs": 4,
+      "endMs": 2492,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.8,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 9",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2513
+      "durationMs": 2488
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2681,
-      "endMs": 14041,
+      "startMs": 2656,
+      "endMs": 14016,
       "durationMs": 11360,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "01-english-pareto-default",
-      "startMs": 14520,
-      "endMs": 14702,
+      "startMs": 14492,
+      "endMs": 14676,
       "data": {
         "slug": "01-english-pareto-default",
         "narrative": "Default English Prose Pareto front: Compression Ratio (X) vs Encode Throughput MB/s (log Y), point size = .ecdc bytes.",
@@ -102,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 182
+      "durationMs": 184
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 14702,
-      "endMs": 25022,
+      "startMs": 14676,
+      "endMs": 24996,
       "durationMs": 10320,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "Frontier English BPE-512 · Neural Attention (2L+1A, Tokens) Neural Network bpe-t",
-      "startMs": 15408,
-      "endMs": 15889,
+      "startMs": 15368,
+      "endMs": 15849,
       "point": {
         "x": 720,
         "y": 616.3,
@@ -146,7 +146,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14703
+        "glideStartMs": 14676
       },
       "id": 5,
       "durationMs": 481
@@ -154,8 +154,8 @@
     {
       "kind": "screenshot",
       "label": "02-frontier-model-inspector",
-      "startMs": 25513,
-      "endMs": 25704,
+      "startMs": 25487,
+      "endMs": 25684,
       "data": {
         "slug": "02-frontier-model-inspector",
         "narrative": "Inspecting a Pareto-optimal codec with full metrics, dominated count, and Studio link.",
@@ -163,13 +163,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 191
+      "durationMs": 197
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 25704,
-      "endMs": 36424,
+      "startMs": 25684,
+      "endMs": 36404,
       "durationMs": 10720,
       "data": {
         "cueIndex": 3,
@@ -182,8 +182,8 @@
     {
       "kind": "click",
       "label": "pf-insp-close",
-      "startMs": 26365,
-      "endMs": 26689,
+      "startMs": 26393,
+      "endMs": 26716,
       "point": {
         "x": 1338.3,
         "y": 540.9,
@@ -208,16 +208,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 25704
+        "glideStartMs": 25684
       },
       "id": 8,
-      "durationMs": 324
+      "durationMs": 323
     },
     {
       "kind": "select",
       "label": "pf-domain",
-      "startMs": 26689,
-      "endMs": 27801,
+      "startMs": 26716,
+      "endMs": 27842,
       "point": {
         "x": 203.4,
         "y": -284.5,
@@ -243,13 +243,13 @@
         "value": "rust.rs"
       },
       "id": 9,
-      "durationMs": 1112
+      "durationMs": 1126
     },
     {
       "kind": "screenshot",
       "label": "03-rust-pareto-front",
-      "startMs": 36910,
-      "endMs": 37059,
+      "startMs": 36886,
+      "endMs": 37054,
       "data": {
         "slug": "03-rust-pareto-front",
         "narrative": "Rust Source Pareto front comparing Huffman, Range, BPE-512, and Neural codecs.",
@@ -257,13 +257,13 @@
         "index": 3
       },
       "id": 10,
-      "durationMs": 149
+      "durationMs": 168
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 37059,
-      "endMs": 49219,
+      "startMs": 37054,
+      "endMs": 49214,
       "durationMs": 12160,
       "data": {
         "cueIndex": 4,
@@ -276,8 +276,8 @@
     {
       "kind": "select",
       "label": "pf-domain",
-      "startMs": 37059,
-      "endMs": 38022,
+      "startMs": 37054,
+      "endMs": 38026,
       "point": {
         "x": 203.4,
         "y": 359.5,
@@ -303,13 +303,13 @@
         "value": "logs.jsonl"
       },
       "id": 12,
-      "durationMs": 963
+      "durationMs": 972
     },
     {
       "kind": "select",
       "label": "pf-x-metric",
-      "startMs": 38022,
-      "endMs": 38983,
+      "startMs": 38026,
+      "endMs": 39002,
       "point": {
         "x": 426,
         "y": 359.5,
@@ -335,13 +335,13 @@
         "value": "bits_per_byte"
       },
       "id": 13,
-      "durationMs": 961
+      "durationMs": 976
     },
     {
       "kind": "select",
       "label": "pf-y-metric",
-      "startMs": 38983,
-      "endMs": 39959,
+      "startMs": 39002,
+      "endMs": 39969,
       "point": {
         "x": 606.2,
         "y": 359.5,
@@ -367,13 +367,13 @@
         "value": "decode_mb_s"
       },
       "id": 14,
-      "durationMs": 976
+      "durationMs": 967
     },
     {
       "kind": "select",
       "label": "pf-pareto-mode",
-      "startMs": 39959,
-      "endMs": 40923,
+      "startMs": 39969,
+      "endMs": 40930,
       "point": {
         "x": 861.5,
         "y": 447.2,
@@ -399,13 +399,13 @@
         "value": "3d"
       },
       "id": 15,
-      "durationMs": 964
+      "durationMs": 961
     },
     {
       "kind": "select",
       "label": "pf-color-by",
-      "startMs": 40923,
-      "endMs": 41894,
+      "startMs": 40930,
+      "endMs": 41899,
       "point": {
         "x": 966.4,
         "y": 359.5,
@@ -431,13 +431,13 @@
         "value": "encoding"
       },
       "id": 16,
-      "durationMs": 971
+      "durationMs": 969
     },
     {
       "kind": "screenshot",
       "label": "04-json-3d-pareto-configured",
-      "startMs": 49700,
-      "endMs": 49851,
+      "startMs": 49688,
+      "endMs": 49842,
       "data": {
         "slug": "04-json-3d-pareto-configured",
         "narrative": "JSON API Logs 3D Pareto front (Bits/Byte × Decode MB/s × .ecdc Size), colored by encoding.",
@@ -445,13 +445,13 @@
         "index": 4
       },
       "id": 17,
-      "durationMs": 151
+      "durationMs": 154
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 49857,
-      "endMs": 53725,
+      "startMs": 49848,
+      "endMs": 53731,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -479,7 +479,7 @@
         }
       },
       "id": 18,
-      "durationMs": 3868
+      "durationMs": 3883
     }
   ]
 }

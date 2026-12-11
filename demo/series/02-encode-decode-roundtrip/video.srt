@@ -1,20 +1,20 @@
 1
-00:00:02,584 --> 00:00:10,024
+00:00:02,684 --> 00:00:10,124
 Once a Markov codec is compiled, switch to the Encode and Decode tab to compress payloads into compact bitstreams.
 
 2
-00:00:10,500 --> 00:00:19,540
+00:00:10,597 --> 00:00:19,637
 Clicking Encode compresses the plaintext into a hex bitstream and reports the exact input size, encoded bytes, ratio, and latency.
 
 3
-00:00:20,159 --> 00:00:26,879
+00:00:20,243 --> 00:00:26,963
 Clicking Decode Back reconstructs the exact original string from the self-delimiting EOS bitstream.
 
 4
-00:00:27,488 --> 00:00:33,568
+00:00:27,561 --> 00:00:33,641
 Let's enter a custom sentence and run Verify Round-Trip to encode and decode in one step.
 
 5
-00:00:34,189 --> 00:00:42,749
+00:00:34,239 --> 00:00:42,799
 You can also export any compiled model as a portable .ecdc binary file for the CLI, C library, or WebAssembly.
 

@@ -3,7 +3,7 @@
   "slug": "04-sort-preserving-keys",
   "title": "Episode 4 — Sort-Preserving Compression",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:39:42.551Z",
+  "generatedAt": "2026-12-10T13:53:45.918Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 47.24,
+    "durationSec": 47.04,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",
@@ -45,7 +45,7 @@
           "alt": "Gilbert-Moore restores exact lexicographical order across every encoded key."
         }
       ],
-      "durationMs": 46811
+      "durationMs": 46681
     }
   ]
 }

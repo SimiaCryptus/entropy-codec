@@ -199,7 +199,7 @@ def parse_alias_wrapper(raw: bytes) -> str | None:
 def percentile(sorted_vals: list[float], p: float) -> float:
     if not sorted_vals:
         return 0.0
-    idx = min(len(sorted_vals) - 1, max(0, int(math.ceil(p * len(sorted_vals))) - 1))
+    idx = min(len(sorted_vals) - 1, max(0, int(tools.ceil(p * len(sorted_vals))) - 1))
     return sorted_vals[idx]
 
 

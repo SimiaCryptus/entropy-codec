@@ -3,7 +3,7 @@
   "slug": "05-throughput-benchmark",
   "title": "Episode 5 — Native Rust Throughput Benchmark",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:40:23.123Z",
+  "generatedAt": "2026-12-10T13:54:26.158Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 36.44,
+    "durationSec": 36.48,
     "cueCount": 4
   },
   "timelineRelPath": "timeline.json",
@@ -39,7 +39,7 @@
           "alt": "Native Rust throughput benchmark on structured JSON logs with Canonical Huffman."
         }
       ],
-      "durationMs": 36017
+      "durationMs": 36136
     }
   ]
 }

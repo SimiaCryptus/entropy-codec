@@ -3,8 +3,8 @@
   "slug": "11-wiki-reader-and-analysis",
   "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:23:03.522Z",
-  "clockOriginEpochMs": 1796901692762,
+  "generatedAt": "2026-12-10T14:02:13.201Z",
+  "clockOriginEpochMs": 1796911242433,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 83720,
-    "rawVideoDurationMs": 83200
+    "durationMs": 83600,
+    "rawVideoDurationMs": 83080
   },
   "segments": {
     "introSplash": {
-      "startMs": 8,
-      "endMs": 2553,
-      "durationMs": 2545,
+      "startMs": 3,
+      "endMs": 2498,
+      "durationMs": 2495,
       "label": "Wiki Reader × Codec Library"
     },
     "gameplay": {
-      "startMs": 2553,
-      "endMs": 79439,
-      "durationMs": 76886,
+      "startMs": 2498,
+      "endMs": 79302,
+      "durationMs": 76804,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 79439,
-      "endMs": 83337,
-      "durationMs": 3898,
+      "startMs": 79302,
+      "endMs": 83182,
+      "durationMs": 3880,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 11: Browse compressed Wikipedia articles and run live Pareto & Token Histogram plots in WASM",
         "status": "passed",
         "startMs": 0,
-        "endMs": 83338,
-        "durationMs": 83519
+        "endMs": 83183,
+        "durationMs": 83330
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Wiki Reader × Codec Library",
-      "startMs": 8,
-      "endMs": 2553,
+      "startMs": 3,
+      "endMs": 2498,
       "box": {
-        "x": 165.1,
-        "y": 305.6,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3056,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.8,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 11",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2545
+      "durationMs": 2495
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2910,
-      "endMs": 15390,
+      "startMs": 2850,
+      "endMs": 15330,
       "durationMs": 12480,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "screenshot",
       "label": "01-wiki-rendered-article",
-      "startMs": 15878,
-      "endMs": 16000,
+      "startMs": 15810,
+      "endMs": 15924,
       "data": {
         "slug": "01-wiki-rendered-article",
         "narrative": "Rendered Wikipedia article decoded live in WebAssembly with .sfx compression ratio, codec ID, and decode latency.",
@@ -102,13 +102,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 122
+      "durationMs": 114
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 16000,
-      "endMs": 27680,
+      "startMs": 15925,
+      "endMs": 27605,
       "durationMs": 11680,
       "data": {
         "cueIndex": 2,
@@ -121,8 +121,8 @@
     {
       "kind": "click",
       "label": "search-input",
-      "startMs": 16692,
-      "endMs": 16887,
+      "startMs": 16605,
+      "endMs": 16800,
       "point": {
         "x": 827.8,
         "y": 26,
@@ -145,7 +145,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16039
+        "glideStartMs": 15960
       },
       "id": 5,
       "durationMs": 195
@@ -153,8 +153,8 @@
     {
       "kind": "type",
       "label": "search-input",
-      "startMs": 16888,
-      "endMs": 17495,
+      "startMs": 16800,
+      "endMs": 17388,
       "point": {
         "x": 827.8,
         "y": 26,
@@ -179,13 +179,13 @@
         "text": "Huffman"
       },
       "id": 6,
-      "durationMs": 607
+      "durationMs": 588
     },
     {
       "kind": "click",
       "label": "btn-view-raw",
-      "startMs": 18226,
-      "endMs": 18697,
+      "startMs": 18104,
+      "endMs": 18566,
       "point": {
         "x": 1014.7,
         "y": 88.5,
@@ -211,16 +211,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17551
+        "glideStartMs": 17440
       },
       "id": 7,
-      "durationMs": 471
+      "durationMs": 462
     },
     {
       "kind": "click",
       "label": "btn-back",
-      "startMs": 19395,
-      "endMs": 19769,
+      "startMs": 19259,
+      "endMs": 19630,
       "point": {
         "x": 1002.7,
         "y": 26,
@@ -245,16 +245,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18716
+        "glideStartMs": 18584
       },
       "id": 8,
-      "durationMs": 374
+      "durationMs": 371
     },
     {
       "kind": "screenshot",
       "label": "02-wiki-raw-source",
-      "startMs": 28153,
-      "endMs": 28264,
+      "startMs": 28077,
+      "endMs": 28197,
       "data": {
         "slug": "02-wiki-raw-source",
         "narrative": "Search navigation and Raw Source tab displaying bit-exact decoded wikitext.",
@@ -262,13 +262,13 @@
         "index": 2
       },
       "id": 9,
-      "durationMs": 111
+      "durationMs": 120
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 28264,
-      "endMs": 39144,
+      "startMs": 28197,
+      "endMs": 39077,
       "durationMs": 10880,
       "data": {
         "cueIndex": 3,
@@ -281,8 +281,8 @@
     {
       "kind": "click",
       "label": "btn-view-pareto",
-      "startMs": 28944,
-      "endMs": 29432,
+      "startMs": 28873,
+      "endMs": 29333,
       "point": {
         "x": 1106.9,
         "y": 88.5,
@@ -308,16 +308,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 28264
+        "glideStartMs": 28197
       },
       "id": 11,
-      "durationMs": 488
+      "durationMs": 460
     },
     {
       "kind": "screenshot",
       "label": "03-article-pareto-plot",
-      "startMs": 39645,
-      "endMs": 39769,
+      "startMs": 39577,
+      "endMs": 39701,
       "data": {
         "slug": "03-article-pareto-plot",
         "narrative": "Live in-browser Pareto Plot benchmarking Codec Library models + Archive Codec on the Claude Shannon article.",
@@ -330,8 +330,8 @@
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 39769,
-      "endMs": 53769,
+      "startMs": 39702,
+      "endMs": 53702,
       "durationMs": 14000,
       "data": {
         "cueIndex": 4,
@@ -344,8 +344,8 @@
     {
       "kind": "click",
       "label": "markdown-o4-arith arithmetic bytes 1.93× 4.143 783 B 12.8 12.8 1.24 MB Pareto Hi",
-      "startMs": 40454,
-      "endMs": 40905,
+      "startMs": 40387,
+      "endMs": 40845,
       "point": {
         "x": 720,
         "y": 526.6,
@@ -368,16 +368,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 39769
+        "glideStartMs": 39702
       },
       "id": 14,
-      "durationMs": 451
+      "durationMs": 458
     },
     {
       "kind": "select",
       "label": "ap-x-metric",
-      "startMs": 40931,
-      "endMs": 41993,
+      "startMs": 40861,
+      "endMs": 41941,
       "point": {
         "x": 514.8,
         "y": -298,
@@ -403,13 +403,13 @@
         "value": "bits_per_byte"
       },
       "id": 15,
-      "durationMs": 1062
+      "durationMs": 1080
     },
     {
       "kind": "select",
       "label": "ap-y-metric",
-      "startMs": 41993,
-      "endMs": 43013,
+      "startMs": 41941,
+      "endMs": 42962,
       "point": {
         "x": 721.3,
         "y": 220,
@@ -435,13 +435,13 @@
         "value": "decode_mb_s"
       },
       "id": 16,
-      "durationMs": 1020
+      "durationMs": 1021
     },
     {
       "kind": "screenshot",
       "label": "04-article-pareto-bits-vs-decode",
-      "startMs": 54256,
-      "endMs": 54384,
+      "startMs": 54188,
+      "endMs": 54293,
       "data": {
         "slug": "04-article-pareto-bits-vs-decode",
         "narrative": "Reconfigured Pareto Plot: Bits/Byte vs Decode Throughput (MB/s) with selected Pareto-optimal codec inspector.",
@@ -449,13 +449,13 @@
         "index": 4
       },
       "id": 17,
-      "durationMs": 128
+      "durationMs": 105
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 54384,
-      "endMs": 64624,
+      "startMs": 54293,
+      "endMs": 64533,
       "durationMs": 10240,
       "data": {
         "cueIndex": 5,
@@ -468,8 +468,8 @@
     {
       "kind": "click",
       "label": "ap-compare-hist-btn",
-      "startMs": 55072,
-      "endMs": 55561,
+      "startMs": 54990,
+      "endMs": 55476,
       "point": {
         "x": 817.6,
         "y": 259.5,
@@ -494,16 +494,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 54384
+        "glideStartMs": 54293
       },
       "id": 19,
-      "durationMs": 489
+      "durationMs": 486
     },
     {
       "kind": "screenshot",
       "label": "05-token-histogram-pareto-overlay",
-      "startMs": 65125,
-      "endMs": 65250,
+      "startMs": 65032,
+      "endMs": 65167,
       "data": {
         "slug": "05-token-histogram-pareto-overlay",
         "narrative": "Token Weight Histogram comparing Pareto-optimal codecs on the article (% of tokens per bit-length bin with mean-bit markers).",
@@ -511,13 +511,13 @@
         "index": 5
       },
       "id": 20,
-      "durationMs": 125
+      "durationMs": 135
     },
     {
       "kind": "narration",
       "label": "cue-6",
-      "startMs": 65250,
-      "endMs": 77490,
+      "startMs": 65167,
+      "endMs": 77407,
       "durationMs": 12240,
       "data": {
         "cueIndex": 6,
@@ -530,8 +530,8 @@
     {
       "kind": "select",
       "label": "ah-preset",
-      "startMs": 65250,
-      "endMs": 66372,
+      "startMs": 65167,
+      "endMs": 66287,
       "point": {
         "x": 163.8,
         "y": 220,
@@ -557,13 +557,13 @@
         "value": "tokenizers"
       },
       "id": 22,
-      "durationMs": 1122
+      "durationMs": 1120
     },
     {
       "kind": "select",
       "label": "ah-mode",
-      "startMs": 66386,
-      "endMs": 67571,
+      "startMs": 66303,
+      "endMs": 67492,
       "point": {
         "x": 399.8,
         "y": 220,
@@ -589,13 +589,13 @@
         "value": "grouped"
       },
       "id": 23,
-      "durationMs": 1185
+      "durationMs": 1189
     },
     {
       "kind": "screenshot",
       "label": "06-token-histogram-tokenizers-grouped",
-      "startMs": 77973,
-      "endMs": 78094,
+      "startMs": 77895,
+      "endMs": 78014,
       "data": {
         "slug": "06-token-histogram-tokenizers-grouped",
         "narrative": "Grouped Bars comparison of Bytes, BPE, and Words tokenizers showing how larger tokens shift bit-weight distributions.",
@@ -603,13 +603,13 @@
         "index": 6
       },
       "id": 24,
-      "durationMs": 121
+      "durationMs": 119
     },
     {
       "kind": "select",
       "label": "ah-mode",
-      "startMs": 78094,
-      "endMs": 79241,
+      "startMs": 78014,
+      "endMs": 79110,
       "point": {
         "x": 399.8,
         "y": 220,
@@ -635,13 +635,13 @@
         "value": "cards"
       },
       "id": 25,
-      "durationMs": 1147
+      "durationMs": 1096
     },
     {
       "kind": "screenshot",
       "label": "07-token-histogram-wasm-svg-cards",
-      "startMs": 79273,
-      "endMs": 79414,
+      "startMs": 79141,
+      "endMs": 79285,
       "data": {
         "slug": "07-token-histogram-wasm-svg-cards",
         "narrative": "Individual native ecdc.wasm SVG histogram cards rendered side by side for each selected codec.",
@@ -649,13 +649,13 @@
         "index": 7
       },
       "id": 26,
-      "durationMs": 141
+      "durationMs": 144
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 79439,
-      "endMs": 83337,
+      "startMs": 79302,
+      "endMs": 83182,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -672,18 +672,18 @@
         "installCmd": "cargo build --release && ./target/release/ecdc ui",
         "theme": "system",
         "qrBox": {
-          "x": 946.1,
-          "y": 374.8,
-          "width": 254.7,
-          "height": 281.3,
-          "normX": 0.657,
-          "normY": 0.3748,
-          "normWidth": 0.1769,
-          "normHeight": 0.2813
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
         }
       },
       "id": 27,
-      "durationMs": 3898
+      "durationMs": 3880
     }
   ]
 }

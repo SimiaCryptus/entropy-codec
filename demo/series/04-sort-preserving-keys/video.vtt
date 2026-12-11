@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.696 --> 00:00:10.056
+00:00:02.684 --> 00:00:10.044
 Sort-preserving compression lets databases and indexes compare compressed keys directly without decoding them first.
 
 2
-00:00:10.540 --> 00:00:19.340
+00:00:10.518 --> 00:00:19.318
 With Garsia-Wachs and EOS-delimited framing, every key's encoded rank matches its original rank, even for variable-length prefix pairs.
 
 3
-00:00:20.057 --> 00:00:26.457
+00:00:19.929 --> 00:00:26.329
 Watch what happens when we switch to Canonical Huffman, which optimizes bit length without preserving alphabet order.
 
 4
-00:00:26.934 --> 00:00:33.654
+00:00:26.805 --> 00:00:33.525
 The verifier immediately flags a failure: compressed byte order no longer matches the original key order.
 
 5
-00:00:34.267 --> 00:00:42.267
+00:00:34.116 --> 00:00:42.116
 Switching to Gilbert-Moore restores exact lexicographical order across all keys while keeping fast linear-time tree construction.
 

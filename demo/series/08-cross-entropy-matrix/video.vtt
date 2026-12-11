@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.936 --> 00:00:12.776
+00:00:02.946 --> 00:00:12.786
 At the end of every library build, ecdc evaluates every model against every domain corpus to produce a cross-entropy JSON report in bits per byte.
 
 2
-00:00:13.581 --> 00:00:23.341
+00:00:13.603 --> 00:00:23.363
 In the Model by Corpus heatmap, glowing cyan cells mark each model's in-domain training corpus. Clicking any row opens its full cross-corpus profile.
 
 3
-00:00:24.330 --> 00:00:33.930
+00:00:24.349 --> 00:00:33.949
 Switching to Excess Bits displays the empirical KL-divergence gap above the best model on each corpus, making domain specialization immediately clear.
 
 4
-00:00:34.556 --> 00:00:44.156
+00:00:34.598 --> 00:00:44.198
 The Domain by Domain matrix aggregates across filtered models to reveal structural similarity between related languages, codebases, and telemetry formats.
 
 5
-00:00:45.034 --> 00:00:53.994
+00:00:45.080 --> 00:00:54.040
 Finally, the Corpus Leaderboard ranks every model on any target domain by cross-entropy, showing compression ratio and direct Studio links.
 

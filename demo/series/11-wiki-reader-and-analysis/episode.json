@@ -3,7 +3,7 @@
   "slug": "11-wiki-reader-and-analysis",
   "title": "Episode 11 — Wiki Reader, Live Pareto Plot & Token Histogram",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:23:03.524Z",
+  "generatedAt": "2026-12-10T14:02:13.204Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 83.72,
+    "durationSec": 83.6,
     "cueCount": 6
   },
   "timelineRelPath": "timeline.json",
@@ -69,7 +69,7 @@
           "alt": "Individual native ecdc.wasm SVG histogram cards rendered side by side for each selected codec."
         }
       ],
-      "durationMs": 83519
+      "durationMs": 83330
     }
   ]
 }

@@ -3,8 +3,8 @@
   "slug": "05-throughput-benchmark",
   "title": "Episode 5 — Native Rust Throughput Benchmark",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:40:23.109Z",
-  "clockOriginEpochMs": 1796906382640,
+  "generatedAt": "2026-12-10T13:54:26.157Z",
+  "clockOriginEpochMs": 1796910826039,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 36440,
-    "rawVideoDurationMs": 35920
+    "durationMs": 36480,
+    "rawVideoDurationMs": 35960
   },
   "segments": {
     "introSplash": {
-      "startMs": 1,
-      "endMs": 2462,
-      "durationMs": 2461,
+      "startMs": 2,
+      "endMs": 2497,
+      "durationMs": 2495,
       "label": "Native Rust Throughput Benchmark"
     },
     "gameplay": {
-      "startMs": 2462,
-      "endMs": 32123,
-      "durationMs": 29661,
+      "startMs": 2497,
+      "endMs": 32198,
+      "durationMs": 29701,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 32123,
-      "endMs": 35985,
-      "durationMs": 3862,
+      "startMs": 32198,
+      "endMs": 36069,
+      "durationMs": 3871,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 5: Benchmark native Rust encode and decode throughput",
         "status": "passed",
         "startMs": 0,
-        "endMs": 35985,
-        "durationMs": 36017
+        "endMs": 36071,
+        "durationMs": 36136
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Native Rust Throughput Benchmark",
-      "startMs": 1,
-      "endMs": 2462,
+      "startMs": 2,
+      "endMs": 2497,
       "box": {
-        "x": 168.4,
-        "y": 313.7,
-        "width": 1103.2,
-        "height": 408.5,
-        "normX": 0.1169,
-        "normY": 0.3137,
-        "normWidth": 0.7661,
-        "normHeight": 0.4085
+        "x": 166.1,
+        "y": 308,
+        "width": 1107.7,
+        "height": 410.2,
+        "normX": 0.1154,
+        "normY": 0.308,
+        "normWidth": 0.7693,
+        "normHeight": 0.4102
       },
       "data": {
         "badge": "Episode 5",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2461
+      "durationMs": 2495
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2580,
-      "endMs": 8020,
+      "startMs": 2647,
+      "endMs": 8087,
       "durationMs": 5440,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "click",
       "label": "5. Benchmark",
-      "startMs": 3297,
-      "endMs": 3818,
+      "startMs": 3360,
+      "endMs": 3877,
       "point": {
         "x": 789.3,
         "y": 269.1,
@@ -118,16 +118,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2581
+        "glideStartMs": 2647
       },
       "id": 3,
-      "durationMs": 521
+      "durationMs": 517
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 8491,
-      "endMs": 15691,
+      "startMs": 8559,
+      "endMs": 15759,
       "durationMs": 7200,
       "data": {
         "cueIndex": 2,
@@ -140,8 +140,8 @@
     {
       "kind": "click",
       "label": "bench-iters",
-      "startMs": 9153,
-      "endMs": 9329,
+      "startMs": 9228,
+      "endMs": 9418,
       "point": {
         "x": 285.8,
         "y": 449.4,
@@ -164,16 +164,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 8511
+        "glideStartMs": 8580
       },
       "id": 5,
-      "durationMs": 176
+      "durationMs": 190
     },
     {
       "kind": "type",
       "label": "bench-iters",
-      "startMs": 9329,
-      "endMs": 9777,
+      "startMs": 9418,
+      "endMs": 9859,
       "point": {
         "x": 285.8,
         "y": 449.4,
@@ -198,13 +198,13 @@
         "text": "500"
       },
       "id": 6,
-      "durationMs": 448
+      "durationMs": 441
     },
     {
       "kind": "click",
       "label": "btn-bench",
-      "startMs": 10430,
-      "endMs": 10991,
+      "startMs": 10517,
+      "endMs": 11078,
       "point": {
         "x": 144.5,
         "y": 533.5,
@@ -229,7 +229,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 9778
+        "glideStartMs": 9859
       },
       "id": 7,
       "durationMs": 561
@@ -237,8 +237,8 @@
     {
       "kind": "screenshot",
       "label": "01-english-benchmark",
-      "startMs": 16175,
-      "endMs": 16257,
+      "startMs": 16247,
+      "endMs": 16340,
       "data": {
         "slug": "01-english-benchmark",
         "narrative": "Native Rust throughput benchmark on English prose with order-2 Garsia-Wachs.",
@@ -246,13 +246,13 @@
         "index": 1
       },
       "id": 8,
-      "durationMs": 82
+      "durationMs": 93
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 16257,
-      "endMs": 23297,
+      "startMs": 16340,
+      "endMs": 23380,
       "durationMs": 7040,
       "data": {
         "cueIndex": 3,
@@ -265,8 +265,8 @@
     {
       "kind": "click",
       "label": "1. Train & Inspect",
-      "startMs": 16908,
-      "endMs": 17322,
+      "startMs": 17020,
+      "endMs": 17440,
       "point": {
         "x": 130.1,
         "y": 269.1,
@@ -290,16 +290,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16257
+        "glideStartMs": 16341
       },
       "id": 10,
-      "durationMs": 414
+      "durationMs": 420
     },
     {
       "kind": "click",
       "label": "Preset: JSON",
-      "startMs": 17996,
-      "endMs": 18410,
+      "startMs": 18110,
+      "endMs": 18527,
       "point": {
         "x": 1096.5,
         "y": 390.1,
@@ -323,16 +323,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17322
+        "glideStartMs": 17440
       },
       "id": 11,
-      "durationMs": 414
+      "durationMs": 417
     },
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 18410,
-      "endMs": 19476,
+      "startMs": 18527,
+      "endMs": 19593,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -363,8 +363,8 @@
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 20126,
-      "endMs": 20641,
+      "startMs": 20244,
+      "endMs": 20767,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -389,16 +389,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19476
+        "glideStartMs": 19594
       },
       "id": 13,
-      "durationMs": 515
+      "durationMs": 523
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 23779,
-      "endMs": 31539,
+      "startMs": 23854,
+      "endMs": 31614,
       "durationMs": 7760,
       "data": {
         "cueIndex": 4,
@@ -411,8 +411,8 @@
     {
       "kind": "click",
       "label": "5. Benchmark",
-      "startMs": 24434,
-      "endMs": 24903,
+      "startMs": 24507,
+      "endMs": 24978,
       "point": {
         "x": 789.3,
         "y": 269.1,
@@ -436,16 +436,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 23780
+        "glideStartMs": 23854
       },
       "id": 15,
-      "durationMs": 469
+      "durationMs": 471
     },
     {
       "kind": "click",
       "label": "btn-bench",
-      "startMs": 25579,
-      "endMs": 26140,
+      "startMs": 25645,
+      "endMs": 26204,
       "point": {
         "x": 144.5,
         "y": 533.5,
@@ -470,16 +470,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 24903
+        "glideStartMs": 24978
       },
       "id": 16,
-      "durationMs": 561
+      "durationMs": 559
     },
     {
       "kind": "screenshot",
       "label": "02-json-benchmark",
-      "startMs": 32021,
-      "endMs": 32115,
+      "startMs": 32095,
+      "endMs": 32190,
       "data": {
         "slug": "02-json-benchmark",
         "narrative": "Native Rust throughput benchmark on structured JSON logs with Canonical Huffman.",
@@ -487,13 +487,13 @@
         "index": 2
       },
       "id": 17,
-      "durationMs": 94
+      "durationMs": 95
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 32123,
-      "endMs": 35985,
+      "startMs": 32198,
+      "endMs": 36069,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -521,7 +521,7 @@
         }
       },
       "id": 18,
-      "durationMs": 3862
+      "durationMs": 3871
     }
   ]
 }

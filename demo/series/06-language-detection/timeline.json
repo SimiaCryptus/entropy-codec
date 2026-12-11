@@ -3,8 +3,8 @@
   "slug": "06-language-detection",
   "title": "Episode 6 — Language Classification Lab & Arithmetic Entropy Histograms",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T12:42:29.254Z",
-  "clockOriginEpochMs": 1796906423227,
+  "generatedAt": "2026-12-10T13:56:31.616Z",
+  "clockOriginEpochMs": 1796910866289,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 115640,
-    "rawVideoDurationMs": 115120
+    "durationMs": 115720,
+    "rawVideoDurationMs": 115200
   },
   "segments": {
     "introSplash": {
       "startMs": 2,
-      "endMs": 2459,
-      "durationMs": 2457,
+      "endMs": 2498,
+      "durationMs": 2496,
       "label": "Language Classification Lab & Arithmetic Histograms"
     },
     "gameplay": {
-      "startMs": 2459,
-      "endMs": 111331,
-      "durationMs": 108872,
+      "startMs": 2498,
+      "endMs": 111415,
+      "durationMs": 108917,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 111331,
-      "endMs": 115208,
-      "durationMs": 3877,
+      "startMs": 111415,
+      "endMs": 115301,
+      "durationMs": 3886,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 6: Language Classification Lab & Arithmetic vs Huffman CLI benchmark",
         "status": "passed",
         "startMs": 0,
-        "endMs": 115210,
-        "durationMs": 115241
+        "endMs": 115302,
+        "durationMs": 115374
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Language Classification Lab & Arithmetic Histograms",
       "startMs": 2,
-      "endMs": 2459,
+      "endMs": 2498,
       "box": {
-        "x": 168.4,
-        "y": 282.8,
-        "width": 1103.2,
-        "height": 470.3,
-        "normX": 0.1169,
-        "normY": 0.2828,
-        "normWidth": 0.7661,
-        "normHeight": 0.4703
+        "x": 166.1,
+        "y": 277,
+        "width": 1107.7,
+        "height": 472.2,
+        "normX": 0.1154,
+        "normY": 0.277,
+        "normWidth": 0.7693,
+        "normHeight": 0.4722
       },
       "data": {
         "badge": "Episode 6",
@@ -74,13 +74,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2457
+      "durationMs": 2496
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2584,
-      "endMs": 15144,
+      "startMs": 2654,
+      "endMs": 15214,
       "durationMs": 12560,
       "data": {
         "cueIndex": 1,
@@ -93,8 +93,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 15612,
-      "endMs": 22732,
+      "startMs": 15682,
+      "endMs": 22802,
       "durationMs": 7120,
       "data": {
         "cueIndex": 2,
@@ -107,8 +107,8 @@
     {
       "kind": "select",
       "label": "opt-strategy",
-      "startMs": 15612,
-      "endMs": 16688,
+      "startMs": 15682,
+      "endMs": 16764,
       "point": {
         "x": 828.4,
         "y": 463.3,
@@ -134,13 +134,13 @@
         "value": "arithmetic"
       },
       "id": 4,
-      "durationMs": 1076
+      "durationMs": 1082
     },
     {
       "kind": "click",
       "label": "btn-train",
-      "startMs": 17374,
-      "endMs": 17842,
+      "startMs": 17472,
+      "endMs": 17959,
       "point": {
         "x": 165.5,
         "y": 698.5,
@@ -165,16 +165,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16711
+        "glideStartMs": 16791
       },
       "id": 5,
-      "durationMs": 468
+      "durationMs": 487
     },
     {
       "kind": "click",
       "label": "2. Encode / Decode",
-      "startMs": 18546,
-      "endMs": 19068,
+      "startMs": 18650,
+      "endMs": 19184,
       "point": {
         "x": 288.9,
         "y": 269.1,
@@ -198,16 +198,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17854
+        "glideStartMs": 17969
       },
       "id": 6,
-      "durationMs": 522
+      "durationMs": 534
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 23203,
-      "endMs": 31603,
+      "startMs": 23278,
+      "endMs": 31678,
       "durationMs": 8400,
       "data": {
         "cueIndex": 3,
@@ -220,8 +220,8 @@
     {
       "kind": "click",
       "label": "codec-plaintext",
-      "startMs": 23868,
-      "endMs": 24050,
+      "startMs": 23943,
+      "endMs": 24127,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -245,16 +245,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 23222
+        "glideStartMs": 23301
       },
       "id": 8,
-      "durationMs": 182
+      "durationMs": 184
     },
     {
       "kind": "type",
       "label": "codec-plaintext",
-      "startMs": 24050,
-      "endMs": 26925,
+      "startMs": 24127,
+      "endMs": 26999,
       "point": {
         "x": 384.4,
         "y": 482.1,
@@ -280,13 +280,13 @@
         "text": "Software engineers debug performance bottlenecks by profiling memory allocations, inspecting flame graphs, and verifying latency distributions under realistic workloads."
       },
       "id": 9,
-      "durationMs": 2875
+      "durationMs": 2872
     },
     {
       "kind": "click",
       "label": "btn-encode",
-      "startMs": 27575,
-      "endMs": 28141,
+      "startMs": 27653,
+      "endMs": 28225,
       "point": {
         "x": 123.3,
         "y": 591.1,
@@ -311,16 +311,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26925
+        "glideStartMs": 26999
       },
       "id": 10,
-      "durationMs": 566
+      "durationMs": 572
     },
     {
       "kind": "screenshot",
       "label": "01-english-arithmetic-matched-svg",
-      "startMs": 32085,
-      "endMs": 32219,
+      "startMs": 32159,
+      "endMs": 32301,
       "data": {
         "slug": "01-english-arithmetic-matched-svg",
         "narrative": "English sample encoded with the English Order-2 Arithmetic codec: tight left-skewed fractional SVG histogram.",
@@ -328,13 +328,13 @@
         "index": 1
       },
       "id": 11,
-      "durationMs": 134
+      "durationMs": 142
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 32219,
-      "endMs": 40459,
+      "startMs": 32301,
+      "endMs": 40541,
       "durationMs": 8240,
       "data": {
         "cueIndex": 4,
@@ -347,8 +347,8 @@
     {
       "kind": "select",
       "label": "histogram-format",
-      "startMs": 32219,
-      "endMs": 33297,
+      "startMs": 32301,
+      "endMs": 33375,
       "point": {
         "x": 960.7,
         "y": 848.3,
@@ -375,13 +375,13 @@
         "value": "txt"
       },
       "id": 13,
-      "durationMs": 1078
+      "durationMs": 1074
     },
     {
       "kind": "select",
       "label": "histogram-format",
-      "startMs": 34116,
-      "endMs": 35153,
+      "startMs": 34198,
+      "endMs": 35232,
       "point": {
         "x": 960.7,
         "y": 848.3,
@@ -408,13 +408,13 @@
         "value": "json"
       },
       "id": 14,
-      "durationMs": 1037
+      "durationMs": 1034
     },
     {
       "kind": "select",
       "label": "histogram-format",
-      "startMs": 35972,
-      "endMs": 37006,
+      "startMs": 36051,
+      "endMs": 37097,
       "point": {
         "x": 960.7,
         "y": 848.3,
@@ -441,13 +441,13 @@
         "value": "svg"
       },
       "id": 15,
-      "durationMs": 1034
+      "durationMs": 1046
     },
     {
       "kind": "screenshot",
       "label": "02-histogram-formats",
-      "startMs": 40931,
-      "endMs": 41071,
+      "startMs": 41011,
+      "endMs": 41135,
       "data": {
         "slug": "02-histogram-formats",
         "narrative": "Switching live between SVG, TXT, and JSON fractional bit-length histogram outputs in the Studio UI.",
@@ -455,13 +455,13 @@
         "index": 2
       },
       "id": 16,
-      "durationMs": 140
+      "durationMs": 124
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 41071,
-      "endMs": 49551,
+      "startMs": 41135,
+      "endMs": 49615,
       "durationMs": 8480,
       "data": {
         "cueIndex": 5,
@@ -474,8 +474,8 @@
     {
       "kind": "click",
       "label": "btn-encode-histogram",
-      "startMs": 41777,
-      "endMs": 42352,
+      "startMs": 41825,
+      "endMs": 42391,
       "point": {
         "x": 1111.6,
         "y": 848.3,
@@ -500,16 +500,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41087
+        "glideStartMs": 41161
       },
       "id": 18,
-      "durationMs": 575
+      "durationMs": 566
     },
     {
       "kind": "screenshot",
       "label": "03-german-on-english-arithmetic",
-      "startMs": 50036,
-      "endMs": 50164,
+      "startMs": 50100,
+      "endMs": 50258,
       "data": {
         "slug": "03-german-on-english-arithmetic",
         "narrative": "German sample encoded under the English Arithmetic codec: sharp rightward shift and heavier high-bit tail.",
@@ -517,13 +517,13 @@
         "index": 3
       },
       "id": 19,
-      "durationMs": 128
+      "durationMs": 158
     },
     {
       "kind": "narration",
       "label": "cue-6",
-      "startMs": 50165,
-      "endMs": 59605,
+      "startMs": 50258,
+      "endMs": 59698,
       "durationMs": 9440,
       "data": {
         "cueIndex": 6,
@@ -536,8 +536,8 @@
     {
       "kind": "click",
       "label": "7. Language Lab",
-      "startMs": 50856,
-      "endMs": 51378,
+      "startMs": 50947,
+      "endMs": 51475,
       "point": {
         "x": 1039.7,
         "y": 269.1,
@@ -561,16 +561,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 50165
+        "glideStartMs": 50258
       },
       "id": 21,
-      "durationMs": 522
+      "durationMs": 528
     },
     {
       "kind": "click",
       "label": "btn-lab-classify",
-      "startMs": 52084,
-      "endMs": 52656,
+      "startMs": 52150,
+      "endMs": 52722,
       "point": {
         "x": 141.9,
         "y": 752.3,
@@ -595,7 +595,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 51389
+        "glideStartMs": 51487
       },
       "id": 22,
       "durationMs": 572
@@ -603,8 +603,8 @@
     {
       "kind": "screenshot",
       "label": "04-language-lab-german-arithmetic",
-      "startMs": 60104,
-      "endMs": 60261,
+      "startMs": 60204,
+      "endMs": 60361,
       "data": {
         "slug": "04-language-lab-german-arithmetic",
         "narrative": "Interactive Language Lab classifying German across 6 Arithmetic codecs with ranked scores and winner vs runner-up SVGs.",
@@ -617,8 +617,8 @@
     {
       "kind": "narration",
       "label": "cue-7",
-      "startMs": 60261,
-      "endMs": 71941,
+      "startMs": 60361,
+      "endMs": 72041,
       "durationMs": 11680,
       "data": {
         "cueIndex": 7,
@@ -631,8 +631,8 @@
     {
       "kind": "click",
       "label": "Sample: FR",
-      "startMs": 60969,
-      "endMs": 61398,
+      "startMs": 61083,
+      "endMs": 61511,
       "point": {
         "x": 982.3,
         "y": 390.1,
@@ -656,16 +656,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 60262
+        "glideStartMs": 60361
       },
       "id": 25,
-      "durationMs": 429
+      "durationMs": 428
     },
     {
       "kind": "select",
       "label": "lab-strategy",
-      "startMs": 61398,
-      "endMs": 62555,
+      "startMs": 61511,
+      "endMs": 62647,
       "point": {
         "x": 242.8,
         "y": 517.1,
@@ -691,13 +691,13 @@
         "value": "range"
       },
       "id": 26,
-      "durationMs": 1157
+      "durationMs": 1136
     },
     {
       "kind": "screenshot",
       "label": "05-language-lab-french-range",
-      "startMs": 72421,
-      "endMs": 72596,
+      "startMs": 72518,
+      "endMs": 72685,
       "data": {
         "slug": "05-language-lab-french-range",
         "narrative": "Language Lab classifying French with the fast byte-renormalizing Range Coder.",
@@ -705,13 +705,13 @@
         "index": 5
       },
       "id": 27,
-      "durationMs": 175
+      "durationMs": 167
     },
     {
       "kind": "narration",
       "label": "cue-8",
-      "startMs": 72728,
-      "endMs": 84088,
+      "startMs": 72814,
+      "endMs": 84174,
       "durationMs": 11360,
       "data": {
         "cueIndex": 8,
@@ -724,8 +724,8 @@
     {
       "kind": "screenshot",
       "label": "06-research-report-overview",
-      "startMs": 84572,
-      "endMs": 84732,
+      "startMs": 84659,
+      "endMs": 84833,
       "data": {
         "slug": "06-research-report-overview",
         "narrative": "CLI Research Report: 6-language benchmark KPIs using Arithmetic and Range fractional entropy histograms.",
@@ -733,13 +733,13 @@
         "index": 6
       },
       "id": 29,
-      "durationMs": 160
+      "durationMs": 174
     },
     {
       "kind": "narration",
       "label": "cue-9",
-      "startMs": 84732,
-      "endMs": 98412,
+      "startMs": 84833,
+      "endMs": 98513,
       "durationMs": 13680,
       "data": {
         "cueIndex": 9,
@@ -752,8 +752,8 @@
     {
       "kind": "screenshot",
       "label": "07-research-report-ablation-and-strategies",
-      "startMs": 98899,
-      "endMs": 99020,
+      "startMs": 98998,
+      "endMs": 99115,
       "data": {
         "slug": "07-research-report-ablation-and-strategies",
         "narrative": "Order x Strategy Ablation (k=0 accuracy jumps 80.0% -> 93.3% with Arithmetic) and 4-Strategy Comparison.",
@@ -761,13 +761,13 @@
         "index": 7
       },
       "id": 31,
-      "durationMs": 121
+      "durationMs": 117
     },
     {
       "kind": "narration",
       "label": "cue-10",
-      "startMs": 99020,
-      "endMs": 110700,
+      "startMs": 99115,
+      "endMs": 110795,
       "durationMs": 11680,
       "data": {
         "cueIndex": 10,
@@ -780,8 +780,8 @@
     {
       "kind": "screenshot",
       "label": "08-research-report-histograms",
-      "startMs": 111190,
-      "endMs": 111319,
+      "startMs": 111282,
+      "endMs": 111407,
       "data": {
         "slug": "08-research-report-histograms",
         "narrative": "Side-by-side CLI-generated SVG histograms comparing Arithmetic vs Huffman and matched vs mismatched codecs.",
@@ -789,13 +789,13 @@
         "index": 8
       },
       "id": 33,
-      "durationMs": 129
+      "durationMs": 125
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 111331,
-      "endMs": 115208,
+      "startMs": 111415,
+      "endMs": 115301,
       "box": {
         "x": 168.4,
         "y": 243,
@@ -823,7 +823,7 @@
         }
       },
       "id": 34,
-      "durationMs": 3877
+      "durationMs": 3886
     }
   ]
 }

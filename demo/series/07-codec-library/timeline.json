@@ -3,8 +3,8 @@
   "slug": "07-codec-library",
   "title": "Episode 7 — Prebuilt Codec Library",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-10T11:13:46.583Z",
-  "clockOriginEpochMs": 1796901163323,
+  "generatedAt": "2026-12-10T13:57:34.602Z",
+  "clockOriginEpochMs": 1796910991737,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,26 +13,26 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 58280,
-    "rawVideoDurationMs": 57760
+    "durationMs": 57800,
+    "rawVideoDurationMs": 57280
   },
   "segments": {
     "introSplash": {
-      "startMs": 9,
-      "endMs": 2558,
-      "durationMs": 2549,
+      "startMs": 2,
+      "endMs": 2510,
+      "durationMs": 2508,
       "label": "Prebuilt Codec Library"
     },
     "gameplay": {
-      "startMs": 2558,
-      "endMs": 53893,
-      "durationMs": 51335,
+      "startMs": 2510,
+      "endMs": 53431,
+      "durationMs": 50921,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 53893,
-      "endMs": 57797,
-      "durationMs": 3904,
+      "startMs": 53431,
+      "endMs": 57321,
+      "durationMs": 3890,
       "label": "Explore entropy-codec · Studio"
     },
     "sections": [
@@ -40,8 +40,8 @@
         "title": "Episode 7: Explore, filter, configure, and load models from the Prebuilt Codec Library",
         "status": "passed",
         "startMs": 0,
-        "endMs": 57800,
-        "durationMs": 57909
+        "endMs": 57322,
+        "durationMs": 57385
       }
     ]
   },
@@ -49,17 +49,17 @@
     {
       "kind": "splash_intro",
       "label": "Prebuilt Codec Library",
-      "startMs": 9,
-      "endMs": 2558,
+      "startMs": 2,
+      "endMs": 2510,
       "box": {
-        "x": 164.3,
-        "y": 303.4,
-        "width": 1111.5,
-        "height": 411.6,
-        "normX": 0.1141,
-        "normY": 0.3034,
-        "normWidth": 0.7718,
-        "normHeight": 0.4116
+        "x": 165.1,
+        "y": 305.5,
+        "width": 1109.7,
+        "height": 410.9,
+        "normX": 0.1147,
+        "normY": 0.3055,
+        "normWidth": 0.7706,
+        "normHeight": 0.4109
       },
       "data": {
         "badge": "Episode 7",
@@ -73,13 +73,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2549
+      "durationMs": 2508
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2732,
-      "endMs": 12892,
+      "startMs": 2618,
+      "endMs": 12778,
       "durationMs": 10160,
       "data": {
         "cueIndex": 1,
@@ -92,8 +92,8 @@
     {
       "kind": "click",
       "label": "btn-library",
-      "startMs": 3437,
-      "endMs": 4168,
+      "startMs": 3328,
+      "endMs": 3916,
       "point": {
         "x": 1072.3,
         "y": 37.4,
@@ -118,16 +118,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2733
+        "glideStartMs": 2618
       },
       "id": 3,
-      "durationMs": 731
+      "durationMs": 588
     },
     {
       "kind": "screenshot",
       "label": "01-library-overview",
-      "startMs": 13575,
-      "endMs": 17403,
+      "startMs": 13462,
+      "endMs": 16881,
       "data": {
         "slug": "01-library-overview",
         "narrative": "Prebuilt Codec Library overview showing all 166 models, summary KPIs, and >68 MB total training corpora.",
@@ -135,13 +135,13 @@
         "index": 1
       },
       "id": 4,
-      "durationMs": 3828
+      "durationMs": 3419
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 17403,
-      "endMs": 29243,
+      "startMs": 16881,
+      "endMs": 28721,
       "durationMs": 11840,
       "data": {
         "cueIndex": 2,
@@ -154,8 +154,8 @@
     {
       "kind": "select",
       "label": "filter-encoding",
-      "startMs": 17403,
-      "endMs": 18762,
+      "startMs": 16881,
+      "endMs": 18227,
       "point": {
         "x": 1055.8,
         "y": 359.5,
@@ -181,13 +181,13 @@
         "value": "bpe-tokens"
       },
       "id": 6,
-      "durationMs": 1359
+      "durationMs": 1346
     },
     {
       "kind": "click",
       "label": "filter-sort-only",
-      "startMs": 19430,
-      "endMs": 19879,
+      "startMs": 18889,
+      "endMs": 19347,
       "point": {
         "x": 1181.9,
         "y": 361,
@@ -210,16 +210,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18762
+        "glideStartMs": 18227
       },
       "id": 7,
-      "durationMs": 449
+      "durationMs": 458
     },
     {
       "kind": "click",
       "label": "filter-search",
-      "startMs": 20608,
-      "endMs": 20805,
+      "startMs": 20069,
+      "endMs": 20285,
       "point": {
         "x": 286.9,
         "y": 360.5,
@@ -242,16 +242,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19917
+        "glideStartMs": 19377
       },
       "id": 8,
-      "durationMs": 197
+      "durationMs": 216
     },
     {
       "kind": "type",
       "label": "filter-search",
-      "startMs": 20805,
-      "endMs": 21371,
+      "startMs": 20285,
+      "endMs": 20848,
       "point": {
         "x": 286.9,
         "y": 360.5,
@@ -276,13 +276,13 @@
         "text": "rust"
       },
       "id": 9,
-      "durationMs": 566
+      "durationMs": 563
     },
     {
       "kind": "screenshot",
       "label": "02-filtered-bpe-models",
-      "startMs": 29734,
-      "endMs": 29872,
+      "startMs": 29203,
+      "endMs": 29369,
       "data": {
         "slug": "02-filtered-bpe-models",
         "narrative": "Library filtered to sort-preserving BPE-token Rust codecs.",
@@ -290,13 +290,13 @@
         "index": 2
       },
       "id": 10,
-      "durationMs": 138
+      "durationMs": 166
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 29872,
-      "endMs": 41552,
+      "startMs": 29369,
+      "endMs": 41049,
       "durationMs": 11680,
       "data": {
         "cueIndex": 3,
@@ -309,8 +309,8 @@
     {
       "kind": "click",
       "label": "btn-reset-filters",
-      "startMs": 30556,
-      "endMs": 31104,
+      "startMs": 30053,
+      "endMs": 30591,
       "point": {
         "x": 1333.4,
         "y": 363,
@@ -335,16 +335,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 29873
+        "glideStartMs": 29369
       },
       "id": 12,
-      "durationMs": 548
+      "durationMs": 538
     },
     {
       "kind": "click",
       "label": "btn-columns",
-      "startMs": 32020,
-      "endMs": 32602,
+      "startMs": 31483,
+      "endMs": 32046,
       "point": {
         "x": 1312.2,
         "y": 438.5,
@@ -369,16 +369,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 31104
+        "glideStartMs": 30591
       },
       "id": 13,
-      "durationMs": 582
+      "durationMs": 563
     },
     {
       "kind": "click",
       "label": "Benchmarks",
-      "startMs": 33511,
-      "endMs": 34226,
+      "startMs": 32980,
+      "endMs": 33698,
       "point": {
         "x": 1149.8,
         "y": 527,
@@ -401,16 +401,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32602
+        "glideStartMs": 32046
       },
       "id": 14,
-      "durationMs": 715
+      "durationMs": 718
     },
     {
       "kind": "click",
       "label": "btn-close-cols",
-      "startMs": 35098,
-      "endMs": 35574,
+      "startMs": 34587,
+      "endMs": 35055,
       "point": {
         "x": 1331.5,
         "y": 484.5,
@@ -435,16 +435,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 34226
+        "glideStartMs": 33698
       },
       "id": 15,
-      "durationMs": 476
+      "durationMs": 468
     },
     {
       "kind": "screenshot",
       "label": "03-benchmarks-columns",
-      "startMs": 42105,
-      "endMs": 45332,
+      "startMs": 41590,
+      "endMs": 44881,
       "data": {
         "slug": "03-benchmarks-columns",
         "narrative": "Benchmarks column preset showing throughput, encoded sizes, and runtime memory.",
@@ -452,13 +452,13 @@
         "index": 3
       },
       "id": 16,
-      "durationMs": 3227
+      "durationMs": 3291
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 45332,
-      "endMs": 53252,
+      "startMs": 44881,
+      "endMs": 52801,
       "durationMs": 7920,
       "data": {
         "cueIndex": 4,
@@ -471,8 +471,8 @@
     {
       "kind": "select",
       "label": "filter-strategy",
-      "startMs": 45333,
-      "endMs": 46614,
+      "startMs": 44881,
+      "endMs": 46135,
       "point": {
         "x": 834.7,
         "y": 359.5,
@@ -498,13 +498,13 @@
         "value": "range"
       },
       "id": 18,
-      "durationMs": 1281
+      "durationMs": 1254
     },
     {
       "kind": "click",
       "label": "Open in Studio",
-      "startMs": 47312,
-      "endMs": 47912,
+      "startMs": 46833,
+      "endMs": 47420,
       "point": {
         "x": 1194.7,
         "y": 664.1,
@@ -528,16 +528,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46614
+        "glideStartMs": 46135
       },
       "id": 19,
-      "durationMs": 600
+      "durationMs": 587
     },
     {
       "kind": "screenshot",
       "label": "04-loaded-in-studio",
-      "startMs": 53758,
-      "endMs": 53881,
+      "startMs": 53310,
+      "endMs": 53422,
       "data": {
         "slug": "04-loaded-in-studio",
         "narrative": "Prebuilt .ecdc codec loaded directly into the Studio from the library.",
@@ -545,22 +545,22 @@
         "index": 4
       },
       "id": 20,
-      "durationMs": 123
+      "durationMs": 112
     },
     {
       "kind": "splash_outro",
       "label": "Explore entropy-codec · Studio",
-      "startMs": 53893,
-      "endMs": 57797,
+      "startMs": 53431,
+      "endMs": 57321,
       "box": {
-        "x": 166.1,
-        "y": 236.9,
-        "width": 1107.8,
-        "height": 552.4,
-        "normX": 0.1154,
-        "normY": 0.2369,
-        "normWidth": 0.7693,
-        "normHeight": 0.5524
+        "x": 168.4,
+        "y": 243,
+        "width": 1103.2,
+        "height": 550.1,
+        "normX": 0.1169,
+        "normY": 0.243,
+        "normWidth": 0.7661,
+        "normHeight": 0.5501
       },
       "data": {
         "heading": "Explore entropy-codec · Studio",
@@ -579,7 +579,7 @@
         }
       },
       "id": 21,
-      "durationMs": 3904
+      "durationMs": 3890
     }
   ]
 }
