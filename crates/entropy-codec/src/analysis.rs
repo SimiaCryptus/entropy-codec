@@ -1,9 +1,9 @@
-use alloc::collections::BTreeMap;
-use alloc::vec::Vec;
 use crate::alphabet::{WordSlices, OOV_WORD_SYM};
 use crate::codec::CompiledCodec;
 use crate::error::CodecError;
 use crate::neural::{surprisal_symbol_neural, surprisal_word_neural};
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
 /// Empirical information-theoretic statistics for a symbol sequence.
 #[derive(Debug, Clone)]
@@ -136,7 +136,10 @@ pub fn analyze_symbols(symbols: &[u32], max_order: usize) -> CorpusStats {
 }
 
 /// Evaluates a `CompiledCodec` against a byte corpus.
-pub fn evaluate_codec_bytes(codec: &CompiledCodec, data: &[u8]) -> Result<CodecMetrics, CodecError> {
+pub fn evaluate_codec_bytes(
+    codec: &CompiledCodec,
+    data: &[u8],
+) -> Result<CodecMetrics, CodecError> {
     let syms: Vec<u32> = data.iter().map(|&b| b as u32).collect();
     evaluate_codec_symbols(codec, &syms, data.len())
 }
@@ -157,7 +160,7 @@ pub fn evaluate_codec_symbols(
         exact_total_bits / (symbols.len() as f64)
     };
     let empirical_h_order = *stats.conditional_entropies.last().unwrap_or(&0.0);
-    let encoded_bytes = (total_bits + 7) / 8;
+    let encoded_bytes = total_bits.div_ceil(8);
     let compression_ratio = if encoded_bytes == 0 {
         1.0
     } else {
@@ -264,7 +267,10 @@ pub fn trace_surprisal(
 }
 
 /// Evaluates a word-alphabet `CompiledCodec` against raw bytes.
-pub fn evaluate_codec_words(codec: &CompiledCodec, data: &[u8]) -> Result<CodecMetrics, CodecError> {
+pub fn evaluate_codec_words(
+    codec: &CompiledCodec,
+    data: &[u8],
+) -> Result<CodecMetrics, CodecError> {
     let trace = trace_word_surprisal(codec, data)?;
     // Assign unique synthetic IDs to distinct words in `data` for empirical word-level H_0 / H_k
     let mut word_to_id: BTreeMap<&[u8], u32> = BTreeMap::new();
@@ -283,7 +289,7 @@ pub fn evaluate_codec_words(codec: &CompiledCodec, data: &[u8]) -> Result<CodecM
         exact_total_bits / (syms.len() as f64)
     };
     let empirical_h_order = *stats.conditional_entropies.last().unwrap_or(&0.0);
-    let encoded_bytes = (total_bits + 7) / 8;
+    let encoded_bytes = total_bits.div_ceil(8);
     let compression_ratio = if encoded_bytes == 0 {
         1.0
     } else {
@@ -313,9 +319,9 @@ pub fn trace_word_surprisal(
     let mut max_surprisal_bits = 0.0f64;
 
     if let Some(model) = codec.neural_model() {
-        let dict = codec
-            .word_dict()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = codec.word_dict().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut ctx = alloc::vec![model.bos_id(); model.config.context_len];
         let mut ws = model.new_workspace();
         for (index, word) in WordSlices::new(data).enumerate() {
@@ -439,9 +445,8 @@ pub(crate) fn log2_f64(x: f64) -> f64 {
     // ln(m) = 2 * (y + y^3/3 + y^5/5 + y^7/7 + y^9/9) where y = (m - 1) / (m + 1)
     let y = (m - 1.0) / (m + 1.0);
     let y2 = y * y;
-    let ln_m = 2.0
-        * y
-        * (1.0 + y2 * (1.0 / 3.0 + y2 * (1.0 / 5.0 + y2 * (1.0 / 7.0 + y2 * (1.0 / 9.0)))));
+    let ln_m =
+        2.0 * y * (1.0 + y2 * (1.0 / 3.0 + y2 * (1.0 / 5.0 + y2 * (1.0 / 7.0 + y2 * (1.0 / 9.0)))));
     exp_f + ln_m * core::f64::consts::LOG2_E
 }
 
@@ -458,7 +463,7 @@ mod tests {
             (8.0, 3.0),
             (0.25, -2.0),
             (3.0, 1.584962500721156),
-            (10.0, 3.321928094887362),
+            (10.0, core::f64::consts::LOG2_10),
         ] {
             let got = log2_f64(x);
             assert!(

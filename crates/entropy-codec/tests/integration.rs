@@ -271,7 +271,9 @@ fn bpe_tokenizer_and_llm_token_stream_codec() {
         let reloaded = CompiledCodec::from_bytes(&codec.to_bytes()).unwrap();
 
         let encoded = reloaded.encode_symbols(&tokens).unwrap();
-        let decoded_tokens = reloaded.decode_symbols_exact(&encoded, tokens.len()).unwrap();
+        let decoded_tokens = reloaded
+            .decode_symbols_exact(&encoded, tokens.len())
+            .unwrap();
         assert_eq!(decoded_tokens, tokens);
 
         let restored_text = bpe.detokenize(&decoded_tokens).unwrap();
@@ -313,13 +315,8 @@ fn direct_prefix_code_transcoding() {
     assert_eq!(back_to_utf8.as_slice(), text.as_bytes());
 
     // 3. StaticPrefixCode <-> FixedWidthCode
-    let static_code = StaticPrefixCode::new(&[
-        (0, 0b0, 1),
-        (1, 0b10, 2),
-        (2, 0b110, 3),
-        (3, 0b111, 3),
-    ])
-    .unwrap();
+    let static_code =
+        StaticPrefixCode::new(&[(0, 0b0, 1), (1, 0b10, 2), (2, 0b110, 3), (3, 0b111, 3)]).unwrap();
     let fixed = FixedWidthCode::with_bits(2).unwrap();
     let src_bytes = [0b00_01_10_11u8, 0b11_10_01_00u8]; // 8 symbols: 0,1,2,3,3,2,1,0
     let compressed_static = Transcoder::new(fixed, static_code.clone())
@@ -482,7 +479,10 @@ fn arithmetic_and_range_roundtrip_all_orders_and_framings() {
 
                 // Verify .ecdc v2 serialization roundtrip
                 let serialized = codec.to_bytes();
-                assert_eq!(serialized[4], 2, "Arithmetic/Range must serialize as .ecdc v2");
+                assert_eq!(
+                    serialized[4], 2,
+                    "Arithmetic/Range must serialize as .ecdc v2"
+                );
                 let reloaded = CompiledCodec::from_bytes(&serialized).unwrap();
                 assert_eq!(reloaded.strategy(), strategy);
                 assert_eq!(reloaded.framing(), framing);
@@ -626,7 +626,9 @@ fn arithmetic_and_range_utf8_and_bpe_sparse_alphabets() {
         assert_eq!(dec, sample);
 
         let enc_ld = codec.encode_str(sample).unwrap();
-        let dec_ld = codec.decode_str_exact(&enc_ld, sample.chars().count()).unwrap();
+        let dec_ld = codec
+            .decode_str_exact(&enc_ld, sample.chars().count())
+            .unwrap();
         assert_eq!(dec_ld, sample);
     }
 
@@ -804,9 +806,7 @@ fn adaptive_arithmetic_codec_roundtrip_histograms_and_metrics() {
 
 #[test]
 fn words_input_codec_roundtrip_compression_and_ecdc_serialization() {
-    use entropy_codec::{
-        evaluate_codec_words, trace_word_surprisal, AlphabetKind, WordDictionary,
-    };
+    use entropy_codec::{evaluate_codec_words, trace_word_surprisal, AlphabetKind, WordDictionary};
 
     let corpus = SAMPLE_CORPUS.repeat(12);
     let dict = WordDictionary::train(&corpus, 256, 2);
@@ -1016,7 +1016,10 @@ fn neural_codec_strict_sort_preservation_analysis_histogram_and_generate() {
         b"zebra".to_vec(),
     ];
     keys.sort();
-    let encoded: Vec<Vec<u8>> = keys.iter().map(|k| codec.encode_bytes_eos(k).unwrap()).collect();
+    let encoded: Vec<Vec<u8>> = keys
+        .iter()
+        .map(|k| codec.encode_bytes_eos(k).unwrap())
+        .collect();
     for i in 0..keys.len() {
         for j in (i + 1)..keys.len() {
             assert!(
@@ -1030,7 +1033,11 @@ fn neural_codec_strict_sort_preservation_analysis_histogram_and_generate() {
 
     // Analysis, surprisal, histogram, and generative sampling
     let metrics = evaluate_codec_bytes(&codec, &corpus).unwrap();
-    assert!(metrics.bits_per_symbol < 6.0, "expected <6 bpb, got {}", metrics.bits_per_symbol);
+    assert!(
+        metrics.bits_per_symbol < 6.0,
+        "expected <6 bpb, got {}",
+        metrics.bits_per_symbol
+    );
     assert!(metrics.compression_ratio > 1.3);
 
     let syms: Vec<u32> = corpus[..64].iter().map(|&b| b as u32).collect();
@@ -1072,7 +1079,8 @@ fn neural_codec_utf8_tokens_and_words_alphabets() {
     assert_eq!(utf8_codec.decode_str_eos(&enc).unwrap(), utf8_sample);
 
     // Words alphabet with OOV escape
-    let word_corpus = b"the quick brown fox jumps over the lazy dog and the fox runs fast ".repeat(8);
+    let word_corpus =
+        b"the quick brown fox jumps over the lazy dog and the fox runs fast ".repeat(8);
     let dict = WordDictionary::train(&word_corpus, 64, 2);
     let word_codec =
         CompiledCodec::train_neural_words(&word_corpus, dict, cfg, Framing::EosDelimited).unwrap();
@@ -1255,7 +1263,6 @@ fn fuzzy_huffman_roundtrip_serialization_and_parity() {
     }
 }
 
-
 #[test]
 fn lz77_roundtrip_all_strategies_framings_and_ecdc_serialization() {
     use entropy_codec::Lz77Config;
@@ -1322,7 +1329,9 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
                         assert_eq!(dec, payload);
 
                         let mut slice_buf = vec![0u8; payload.len() * 3 + 64];
-                        let n = reloaded.encode_bytes_into_eos(payload, &mut slice_buf).unwrap();
+                        let n = reloaded
+                            .encode_bytes_into_eos(payload, &mut slice_buf)
+                            .unwrap();
                         assert_eq!(&slice_buf[..n], enc.as_slice());
                     } else {
                         let enc = reloaded.encode_bytes(payload).unwrap();
@@ -1410,7 +1419,9 @@ fn lz77_improves_large_repetitive_payloads_and_stays_compact_on_small_payloads()
 fn lz77_utf8_tokens_and_words_roundtrip() {
     use entropy_codec::{Lz77Config, WordDictionary};
 
-    let lz = Lz77Config::default().with_min_match(3).with_window_size(2048);
+    let lz = Lz77Config::default()
+        .with_min_match(3)
+        .with_window_size(2048);
 
     // UTF-8
     let text = "Hello world! こんにちは世界! Hello world! こんにちは世界! ".repeat(8);
@@ -1442,7 +1453,10 @@ fn lz77_utf8_tokens_and_words_roundtrip() {
     let (w_enc, w_cnt) = c_words.encode_words_eos(&prose).unwrap();
     assert_eq!(c_words.decode_words_eos(&w_enc).unwrap(), prose);
     let (w_enc_len, _) = c_words.encode_words(&prose).unwrap();
-    assert_eq!(c_words.decode_words_exact(&w_enc_len, w_cnt).unwrap(), prose);
+    assert_eq!(
+        c_words.decode_words_exact(&w_enc_len, w_cnt).unwrap(),
+        prose
+    );
 }
 
 #[test]
@@ -1546,7 +1560,6 @@ fn interleaved_binary_and_kway_fuzz_roundtrip_and_non_degradation() {
         }
     }
 }
-
 
 #[test]
 fn thermo_mixed_binary_and_kway_fuzz_roundtrip_and_non_degradation() {

@@ -2,7 +2,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use entropy_codec::{CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer};
+use entropy_codec::{
+    CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer,
+};
 
 fn ecar_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_ecar"))
@@ -13,11 +15,7 @@ fn ecdc_bin() -> PathBuf {
 }
 
 fn temp_dir(label: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ecar_lib_seed_{}_{}",
-        label,
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("ecar_lib_seed_{}_{}", label, std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -68,9 +66,21 @@ fn ecar_optimize_seed_library_manifest_is_independent_and_lossless() {
     fs::create_dir_all(lib_dir.join("oracle-english")).unwrap();
     fs::create_dir_all(lib_dir.join("oracle-json")).unwrap();
     fs::create_dir_all(lib_dir.join("oracle-rust")).unwrap();
-    fs::write(lib_dir.join("oracle-english/oracle-english.ecdc"), c_en.to_bytes()).unwrap();
-    fs::write(lib_dir.join("oracle-json/oracle-json.ecdc"), c_json.to_bytes()).unwrap();
-    fs::write(lib_dir.join("oracle-rust/oracle-rust.ecdc"), c_rust.to_bytes()).unwrap();
+    fs::write(
+        lib_dir.join("oracle-english/oracle-english.ecdc"),
+        c_en.to_bytes(),
+    )
+    .unwrap();
+    fs::write(
+        lib_dir.join("oracle-json/oracle-json.ecdc"),
+        c_json.to_bytes(),
+    )
+    .unwrap();
+    fs::write(
+        lib_dir.join("oracle-rust/oracle-rust.ecdc"),
+        c_rust.to_bytes(),
+    )
+    .unwrap();
 
     let manifest_json = r#"{
   "version": 1,
@@ -125,10 +135,25 @@ fn ecar_optimize_seed_library_manifest_is_independent_and_lossless() {
 
     let mut expected_docs: Vec<(String, Vec<u8>)> = Vec::new();
     for i in 0..8usize {
-        let en = format!("Article #{i}: {}", String::from_utf8_lossy(&english_corpus[..320])).into_bytes();
-        let js = format!("{{\"id\":{i},\"batch\":{}}}\n{}", i * 7, String::from_utf8_lossy(&json_corpus[..320])).into_bytes();
-        let rs = format!("// mod_{i}\n{}", String::from_utf8_lossy(&rust_corpus[..320])).into_bytes();
-        let novel = format!("ATGCGTACGTAGCTAGCTAGCTA_{i:04}_CGTACGTAGCTAGCTA\n").repeat(8).into_bytes();
+        let en = format!(
+            "Article #{i}: {}",
+            String::from_utf8_lossy(&english_corpus[..320])
+        )
+        .into_bytes();
+        let js = format!(
+            "{{\"id\":{i},\"batch\":{}}}\n{}",
+            i * 7,
+            String::from_utf8_lossy(&json_corpus[..320])
+        )
+        .into_bytes();
+        let rs = format!(
+            "// mod_{i}\n{}",
+            String::from_utf8_lossy(&rust_corpus[..320])
+        )
+        .into_bytes();
+        let novel = format!("ATGCGTACGTAGCTAGCTAGCTA_{i:04}_CGTACGTAGCTAGCTA\n")
+            .repeat(8)
+            .into_bytes();
 
         for (name, plain) in [
             (format!("docs/en_{i}.sfx"), en),
@@ -209,9 +234,18 @@ fn ecar_optimize_seed_library_manifest_is_independent_and_lossless() {
         .unwrap();
     assert!(list_out.status.success());
     let listing = String::from_utf8_lossy(&list_out.stdout);
-    assert!(!listing.contains("oracle-english"), "external oracle leaked into .ecar:\n{listing}");
-    assert!(!listing.contains("oracle-json"), "external oracle leaked into .ecar:\n{listing}");
-    assert!(!listing.contains("oracle-rust"), "external oracle leaked into .ecar:\n{listing}");
+    assert!(
+        !listing.contains("oracle-english"),
+        "external oracle leaked into .ecar:\n{listing}"
+    );
+    assert!(
+        !listing.contains("oracle-json"),
+        "external oracle leaked into .ecar:\n{listing}"
+    );
+    assert!(
+        !listing.contains("oracle-rust"),
+        "external oracle leaked into .ecar:\n{listing}"
+    );
 
     // 5. Delete the entire library directory BEFORE unpacking/decoding to prove 100% independence!
     fs::remove_dir_all(&lib_dir).unwrap();

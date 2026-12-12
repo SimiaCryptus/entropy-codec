@@ -45,20 +45,15 @@ pub const DEFAULT_LENGTH_GOLOMB_K: u8 = 4;
 pub const MAX_LENGTH_GOLOMB_K: u8 = 16;
 
 /// Context-tracking policy across interleaved codec switches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum InterleaveContextPolicy {
     /// Advance all codecs' Markov states on every symbol so handoffs start with warm context.
+    #[default]
     Lockstep,
     /// Freeze inactive codecs' states while another codec is active and resume on their next turn.
     ResumeOwn,
     /// Reset the active codec to root state `0` at the start of every segment.
     ResetPerSegment,
-}
-
-impl Default for InterleaveContextPolicy {
-    fn default() -> Self {
-        InterleaveContextPolicy::Lockstep
-    }
 }
 
 /// Selector coding strategy for [`InterleaveRoutingMode::NonCyclic`].
@@ -132,7 +127,7 @@ impl MuxTransitionTable {
         transition_weights: Vec<Vec<u16>>,
     ) -> Result<Self, CodecError> {
         let k = initial_weights.len();
-        if k < 2 || k > 255 {
+        if !(2..=255).contains(&k) {
             return Err(CodecError::InvalidConfig(
                 "MuxTransitionTable requires 2..=255 codecs",
             ));
@@ -142,13 +137,13 @@ impl MuxTransitionTable {
                 "MuxTransitionTable row count must match K",
             ));
         }
-        if initial_weights.iter().any(|&w| w == 0) {
+        if initial_weights.contains(&0) {
             return Err(CodecError::InvalidConfig(
                 "MuxTransitionTable initial weights must be >= 1",
             ));
         }
         for row in &transition_weights {
-            if row.len() != k - 1 || row.iter().any(|&w| w == 0) {
+            if row.len() != k - 1 || row.contains(&0) {
                 return Err(CodecError::InvalidConfig(
                     "MuxTransitionTable rows must have K - 1 weights >= 1",
                 ));
@@ -162,7 +157,11 @@ impl MuxTransitionTable {
 
     /// Builds a Laplace-smoothed (`+1`) transition table from empirical initial and
     /// `K x K` transition counts, scaling counts cleanly into `1..=65535`.
-    pub fn from_counts(k: usize, initial_counts: &[usize], transition_counts: &[Vec<usize>]) -> Self {
+    pub fn from_counts(
+        k: usize,
+        initial_counts: &[usize],
+        transition_counts: &[Vec<usize>],
+    ) -> Self {
         let scale_row = |counts: &[usize]| -> Vec<u16> {
             let max_c = counts.iter().copied().max().unwrap_or(0).saturating_add(1);
             counts
@@ -772,10 +771,9 @@ fn alphabets_compatible(a: AlphabetKind, b: AlphabetKind) -> bool {
     match (a, b) {
         (AlphabetKind::Bytes, AlphabetKind::Bytes) => true,
         (AlphabetKind::Utf8, AlphabetKind::Utf8) => true,
-        (
-            AlphabetKind::Tokens { vocab_size: va },
-            AlphabetKind::Tokens { vocab_size: vb },
-        ) => va == vb,
+        (AlphabetKind::Tokens { vocab_size: va }, AlphabetKind::Tokens { vocab_size: vb }) => {
+            va == vb
+        }
         (AlphabetKind::Words { .. }, AlphabetKind::Words { .. }) => true,
         _ => false,
     }
@@ -809,10 +807,7 @@ impl InterleavedCodec {
     ///
     /// All codecs must share the same input alphabet / tokenizer (`Bytes`, `Utf8`, `Tokens`
     /// with identical `vocab_size`, or `Words`).
-    pub fn new(
-        codecs: Vec<CompiledCodec>,
-        config: InterleavedConfig,
-    ) -> Result<Self, CodecError> {
+    pub fn new(codecs: Vec<CompiledCodec>, config: InterleavedConfig) -> Result<Self, CodecError> {
         if codecs.len() < 2 {
             return Err(CodecError::InvalidConfig(
                 "InterleavedCodec requires at least 2 codecs",
@@ -941,7 +936,11 @@ impl InterleavedCodec {
             InterleaveContextPolicy::ResumeOwn => 1u8,
             InterleaveContextPolicy::ResetPerSegment => 2u8,
         };
-        let lz_bit = if self.config.lz77.is_some() { 1u8 << 3 } else { 0u8 };
+        let lz_bit = if self.config.lz77.is_some() {
+            1u8 << 3
+        } else {
+            0u8
+        };
         let flags = eos_bit | (policy_bits << 1) | lz_bit;
         out.push(flags);
         out.push(self.config.length_golomb_k);
@@ -1016,8 +1015,12 @@ impl InterleavedCodec {
             return Err(CodecError::InvalidFormat("unsupported .ecic version"));
         }
         let payload = &data[..data.len() - 4];
-        let expected_crc =
-            u32::from_le_bytes([data[data.len() - 4], data[data.len() - 3], data[data.len() - 2], data[data.len() - 1]]);
+        let expected_crc = u32::from_le_bytes([
+            data[data.len() - 4],
+            data[data.len() - 3],
+            data[data.len() - 2],
+            data[data.len() - 1],
+        ]);
         if crc32(payload) != expected_crc {
             return Err(CodecError::InvalidFormat(".ecic CRC-32 mismatch"));
         }
@@ -1121,7 +1124,10 @@ impl InterleavedCodec {
                             }
                             transition_weights.push(row);
                         }
-                        Some(MuxTransitionTable::new(initial_weights, transition_weights)?)
+                        Some(MuxTransitionTable::new(
+                            initial_weights,
+                            transition_weights,
+                        )?)
                     } else {
                         None
                     };
@@ -1132,11 +1138,7 @@ impl InterleavedCodec {
                         tbl,
                     )
                 }
-                _ => {
-                    return Err(CodecError::InvalidFormat(
-                        "invalid .ecic v3 routing mode",
-                    ))
-                }
+                _ => return Err(CodecError::InvalidFormat("invalid .ecic v3 routing mode")),
             }
         } else {
             (InterleaveRoutingMode::Cyclic, None)
@@ -1338,9 +1340,7 @@ impl InterleavedCodec {
                     Some(prev) => {
                         let slot = map_next_to_slot(prev, seg_codec);
                         match selector {
-                            MuxSelectorCoding::Uniform => {
-                                write_truncated_binary(sink, slot, k - 1)
-                            }
+                            MuxSelectorCoding::Uniform => write_truncated_binary(sink, slot, k - 1),
                             MuxSelectorCoding::TransitionCoded => {
                                 if let Some(ref tc) = self.transition_coder {
                                     tc.rows[prev].encode(sink, slot)
@@ -1713,141 +1713,126 @@ impl InterleavedCodec {
             });
         }
 
-        let push_candidates =
-            |m: usize, nodes: &[SegNode], heap: &mut BinaryHeap<MergeCand>| {
-                if !nodes[m].alive {
-                    return;
+        let push_candidates = |m: usize, nodes: &[SegNode], heap: &mut BinaryHeap<MergeCand>| {
+            if !nodes[m].alive {
+                return;
+            }
+            let node_m = nodes[m];
+            let l = node_m.prev;
+            let r = node_m.next;
+            let l_ver = l.map(|li| (li, nodes[li].version));
+            let r_ver = r.map(|ri| (ri, nodes[ri].version));
+            let mc = node_m.codec_idx;
+            let m_data = prefix[mc][node_m.start + node_m.len] - prefix[mc][node_m.start];
+            let m_len_cost = self.segment_len_cost_bits(node_m.len) as f64;
+
+            // Candidate 1: absorb `m` into left neighbor `l` (with 3-way coalesce if l.codec == r.codec)
+            if let Some(li) = l {
+                let node_l = nodes[li];
+                let lc = node_l.codec_idx;
+                let l_data = prefix[lc][node_l.start + node_l.len] - prefix[lc][node_l.start];
+                let l_len_cost = self.segment_len_cost_bits(node_l.len) as f64;
+
+                let saving = if let Some(ri) = r.filter(|&ri| nodes[ri].codec_idx == lc) {
+                    let node_r = nodes[ri];
+                    let r_data = prefix[lc][node_r.start + node_r.len] - prefix[lc][node_r.start];
+                    let r_len_cost = self.segment_len_cost_bits(node_r.len) as f64;
+                    let new_len = node_l.len + node_m.len + node_r.len;
+                    let new_data = prefix[lc][node_l.start + new_len] - prefix[lc][node_l.start];
+                    let old_cost = l_len_cost
+                        + flush_pen
+                        + l_data
+                        + self.transition_selector_cost_bits(lc, mc)
+                        + m_len_cost
+                        + flush_pen
+                        + m_data
+                        + self.transition_selector_cost_bits(mc, lc)
+                        + r_len_cost
+                        + flush_pen
+                        + r_data;
+                    let new_cost =
+                        self.segment_len_cost_bits(new_len) as f64 + flush_pen + new_data;
+                    old_cost - new_cost
+                } else {
+                    let new_len = node_l.len + node_m.len;
+                    let new_data = prefix[lc][node_l.start + new_len] - prefix[lc][node_l.start];
+                    let r_sel_old = r
+                        .map(|ri| self.transition_selector_cost_bits(mc, nodes[ri].codec_idx))
+                        .unwrap_or(0.0);
+                    let r_sel_new = r
+                        .map(|ri| self.transition_selector_cost_bits(lc, nodes[ri].codec_idx))
+                        .unwrap_or(0.0);
+                    let old_cost = l_len_cost
+                        + flush_pen
+                        + l_data
+                        + self.transition_selector_cost_bits(lc, mc)
+                        + m_len_cost
+                        + flush_pen
+                        + m_data
+                        + r_sel_old;
+                    let new_cost = self.segment_len_cost_bits(new_len) as f64
+                        + flush_pen
+                        + new_data
+                        + r_sel_new;
+                    old_cost - new_cost
+                };
+
+                if saving > 1e-9 {
+                    heap.push(MergeCand {
+                        saving,
+                        m,
+                        dir: MergeDir::IntoLeft,
+                        m_ver: node_m.version,
+                        l_ver,
+                        r_ver,
+                    });
                 }
-                let node_m = nodes[m];
-                let l = node_m.prev;
-                let r = node_m.next;
-                let l_ver = l.map(|li| (li, nodes[li].version));
-                let r_ver = r.map(|ri| (ri, nodes[ri].version));
-                let mc = node_m.codec_idx;
-                let m_data = prefix[mc][node_m.start + node_m.len] - prefix[mc][node_m.start];
-                let m_len_cost = self.segment_len_cost_bits(node_m.len) as f64;
+            }
 
-                // Candidate 1: absorb `m` into left neighbor `l` (with 3-way coalesce if l.codec == r.codec)
-                if let Some(li) = l {
-                    let node_l = nodes[li];
-                    let lc = node_l.codec_idx;
-                    let l_data =
-                        prefix[lc][node_l.start + node_l.len] - prefix[lc][node_l.start];
-                    let l_len_cost = self.segment_len_cost_bits(node_l.len) as f64;
-
-                    let saving = if let Some(ri) = r.filter(|&ri| nodes[ri].codec_idx == lc) {
-                        let node_r = nodes[ri];
-                        let r_data =
-                            prefix[lc][node_r.start + node_r.len] - prefix[lc][node_r.start];
-                        let r_len_cost = self.segment_len_cost_bits(node_r.len) as f64;
-                        let new_len = node_l.len + node_m.len + node_r.len;
-                        let new_data =
-                            prefix[lc][node_l.start + new_len] - prefix[lc][node_l.start];
-                        let old_cost = l_len_cost
-                            + flush_pen
-                            + l_data
-                            + self.transition_selector_cost_bits(lc, mc)
-                            + m_len_cost
-                            + flush_pen
-                            + m_data
-                            + self.transition_selector_cost_bits(mc, lc)
-                            + r_len_cost
-                            + flush_pen
-                            + r_data;
-                        let new_cost =
-                            self.segment_len_cost_bits(new_len) as f64 + flush_pen + new_data;
-                        old_cost - new_cost
-                    } else {
-                        let new_len = node_l.len + node_m.len;
-                        let new_data =
-                            prefix[lc][node_l.start + new_len] - prefix[lc][node_l.start];
-                        let r_sel_old = r
-                            .map(|ri| {
-                                self.transition_selector_cost_bits(mc, nodes[ri].codec_idx)
-                            })
-                            .unwrap_or(0.0);
-                        let r_sel_new = r
-                            .map(|ri| {
-                                self.transition_selector_cost_bits(lc, nodes[ri].codec_idx)
-                            })
-                            .unwrap_or(0.0);
-                        let old_cost = l_len_cost
-                            + flush_pen
-                            + l_data
-                            + self.transition_selector_cost_bits(lc, mc)
-                            + m_len_cost
-                            + flush_pen
-                            + m_data
-                            + r_sel_old;
-                        let new_cost = self.segment_len_cost_bits(new_len) as f64
-                            + flush_pen
-                            + new_data
-                            + r_sel_new;
-                        old_cost - new_cost
+            // Candidate 2: absorb `m` into right neighbor `r`
+            if let Some(ri) = r {
+                let node_r = nodes[ri];
+                let rc = node_r.codec_idx;
+                // If l.codec == r.codec, IntoLeft already evaluated the identical 3-way coalesce
+                if l.is_none_or(|li| nodes[li].codec_idx != rc) {
+                    let r_data = prefix[rc][node_r.start + node_r.len] - prefix[rc][node_r.start];
+                    let r_len_cost = self.segment_len_cost_bits(node_r.len) as f64;
+                    let new_len = node_m.len + node_r.len;
+                    let new_data = prefix[rc][node_m.start + new_len] - prefix[rc][node_m.start];
+                    let m_sel_old = match l {
+                        Some(li) => self.transition_selector_cost_bits(nodes[li].codec_idx, mc),
+                        None => self.initial_selector_cost_bits(mc),
                     };
-
+                    let r_sel_new = match l {
+                        Some(li) => self.transition_selector_cost_bits(nodes[li].codec_idx, rc),
+                        None => self.initial_selector_cost_bits(rc),
+                    };
+                    let old_cost = m_sel_old
+                        + m_len_cost
+                        + flush_pen
+                        + m_data
+                        + self.transition_selector_cost_bits(mc, rc)
+                        + r_len_cost
+                        + flush_pen
+                        + r_data;
+                    let new_cost = r_sel_new
+                        + self.segment_len_cost_bits(new_len) as f64
+                        + flush_pen
+                        + new_data;
+                    let saving = old_cost - new_cost;
                     if saving > 1e-9 {
                         heap.push(MergeCand {
                             saving,
                             m,
-                            dir: MergeDir::IntoLeft,
+                            dir: MergeDir::IntoRight,
                             m_ver: node_m.version,
                             l_ver,
                             r_ver,
                         });
                     }
                 }
-
-                // Candidate 2: absorb `m` into right neighbor `r`
-                if let Some(ri) = r {
-                    let node_r = nodes[ri];
-                    let rc = node_r.codec_idx;
-                    // If l.codec == r.codec, IntoLeft already evaluated the identical 3-way coalesce
-                    if !l.is_some_and(|li| nodes[li].codec_idx == rc) {
-                        let r_data =
-                            prefix[rc][node_r.start + node_r.len] - prefix[rc][node_r.start];
-                        let r_len_cost = self.segment_len_cost_bits(node_r.len) as f64;
-                        let new_len = node_m.len + node_r.len;
-                        let new_data =
-                            prefix[rc][node_m.start + new_len] - prefix[rc][node_m.start];
-                        let m_sel_old = match l {
-                            Some(li) => {
-                                self.transition_selector_cost_bits(nodes[li].codec_idx, mc)
-                            }
-                            None => self.initial_selector_cost_bits(mc),
-                        };
-                        let r_sel_new = match l {
-                            Some(li) => {
-                                self.transition_selector_cost_bits(nodes[li].codec_idx, rc)
-                            }
-                            None => self.initial_selector_cost_bits(rc),
-                        };
-                        let old_cost = m_sel_old
-                            + m_len_cost
-                            + flush_pen
-                            + m_data
-                            + self.transition_selector_cost_bits(mc, rc)
-                            + r_len_cost
-                            + flush_pen
-                            + r_data;
-                        let new_cost = r_sel_new
-                            + self.segment_len_cost_bits(new_len) as f64
-                            + flush_pen
-                            + new_data;
-                        let saving = old_cost - new_cost;
-                        if saving > 1e-9 {
-                            heap.push(MergeCand {
-                                saving,
-                                m,
-                                dir: MergeDir::IntoRight,
-                                m_ver: node_m.version,
-                                l_ver,
-                                r_ver,
-                            });
-                        }
-                    }
-                }
-            };
+            }
+        };
 
         // Greedy merge refinement pass in O(S log S): always apply the highest-saving local merge
         let mut heap: BinaryHeap<MergeCand> = BinaryHeap::with_capacity(m_init * 2);
@@ -1955,7 +1940,8 @@ impl InterleavedCodec {
             };
             let data =
                 prefix[seg.codec_idx][seg.start + seg.len] - prefix[seg.codec_idx][seg.start];
-            segmented_cost += sel_cost + self.segment_len_cost_bits(seg.len) as f64 + flush_pen + data;
+            segmented_cost +=
+                sel_cost + self.segment_len_cost_bits(seg.len) as f64 + flush_pen + data;
         }
 
         let mut best_single_idx = 0usize;
@@ -2463,9 +2449,10 @@ impl InterleavedCodec {
                     prev_codec = Some(seg.codec_idx);
                     self.on_segment_start(&mut states, seg.codec_idx);
                     let codec = &self.codecs[seg.codec_idx];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Prefix(ref compiled_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2507,9 +2494,10 @@ impl InterleavedCodec {
                     prev_codec = Some(seg.codec_idx);
                     self.on_segment_start(&mut states, seg.codec_idx);
                     let codec = &self.codecs[seg.codec_idx];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2558,9 +2546,10 @@ impl InterleavedCodec {
                     prev_codec = Some(seg.codec_idx);
                     self.on_segment_start(&mut states, seg.codec_idx);
                     let codec = &self.codecs[seg.codec_idx];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2668,9 +2657,10 @@ impl InterleavedCodec {
                     }
                     self.on_segment_start(&mut states, cid);
                     let codec = &self.codecs[cid];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Prefix(ref compiled_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2720,9 +2710,10 @@ impl InterleavedCodec {
                     }
                     self.on_segment_start(&mut states, cid);
                     let codec = &self.codecs[cid];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2772,9 +2763,10 @@ impl InterleavedCodec {
                     }
                     self.on_segment_start(&mut states, cid);
                     let codec = &self.codecs[cid];
-                    let dict = codec.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
-                        "codec missing word dictionary",
-                    ))?;
+                    let dict = codec
+                        .word_dict
+                        .as_ref()
+                        .ok_or(CodecError::InvalidConfig("codec missing word dictionary"))?;
                     let CodecBackend::Arithmetic(ref arith_states) = codec.backend else {
                         unreachable!()
                     };
@@ -2880,8 +2872,7 @@ impl InterleavedCodec {
                 self.transition_selector_cost_bits(segments[idx - 1].codec_idx, seg.codec_idx)
                     as usize
             };
-            let overhead_bits =
-                sel_bits + self.segment_len_cost_bits(seg.len) + flush_bits;
+            let overhead_bits = sel_bits + self.segment_len_cost_bits(seg.len) + flush_bits;
             let payload_bits: f64 = costs[seg.codec_idx][seg.start..seg.start + seg.len]
                 .iter()
                 .sum();
@@ -3219,7 +3210,8 @@ impl InterleavedCodec {
                         // Peek pos + 1: if a strictly better match starts at pos + 1, emit literal at pos
                         if let Some((d2, l2)) = matcher.find_and_insert(pos + 1) {
                             let m2_bits = match_params_bit_len(l2, d2, &lz_cfg) as f64 + 6.0;
-                            let l2_bits: f64 = oracle_lit[pos + 1..pos + 1 + l2].iter().copied().sum();
+                            let l2_bits: f64 =
+                                oracle_lit[pos + 1..pos + 1 + l2].iter().copied().sum();
                             let gain1 = lit_bits - match_bits;
                             let gain2 = l2_bits - m2_bits;
                             if gain2 > gain1 + oracle_lit[pos] {
@@ -3286,11 +3278,7 @@ impl InterleavedCodec {
         Ok((ops, trailing_lits, literals, lit_costs))
     }
 
-    fn encode_symbols_lz77(
-        &self,
-        syms: &[u32],
-        lz_cfg: Lz77Config,
-    ) -> Result<Vec<u8>, CodecError> {
+    fn encode_symbols_lz77(&self, syms: &[u32], lz_cfg: Lz77Config) -> Result<Vec<u8>, CodecError> {
         let (ops, trailing_lits, literals, lit_costs) = self.extract_lz77_literals(syms, lz_cfg)?;
         let segments = self.plan_segments(&lit_costs);
         self.encode_symbols_lz77_with_plan(syms, &ops, trailing_lits, &literals, &segments, lz_cfg)
@@ -3319,8 +3307,7 @@ impl InterleavedCodec {
         }
 
         // 2. Encode literal fallthrough stream with Lockstep match-context stepping
-        let lit_payload =
-            self.encode_literals_with_ops(syms, ops, literals, segments)?;
+        let lit_payload = self.encode_literals_with_ops(syms, ops, literals, segments)?;
 
         // 3. Frame: [ctrl_len (varint)] [ctrl] [lit_payload]
         let mut out = Vec::with_capacity(ctrl.len() + lit_payload.len() + 8);
@@ -3734,10 +3721,10 @@ impl InterleavedCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::format;
     use crate::alphabet::{ByteBpeTokenizer, Tokenizer, WordDictionary};
     use crate::codec::CodecConfig;
     use crate::model::{MarkovConfig, MarkovTrainer};
+    use alloc::format;
 
     fn train_byte_codec(corpus: &[u8], strategy: CodeStrategy, order: usize) -> CompiledCodec {
         let mut trainer = MarkovTrainer::new(MarkovConfig {
@@ -3755,14 +3742,20 @@ mod tests {
 
     #[test]
     fn length_prefix_roundtrip_all_k() {
-        let test_vals = [0usize, 1, 2, 3, 7, 15, 16, 17, 31, 32, 48, 49, 100, 1024, 65535, 1_000_000];
+        let test_vals = [
+            0usize, 1, 2, 3, 7, 15, 16, 17, 31, 32, 48, 49, 100, 1024, 65535, 1_000_000,
+        ];
         for k in [0u8, 2, 4, 8, 12] {
             let mut w = BitWriter::new();
             for &v in &test_vals {
                 let before = w.bits_written();
                 write_length_prefix(&mut w, v, k).unwrap();
                 let written = w.bits_written() - before;
-                assert_eq!(written, length_prefix_bits(v, k), "mismatch for v={v}, k={k}");
+                assert_eq!(
+                    written,
+                    length_prefix_bits(v, k),
+                    "mismatch for v={v}, k={k}"
+                );
             }
             let bytes = w.finish();
             let mut r = BitReader::new(&bytes);
@@ -3879,22 +3872,19 @@ mod tests {
                 let enc = ic.encode_bytes(&mixed).unwrap();
                 let dec = ic
                     .decode_bytes_exact(&enc, mixed.len())
-                    .unwrap_or_else(|e| panic!("length-declared decode failed for {strategy:?}/{policy:?}: {e}"));
+                    .unwrap_or_else(|e| {
+                        panic!("length-declared decode failed for {strategy:?}/{policy:?}: {e}")
+                    });
                 assert_eq!(
-                    dec,
-                    mixed,
+                    dec, mixed,
                     "failed length-declared for {strategy:?}/{policy:?}"
                 );
 
                 let enc_eos = ic.encode_bytes_eos(&mixed).unwrap();
-                let dec_eos = ic
-                    .decode_bytes_eos(&enc_eos)
-                    .unwrap_or_else(|e| panic!("EOS decode failed for {strategy:?}/{policy:?}: {e}"));
-                assert_eq!(
-                    dec_eos,
-                    mixed,
-                    "failed EOS for {strategy:?}/{policy:?}"
-                );
+                let dec_eos = ic.decode_bytes_eos(&enc_eos).unwrap_or_else(|e| {
+                    panic!("EOS decode failed for {strategy:?}/{policy:?}: {e}")
+                });
+                assert_eq!(dec_eos, mixed, "failed EOS for {strategy:?}/{policy:?}");
             }
         }
     }
@@ -3966,7 +3956,7 @@ mod tests {
         let toks_a = bpe.encode_bytes(&b"alpha beta gamma ".repeat(12));
         let toks_b = bpe.encode_bytes(&b"12345 67890 12345 ".repeat(12));
         let alpha_tok = AlphabetKind::Tokens {
-            vocab_size: bpe.vocab_size() as u32,
+            vocab_size: bpe.vocab_size(),
         };
         let mut ta = MarkovTrainer::new(MarkovConfig {
             order: 1,
@@ -3995,7 +3985,9 @@ mod tests {
         mixed_toks.extend_from_slice(&toks_b[..40]);
         let enc_t = ic_tok.encode_symbols(&mixed_toks).unwrap();
         assert_eq!(
-            ic_tok.decode_symbols_exact(&enc_t, mixed_toks.len()).unwrap(),
+            ic_tok
+                .decode_symbols_exact(&enc_t, mixed_toks.len())
+                .unwrap(),
             mixed_toks
         );
 
@@ -4022,18 +4014,19 @@ mod tests {
         })
         .unwrap();
         tw1.feed_words(&w1, &dict1);
-        let cw0 =
-            CompiledCodec::compile_words(&tw0.build().unwrap(), dict0, CodecConfig::range())
-                .unwrap();
-        let cw1 =
-            CompiledCodec::compile_words(&tw1.build().unwrap(), dict1, CodecConfig::range())
-                .unwrap();
+        let cw0 = CompiledCodec::compile_words(&tw0.build().unwrap(), dict0, CodecConfig::range())
+            .unwrap();
+        let cw1 = CompiledCodec::compile_words(&tw1.build().unwrap(), dict1, CodecConfig::range())
+            .unwrap();
         let ic_words = InterleavedCodec::new(vec![cw0, cw1], InterleavedConfig::default()).unwrap();
         let mut mixed_w = Vec::new();
         mixed_w.extend_from_slice(&w0[..120]);
         mixed_w.extend_from_slice(&w1[..120]);
         let (enc_w, wcount) = ic_words.encode_words(&mixed_w).unwrap();
-        assert_eq!(ic_words.decode_words_exact(&enc_w, wcount).unwrap(), mixed_w);
+        assert_eq!(
+            ic_words.decode_words_exact(&enc_w, wcount).unwrap(),
+            mixed_w
+        );
         let (enc_w_eos, _) = ic_words.encode_words_eos(&mixed_w).unwrap();
         assert_eq!(ic_words.decode_words_eos(&enc_w_eos).unwrap(), mixed_w);
     }
@@ -4051,8 +4044,12 @@ mod tests {
         let c_utf8 =
             CompiledCodec::compile(&t_utf8.build().unwrap(), CodecConfig::huffman()).unwrap();
 
-        assert!(InterleavedCodec::new(vec![c_bytes.clone()], InterleavedConfig::default()).is_err());
-        assert!(InterleavedCodec::new(vec![c_bytes, c_utf8], InterleavedConfig::default()).is_err());
+        assert!(
+            InterleavedCodec::new(vec![c_bytes.clone()], InterleavedConfig::default()).is_err()
+        );
+        assert!(
+            InterleavedCodec::new(vec![c_bytes, c_utf8], InterleavedConfig::default()).is_err()
+        );
     }
 
     #[test]
@@ -4087,7 +4084,10 @@ mod tests {
                     })
                     .collect();
 
-                for selector in [MuxSelectorCoding::Uniform, MuxSelectorCoding::TransitionCoded] {
+                for selector in [
+                    MuxSelectorCoding::Uniform,
+                    MuxSelectorCoding::TransitionCoded,
+                ] {
                     let table = if selector == MuxSelectorCoding::TransitionCoded {
                         let mut init = vec![1usize; k];
                         init[0] = 20;
@@ -4132,9 +4132,13 @@ mod tests {
 
     #[test]
     fn non_cyclic_heterogeneous_orders_lz77_and_mixed_framed() {
-        let base_en = b"The quick brown fox jumps over the lazy dog and runs across the field. ".repeat(12);
-        let topic_gene = b"BRCA1 TP53 EGFR KRAS PIK3CA phosphorylation ubiquitin ligase pathway. ".repeat(12);
-        let format_json = b"{\"gene\":\"BRCA1\",\"score\":0.98,\"active\":true,\"tags\":[\"oncogene\"]}\n".repeat(12);
+        let base_en =
+            b"The quick brown fox jumps over the lazy dog and runs across the field. ".repeat(12);
+        let topic_gene =
+            b"BRCA1 TP53 EGFR KRAS PIK3CA phosphorylation ubiquitin ligase pathway. ".repeat(12);
+        let format_json =
+            b"{\"gene\":\"BRCA1\",\"score\":0.98,\"active\":true,\"tags\":[\"oncogene\"]}\n"
+                .repeat(12);
 
         // Heterogeneous orders: Tier 1 (n=2, n=3) + Tier 2 (n=6)
         let c_en = train_byte_codec(&base_en, CodeStrategy::Range, 2);
@@ -4151,7 +4155,9 @@ mod tests {
         .concat();
 
         // Orthogonal LZ77 + NonCyclic v3 + Lockstep
-        let lz = Lz77Config::default().with_window_size(4096).with_min_match(4);
+        let lz = Lz77Config::default()
+            .with_window_size(4096)
+            .with_min_match(4);
         let ic_lz = InterleavedCodec::new(
             vec![c_en.clone(), c_json.clone(), c_gene.clone()],
             InterleavedConfig::default()
@@ -4229,7 +4235,11 @@ mod tests {
                 let favored = (i / 15) % k;
                 for c in 0..k {
                     let jitter = (next_u64() % 100) as f64 / 50.0;
-                    costs[c][i] = if c == favored { 1.5 + jitter } else { 3.2 + jitter };
+                    costs[c][i] = if c == favored {
+                        1.5 + jitter
+                    } else {
+                        3.2 + jitter
+                    };
                 }
             }
             let init_segs = ic.plan_viterbi_dp(&costs);
@@ -4330,9 +4340,6 @@ mod tests {
         }
         let refined = ic.refine_and_check_single(&big_costs, big_segs);
         assert!(!refined.is_empty());
-        assert_eq!(
-            refined.iter().map(|s| s.len).sum::<usize>(),
-            n_big
-        );
+        assert_eq!(refined.iter().map(|s| s.len).sum::<usize>(), n_big);
     }
 }

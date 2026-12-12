@@ -92,7 +92,15 @@ fn main() {
     println!("Running entropy-codec + deflate/bzip2 performance benchmark suite...\n");
     println!(
         "{:<16} {:<6} {:<15} {:<7} {:>8} {:>10} {:>10} {:>8} {:>9}",
-        "Corpus", "Order", "Strategy", "Frame", "Ratio", "Enc MB/s", "Dec MB/s", "Bits/Sym", "Train ms"
+        "Corpus",
+        "Order",
+        "Strategy",
+        "Frame",
+        "Ratio",
+        "Enc MB/s",
+        "Dec MB/s",
+        "Bits/Sym",
+        "Train ms"
     );
     println!("{}", "-".repeat(98));
 
@@ -106,13 +114,18 @@ fn main() {
             ] {
                 let framings: &[(&str, Framing)] =
                     if order == 1 && strategy == CodeStrategy::GarsiaWachs {
-                        &[("LenDecl", Framing::LengthDeclared), ("EOS", Framing::EosDelimited)]
+                        &[
+                            ("LenDecl", Framing::LengthDeclared),
+                            ("EOS", Framing::EosDelimited),
+                        ]
                     } else {
                         &[("LenDecl", Framing::LengthDeclared)]
                     };
 
                 for &(frame_name, framing) in framings {
-                    let row = bench_bytes(name, data, order, strat_name, strategy, frame_name, framing, None);
+                    let row = bench_bytes(
+                        name, data, order, strat_name, strategy, frame_name, framing, None,
+                    );
                     print_row(&row);
                     rows.push(row);
                 }
@@ -121,10 +134,30 @@ fn main() {
 
         // Integrated LZ77 + Markov variants (sub-byte backreferences + Markov literal entropy)
         for &(order, strat_name, strategy, lz) in &[
-            (1usize, "Huffman+LZ77", CodeStrategy::CanonicalHuffman, Lz77Config::default()),
-            (1usize, "Huff+LZ77-Fast", CodeStrategy::CanonicalHuffman, Lz77Config::fast()),
-            (2usize, "Huffman+LZ77", CodeStrategy::CanonicalHuffman, Lz77Config::default()),
-            (2usize, "Range+LZ77", CodeStrategy::Range, Lz77Config::default()),
+            (
+                1usize,
+                "Huffman+LZ77",
+                CodeStrategy::CanonicalHuffman,
+                Lz77Config::default(),
+            ),
+            (
+                1usize,
+                "Huff+LZ77-Fast",
+                CodeStrategy::CanonicalHuffman,
+                Lz77Config::fast(),
+            ),
+            (
+                2usize,
+                "Huffman+LZ77",
+                CodeStrategy::CanonicalHuffman,
+                Lz77Config::default(),
+            ),
+            (
+                2usize,
+                "Range+LZ77",
+                CodeStrategy::Range,
+                Lz77Config::default(),
+            ),
         ] {
             let row = bench_bytes(
                 name,
@@ -157,7 +190,14 @@ fn main() {
             ("Huffman", CodeStrategy::CanonicalHuffman),
             ("GarsiaWachs", CodeStrategy::GarsiaWachs),
         ] {
-            let row = bench_utf8("UTF-8 Multi", &corpora.utf8_corpus, order, strat_name, strategy, None);
+            let row = bench_utf8(
+                "UTF-8 Multi",
+                &corpora.utf8_corpus,
+                order,
+                strat_name,
+                strategy,
+                None,
+            );
             print_row(&row);
             rows.push(row);
         }
@@ -190,9 +230,27 @@ fn main() {
     //    Demonstrates per-record compression where pre-trained Markov codecs beat deflate/bz2,
     //    and verifies LZ77 cost-aware matching incurs minimal overhead on tiny payloads.
     for &(strat_name, strategy, framing, frame_name, lz) in &[
-        ("Huffman", CodeStrategy::CanonicalHuffman, Framing::LengthDeclared, "LenDecl", None),
-        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Framing::LengthDeclared, "LenDecl", Some(Lz77Config::small_window(4096))),
-        ("GarsiaWachs", CodeStrategy::GarsiaWachs, Framing::EosDelimited, "EOS", None),
+        (
+            "Huffman",
+            CodeStrategy::CanonicalHuffman,
+            Framing::LengthDeclared,
+            "LenDecl",
+            None,
+        ),
+        (
+            "Huffman+LZ77",
+            CodeStrategy::CanonicalHuffman,
+            Framing::LengthDeclared,
+            "LenDecl",
+            Some(Lz77Config::small_window(4096)),
+        ),
+        (
+            "GarsiaWachs",
+            CodeStrategy::GarsiaWachs,
+            Framing::EosDelimited,
+            "EOS",
+            None,
+        ),
     ] {
         let row = bench_short_records_ecdc(
             "Short Keys (56B)",
@@ -207,10 +265,12 @@ fn main() {
         print_row(&row);
         rows.push(row);
     }
-    let short_def = bench_short_records_deflate("Short Keys (56B)", &corpora.short_records, "Deflate-L6", 6);
+    let short_def =
+        bench_short_records_deflate("Short Keys (56B)", &corpora.short_records, "Deflate-L6", 6);
     print_row(&short_def);
     rows.push(short_def);
-    let short_bz = bench_short_records_bzip2("Short Keys (56B)", &corpora.short_records, "Bzip2-L9", 9);
+    let short_bz =
+        bench_short_records_bzip2("Short Keys (56B)", &corpora.short_records, "Bzip2-L9", 9);
     print_row(&short_bz);
     rows.push(short_bz);
 
@@ -218,8 +278,16 @@ fn main() {
     for &(strat_name, strategy, lz) in &[
         ("Huffman", CodeStrategy::CanonicalHuffman, None),
         ("Range", CodeStrategy::Range, None),
-        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Some(Lz77Config::small_window(4096))),
-        ("Range+LZ77", CodeStrategy::Range, Some(Lz77Config::small_window(4096))),
+        (
+            "Huffman+LZ77",
+            CodeStrategy::CanonicalHuffman,
+            Some(Lz77Config::small_window(4096)),
+        ),
+        (
+            "Range+LZ77",
+            CodeStrategy::Range,
+            Some(Lz77Config::small_window(4096)),
+        ),
     ] {
         let row = bench_short_records_ecdc(
             "Small JSON 256B",
@@ -234,10 +302,20 @@ fn main() {
         print_row(&row);
         rows.push(row);
     }
-    let sjson_def = bench_short_records_deflate("Small JSON 256B", &corpora.small_json_records, "Deflate-L6", 6);
+    let sjson_def = bench_short_records_deflate(
+        "Small JSON 256B",
+        &corpora.small_json_records,
+        "Deflate-L6",
+        6,
+    );
     print_row(&sjson_def);
     rows.push(sjson_def);
-    let sjson_bz = bench_short_records_bzip2("Small JSON 256B", &corpora.small_json_records, "Bzip2-L9", 9);
+    let sjson_bz = bench_short_records_bzip2(
+        "Small JSON 256B",
+        &corpora.small_json_records,
+        "Bzip2-L9",
+        9,
+    );
     print_row(&sjson_bz);
     rows.push(sjson_bz);
 
@@ -245,9 +323,21 @@ fn main() {
     for &(strat_name, strategy, lz) in &[
         ("Huffman", CodeStrategy::CanonicalHuffman, None),
         ("Range", CodeStrategy::Range, None),
-        ("Huffman+LZ77", CodeStrategy::CanonicalHuffman, Some(Lz77Config::default())),
-        ("Huff+LZ77-Fast", CodeStrategy::CanonicalHuffman, Some(Lz77Config::fast())),
-        ("Range+LZ77", CodeStrategy::Range, Some(Lz77Config::default())),
+        (
+            "Huffman+LZ77",
+            CodeStrategy::CanonicalHuffman,
+            Some(Lz77Config::default()),
+        ),
+        (
+            "Huff+LZ77-Fast",
+            CodeStrategy::CanonicalHuffman,
+            Some(Lz77Config::fast()),
+        ),
+        (
+            "Range+LZ77",
+            CodeStrategy::Range,
+            Some(Lz77Config::default()),
+        ),
     ] {
         let row = bench_bytes(
             "Large JSON 512K",
@@ -277,7 +367,13 @@ fn main() {
             ("Huffman", CodeStrategy::CanonicalHuffman),
             ("GarsiaWachs", CodeStrategy::GarsiaWachs),
         ] {
-            let row = bench_bpe_tokens("BPE Tokens", &corpora.bpe_source, order, strat_name, strategy);
+            let row = bench_bpe_tokens(
+                "BPE Tokens",
+                &corpora.bpe_source,
+                order,
+                strat_name,
+                strategy,
+            );
             print_row(&row);
             rows.push(row);
         }
@@ -291,7 +387,10 @@ fn main() {
     fs::write(&json_path, render_json(&rows)).expect("write results.json");
     fs::write(&html_path, render_html(&rows)).expect("write index.html");
 
-    println!("\nBenchmark suite complete ({} configurations).", rows.len());
+    println!(
+        "\nBenchmark suite complete ({} configurations).",
+        rows.len()
+    );
     println!("HTML report: {}", html_path.display());
     println!("JSON data:   {}", json_path.display());
 }
@@ -322,7 +421,13 @@ with zero heap allocations on the hot path.\n";
     english.truncate(65536);
 
     let mut json_logs = Vec::with_capacity(65536);
-    let paths = ["/api/v1/items", "/api/v1/users", "/api/v1/search", "/api/v1/health", "/api/v1/metrics"];
+    let paths = [
+        "/api/v1/items",
+        "/api/v1/users",
+        "/api/v1/search",
+        "/api/v1/health",
+        "/api/v1/metrics",
+    ];
     let methods = ["GET", "POST", "GET", "GET", "PUT"];
     let statuses = [200, 200, 200, 201, 204, 404, 500];
     let mut seq = 0usize;
@@ -360,8 +465,15 @@ with zero heap allocations on the hot path.\n";
     }
 
     // 512 realistic ~56-byte database/URL keys compressed independently
-    let domains = ["api.example.com", "cdn.example.org", "db.internal.net", "auth.service.io"];
-    let resources = ["users", "orders", "sessions", "invoices", "events", "tokens"];
+    let domains = [
+        "api.example.com",
+        "cdn.example.org",
+        "db.internal.net",
+        "auth.service.io",
+    ];
+    let resources = [
+        "users", "orders", "sessions", "invoices", "events", "tokens",
+    ];
     let mut short_records = Vec::with_capacity(512);
     for i in 0..512usize {
         let key = format!(
@@ -632,7 +744,9 @@ fn bench_short_records_ecdc(
             let d = codec.decode_bytes_eos(&enc_buf[..n]).unwrap();
             assert_eq!(d.as_slice(), r.as_slice());
         } else {
-            codec.decode_bytes_into_exact(&enc_buf[..n], &mut dec_buf[..r.len()]).unwrap();
+            codec
+                .decode_bytes_into_exact(&enc_buf[..n], &mut dec_buf[..r.len()])
+                .unwrap();
             assert_eq!(&dec_buf[..r.len()], r.as_slice());
         }
     }
@@ -659,7 +773,9 @@ fn bench_short_records_ecdc(
                 let d = codec.decode_bytes_eos(e).unwrap();
                 std::hint::black_box(d);
             } else {
-                codec.decode_bytes_into_exact(e, &mut dec_buf[..r.len()]).unwrap();
+                codec
+                    .decode_bytes_into_exact(e, &mut dec_buf[..r.len()])
+                    .unwrap();
                 std::hint::black_box(&dec_buf[..r.len()]);
             }
         }

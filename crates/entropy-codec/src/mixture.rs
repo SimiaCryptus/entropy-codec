@@ -53,20 +53,15 @@ pub const DEFAULT_TEMPERATURE: f64 = 1.0;
 pub const DEFAULT_DECAY: f64 = 0.96;
 
 /// Entropy coder engine used for the mixed predictive distribution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MixtureCoder {
     /// Uses `Arithmetic` if all constituent codecs use `CodeStrategy::Arithmetic`, otherwise `Range`.
+    #[default]
     Auto,
     /// Byte-renormalizing carry-propagating range coder (fast).
     Range,
     /// Bit-renormalizing arithmetic coder (minimal flush overhead).
     Arithmetic,
-}
-
-impl Default for MixtureCoder {
-    fn default() -> Self {
-        MixtureCoder::Auto
-    }
 }
 
 /// Configuration for [`ThermoMixedCodec`].
@@ -400,10 +395,9 @@ fn alphabets_compatible(a: AlphabetKind, b: AlphabetKind) -> bool {
     match (a, b) {
         (AlphabetKind::Bytes, AlphabetKind::Bytes) => true,
         (AlphabetKind::Utf8, AlphabetKind::Utf8) => true,
-        (
-            AlphabetKind::Tokens { vocab_size: va },
-            AlphabetKind::Tokens { vocab_size: vb },
-        ) => va == vb,
+        (AlphabetKind::Tokens { vocab_size: va }, AlphabetKind::Tokens { vocab_size: vb }) => {
+            va == vb
+        }
         (AlphabetKind::Words { .. }, AlphabetKind::Words { .. }) => true,
         _ => false,
     }
@@ -773,10 +767,7 @@ impl ThermoMixedCodec {
     /// - Share a compatible input [`AlphabetKind`] (`Bytes`, `Utf8`, `Tokens` with equal
     ///   `vocab_size`, or `Words`).
     /// - Use `CodeStrategy::Arithmetic` or `CodeStrategy::Range` (without LZ77).
-    pub fn new(
-        codecs: Vec<CompiledCodec>,
-        config: ThermoMixConfig,
-    ) -> Result<Self, CodecError> {
+    pub fn new(codecs: Vec<CompiledCodec>, config: ThermoMixConfig) -> Result<Self, CodecError> {
         if codecs.len() < 2 {
             return Err(CodecError::InvalidConfig(
                 "ThermoMixedCodec requires at least 2 codecs",
@@ -824,7 +815,10 @@ impl ThermoMixedCodec {
             MixtureCoder::Range => ResolvedCoder::Range,
             MixtureCoder::Arithmetic => ResolvedCoder::Arithmetic,
             MixtureCoder::Auto => {
-                if codecs.iter().all(|c| c.strategy == CodeStrategy::Arithmetic) {
+                if codecs
+                    .iter()
+                    .all(|c| c.strategy == CodeStrategy::Arithmetic)
+                {
                     ResolvedCoder::Arithmetic
                 } else {
                     ResolvedCoder::Range
@@ -1047,8 +1041,11 @@ impl ThermoMixedCodec {
             let sym = b as u32;
             for ci in 0..k {
                 let st = &codec_arith_states(&self.codecs[ci])[states[ci] as usize];
-                let (bits_c, next_st) =
-                    st.symbol_surprisal(sym, AlphabetKind::Bytes, &self.codecs[ci].single_sym_states)?;
+                let (bits_c, next_st) = st.symbol_surprisal(
+                    sym,
+                    AlphabetKind::Bytes,
+                    &self.codecs[ci].single_sym_states,
+                )?;
                 single_bits[ci] += bits_c;
                 energies[ci] = decay * energies[ci] + bits_c * core::f64::consts::LN_2;
                 states[ci] = next_st;
@@ -1136,8 +1133,11 @@ impl ThermoMixedCodec {
             let sym = b as u32;
             for ci in 0..k {
                 let st = &codec_arith_states(&self.codecs[ci])[states[ci] as usize];
-                let (bits_c, next_st) =
-                    st.symbol_surprisal(sym, AlphabetKind::Bytes, &self.codecs[ci].single_sym_states)?;
+                let (bits_c, next_st) = st.symbol_surprisal(
+                    sym,
+                    AlphabetKind::Bytes,
+                    &self.codecs[ci].single_sym_states,
+                )?;
                 energies[ci] = decay * energies[ci] + bits_c * core::f64::consts::LN_2;
                 states[ci] = next_st;
             }
@@ -1518,7 +1518,9 @@ impl ThermoMixedCodec {
         f: F,
     ) -> Result<(Vec<u8>, (f64, Vec<f64>, Vec<f64>, Vec<f64>, f64)), CodecError>
     where
-        F: FnOnce(&mut dyn ThermoSymEncoder) -> Result<(f64, Vec<f64>, Vec<f64>, Vec<f64>, f64), CodecError>,
+        F: FnOnce(
+            &mut dyn ThermoSymEncoder,
+        ) -> Result<(f64, Vec<f64>, Vec<f64>, Vec<f64>, f64), CodecError>,
     {
         match self.coder {
             ResolvedCoder::Range => {
@@ -1943,11 +1945,10 @@ mod tests {
         // Fewer than 2 codecs
         assert!(ThermoMixedCodec::new(vec![c_range.clone()], ThermoMixConfig::default()).is_err());
         // Prefix-free codec rejected
-        assert!(ThermoMixedCodec::new(
-            vec![c_range.clone(), c_huff],
-            ThermoMixConfig::default()
-        )
-        .is_err());
+        assert!(
+            ThermoMixedCodec::new(vec![c_range.clone(), c_huff], ThermoMixConfig::default())
+                .is_err()
+        );
         // Invalid temperature / decay
         assert!(ThermoMixedCodec::new(
             vec![c_range.clone(), c_range.clone()],
@@ -1990,7 +1991,8 @@ mod tests {
     fn binary_thermo_mix_beats_single_codecs_on_mixed_regime() {
         let prose = b"The quick brown fox jumps over the lazy dog. Entropy coding compresses \
                       natural language prose efficiently by exploiting statistical structure. ";
-        let json = br#"{"id":1042,"status":"ok","items":[{"k":"alpha","v":123},{"k":"beta","v":456}]} "#;
+        let json =
+            br#"{"id":1042,"status":"ok","items":[{"k":"alpha","v":123},{"k":"beta","v":456}]} "#;
 
         for strategy in [CodeStrategy::Range, CodeStrategy::Arithmetic] {
             let c_prose = train_bytes_codec(prose, strategy, 2);
@@ -2137,8 +2139,11 @@ mod tests {
             tr.feed_str(s);
             let m = tr.build().unwrap();
             utf8_codecs.push(
-                CompiledCodec::compile(&m, CodecConfig::range().with_framing(Framing::EosDelimited))
-                    .unwrap(),
+                CompiledCodec::compile(
+                    &m,
+                    CodecConfig::range().with_framing(Framing::EosDelimited),
+                )
+                .unwrap(),
             );
         }
         let mix_u8 = ThermoMixedCodec::new(

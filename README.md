@@ -1,6 +1,12 @@
 # entropy-codec (`ecdc`)
 
-**Compressive mapping between prefix-free codes** powered by $n$-gram Markov models — written in pure, zero-dependency Rust with a `#![no_std]` core library, C-ABI linkable library, `ecdc` CLI, and an HTML + ES6 Studio UI (native server or static WebAssembly).
+[![CI](https://github.com/acharneski/entropy-codec/actions/workflows/ci.yml/badge.svg)](https://github.com/acharneski/entropy-codec/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE)
+[![Live Studio](https://img.shields.io/badge/live-ecdc.cognotik.com-38bdf8.svg)](https://ecdc.cognotik.com/)
+
+**Compressive mapping between prefix-free codes** powered by $n$-gram Markov models — written in pure, zero-dependency Rust with a `#![no_std]` core library, C-ABI linkable library, `ecdc` CLI, and an offline-capable HTML + ES6 Studio PWA (native server or static WebAssembly).
+
+> Looking for a non-technical overview and walkthrough of the web Studio? See [COGNOTIK.md](COGNOTIK.md) or try it live at [ecdc.cognotik.com](https://ecdc.cognotik.com/).
 
 ## Highlights
 
@@ -31,6 +37,9 @@ entropy-codec/
 │   └── entropy-codec-wasm/     # Zero-dep WebAssembly module for static web hosting
 ├── web/                        # HTML + ES6 Studio UI (auto-detects native server or WASM)
 ├── docs/
+│   ├── model.md                # Mathematical model, Markov state machine & coding algorithms
+│   ├── format.md               # Binary & wire format index (.ecdc, .ecar, .ecic, .sfx, SortedBase64)
+│   ├── embedding.md            # Host integration guide (WASM, C-ABI FFI, Rust #![no_std])
 │   ├── composable-architecture.md # Composable strategy slots, implementations & research notes
 │   ├── use-cases.md            # Practical & research use cases with empirical results
 │   ├── architecture.md         # Math, algorithms, LZ77, decode tables & .ecdc format spec
@@ -318,6 +327,10 @@ Selected results (`--release`, Linux x86\_64):
 
 ## Documentation
 
+- [Model & Algorithm Specification](docs/model.md) — Formal mathematical model, Markov transitions, Huffman/Garsia-Wachs/Gilbert-Moore/Arithmetic/Range algorithms, and sort-preservation proof
+- [Data & File Format Specification](docs/format.md) — `.ecdc` (v1–v3), `.ecar`, `.ecic`, `.sfx`, and `SortedBase64` wire formats
+- [Embedding & Host Integration Guide](docs/embedding.md) — WebAssembly (`ecdc.wasm` + `wasm-bridge.js`), C-ABI FFI, and Rust `#![no_std]` integration
+- [End-User Portal Overview](COGNOTIK.md) — Non-developer walkthrough of the Studio, Wiki Explorer, and Codec Library
 - [Composable Strategy Architecture & Research Reference](docs/composable-architecture.md)
 - [Use Cases & Applied Research Guide](docs/use-cases.md)
 - [Low-Level Architecture, Algorithms & `.ecdc` Wire Format](docs/architecture.md)

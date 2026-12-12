@@ -334,9 +334,7 @@ impl CodecRestrictions {
                 "conflicting restrictions: --sortable cannot be combined with forced --interleave",
             ));
         }
-        if self.allow_interleave == Some(true)
-            && self.is_family_banned(CodecFamily::Interleaved)
-        {
+        if self.allow_interleave == Some(true) && self.is_family_banned(CodecFamily::Interleaved) {
             return Err(CodecError::InvalidConfig(
                 "conflicting restrictions: --interleave cannot be combined with banned interleaved family / --fast",
             ));
@@ -626,9 +624,7 @@ mod tests {
         let r_fast_sort = r_fast.clone().with_sortable(true);
         assert!(r_fast_sort.validate().is_ok());
         assert_eq!(
-            r_fast_sort
-                .downgrade_strategy(CodeStrategy::Range)
-                .unwrap(),
+            r_fast_sort.downgrade_strategy(CodeStrategy::Range).unwrap(),
             CodeStrategy::GarsiaWachs
         );
 

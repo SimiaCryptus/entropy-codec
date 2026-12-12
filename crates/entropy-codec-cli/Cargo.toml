@@ -16,3 +16,6 @@ path = "src/bin/ecar.rs"
 
 [dependencies]
 entropy-codec = { path = "../entropy-codec" }
+
+[lints]
+workspace = true

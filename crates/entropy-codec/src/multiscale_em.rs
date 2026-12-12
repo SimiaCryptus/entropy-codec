@@ -537,8 +537,13 @@ pub fn train_multiscale_codecs_bytes(
 
     // Lightweight n=2 scorer for equal-scale outlier seeding
     let scorer_slices: Vec<&[u8]> = non_empty.iter().copied().take(64).collect();
-    let scorer =
-        train_compiled_on_slices(&scorer_slices, lang_order.min(2), 256, 256 * 1024, &fast_cfg)?;
+    let scorer = train_compiled_on_slices(
+        &scorer_slices,
+        lang_order.min(2),
+        256,
+        256 * 1024,
+        &fast_cfg,
+    )?;
 
     let mut scorer_bpb: Vec<(usize, f64)> = non_empty
         .iter()
@@ -1116,8 +1121,7 @@ pub fn train_multiscale_codecs_bytes(
             }
         }
 
-        let avg_bpb_after_p3 =
-            best_t123_bits.iter().sum::<f64>() / total_raw_bytes.max(1) as f64;
+        let avg_bpb_after_p3 = best_t123_bits.iter().sum::<f64>() / total_raw_bytes.max(1) as f64;
         neural_report = Some(MultiscalePhaseReport {
             tier: MultiscaleTier::Neural,
             initial_seeds: trained_cnt,

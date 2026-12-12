@@ -3,20 +3,24 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0f17" />
   <title>ecdc — Entropy Codec Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header>
+  <header class="topbar">
     <div class="brand">
+      <img src="./favicon.svg" alt="" width="28" height="28" class="brand-icon" />
       <div>
         <h1><a href="./" id="brand-home-link" style="color:inherit;text-decoration:none">ecdc &middot; Entropy Codec Studio</a></h1>
         <div class="subtitle">Compressive Markov Prefix-Free Code Mapping</div>
       </div>
       <span id="backend-badge" class="badge">Connecting…</span>
+      <a class="portal-link" href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer" aria-label="All Cognotik Tools">Cognotik Tools &#8599;</a>
     </div>
     <div class="header-actions">
       <nav class="mode-nav" aria-label="Application modes">
@@ -33,6 +37,20 @@
         <button class="btn" id="btn-import-ecdc">Import .ecdc</button>
         <button class="btn" id="btn-export-ecdc" disabled>Export .ecdc</button>
         <button class="btn" id="btn-export-bpe" hidden>Export .bpe</button>
+      </div>
+      <div class="utility-actions">
+        <details class="docs-menu" id="docs-menu">
+          <summary class="btn" aria-label="Documentation and demos">Docs &#9662;</summary>
+          <div class="docs-dropdown" role="menu">
+            <a role="menuitem" href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Narrated Demo Series &#8599;</a>
+            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/model.md" target="_blank" rel="noopener noreferrer">Model &amp; Algorithms &#8599;</a>
+            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/format.md" target="_blank" rel="noopener noreferrer">File Formats (.ecdc / .ecar) &#8599;</a>
+            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/embedding.md" target="_blank" rel="noopener noreferrer">Embedding (WASM / C / Rust) &#8599;</a>
+            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/cli.md" target="_blank" rel="noopener noreferrer">CLI Reference &#8599;</a>
+          </div>
+        </details>
+        <button type="button" class="btn" id="btn-install-pwa" hidden>Install App</button>
+        <button type="button" class="btn" id="btn-about" aria-haspopup="dialog" title="About &amp; Diagnostics">About</button>
       </div>
     </div>
   </header>
@@ -766,6 +784,59 @@ zebra</textarea>
     </section>
     </div>
   </main>
+
+  <dialog id="about-dialog" class="about-modal" aria-labelledby="about-dialog-title">
+    <div class="about-body">
+      <div class="about-header">
+        <div class="about-identity">
+          <img src="./favicon.svg" alt="" width="36" height="36" class="brand-icon" />
+          <div>
+            <h2 id="about-dialog-title">Entropy Codec Studio</h2>
+            <div class="about-meta">v0.1.0 &middot; MIT OR Apache-2.0</div>
+          </div>
+        </div>
+        <button type="button" class="btn about-close" id="btn-about-close" aria-label="Close About dialog">&times;</button>
+      </div>
+
+      <p class="about-summary">
+        Train custom <em>n</em>-gram Markov prefix-free codecs, inspect per-symbol surprisal heatmaps, verify sort-preserving alphabetic codes, and browse <code>.ecar</code> archives directly in your browser.
+      </p>
+
+      <div class="about-privacy">
+        <strong>Privacy &amp; Local-First:</strong> Runs 100% locally in your browser via WebAssembly (or optional local native <code>ecdc ui</code> server). No user files or text are uploaded.
+      </div>
+
+      <div class="about-section">
+        <h3>Links</h3>
+        <div class="about-links">
+          <a href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer">Cognotik Tools Portal &#8599;</a>
+          <a href="https://tools.cognotik.com/companion/entropy-codec/" target="_blank" rel="noopener noreferrer">Companion Page &#8599;</a>
+          <a href="https://github.com/acharneski/entropy-codec" target="_blank" rel="noopener noreferrer">GitHub Repository &#8599;</a>
+          <a href="https://github.com/acharneski/entropy-codec/issues" target="_blank" rel="noopener noreferrer">Report an Issue &#8599;</a>
+          <a href="https://github.com/acharneski/entropy-codec/tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation &#8599;</a>
+          <a href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Demo Series &#8599;</a>
+        </div>
+      </div>
+
+      <div class="about-section">
+        <h3>Runtime &amp; Diagnostics</h3>
+        <div class="about-runtime-info" id="about-runtime-info">Backend: detecting…</div>
+        <div class="about-diag-controls">
+          <label class="about-log-label">
+            Log Level
+            <select id="about-log-level">
+              <option value="silent">silent</option>
+              <option value="error">error</option>
+              <option value="warn">warn</option>
+              <option value="info">info</option>
+              <option value="debug">debug</option>
+            </select>
+          </label>
+          <button type="button" class="btn primary" id="btn-copy-diagnostics">Copy Diagnostics</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast"></div>
   <script type="module" src="./app.js"></script>

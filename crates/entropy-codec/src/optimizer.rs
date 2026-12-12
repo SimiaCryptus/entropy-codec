@@ -213,7 +213,8 @@ impl InterleavedOptimizer {
         }
 
         // Stage 1: Candidate pre-filtering (M -> P)
-        let shortlist = prefilter_candidates(&initial_stats, &pca, config.shortlist_size.max(max_k));
+        let shortlist =
+            prefilter_candidates(&initial_stats, &pca, config.shortlist_size.max(max_k));
 
         // Stage 2: Subset selection (K = 2 exact pairwise; K >= 3 beam + 1-swap)
         let golomb_k_init = DEFAULT_LENGTH_GOLOMB_K;
@@ -354,8 +355,12 @@ impl InterleavedOptimizer {
         }
 
         // Stage 3: Ordering or Transition Table Estimation
-        let (initial_segs, _) =
-            viterbi_subset_cost_routed(&table.costs, &best_subset, golomb_k_init, config.routing_mode);
+        let (initial_segs, _) = viterbi_subset_cost_routed(
+            &table.costs,
+            &best_subset,
+            golomb_k_init,
+            config.routing_mode,
+        );
         let ordered_subset = if config.routing_mode.is_non_cyclic() {
             best_subset.clone()
         } else {
@@ -386,7 +391,11 @@ impl InterleavedOptimizer {
                         trans_counts[w[0].local_idx][w[1].local_idx] += 1;
                     }
                 }
-                Some(MuxTransitionTable::from_counts(k, &init_counts, &trans_counts))
+                Some(MuxTransitionTable::from_counts(
+                    k,
+                    &init_counts,
+                    &trans_counts,
+                ))
             }
             _ => None,
         };
@@ -410,12 +419,10 @@ impl InterleavedOptimizer {
 
         // Optional thermodynamic mixture comparison
         let mixture_bytes = if config.evaluate_mixture
-            && selected_codecs.iter().all(|c| {
-                matches!(
-                    c.strategy(),
-                    CodeStrategy::Range | CodeStrategy::Arithmetic
-                )
-            }) {
+            && selected_codecs
+                .iter()
+                .all(|c| matches!(c.strategy(), CodeStrategy::Range | CodeStrategy::Arithmetic))
+        {
             let mix_cfg = ThermoMixConfig::new().with_framing(config.framing);
             ThermoMixedCodec::new(selected_codecs, mix_cfg)
                 .ok()
@@ -450,7 +457,7 @@ impl InterleavedOptimizer {
         } else {
             0
         };
-        let meta_extra_bytes = (extra_bits + 7) / 8;
+        let meta_extra_bytes = extra_bits.div_ceil(8);
         if interleaved_bytes.saturating_add(meta_extra_bytes) < best_single_bytes {
             let net_savings_bytes = best_single_bytes as isize - interleaved_bytes as isize;
             Ok(OptimizationResult {
@@ -490,11 +497,7 @@ impl InterleavedOptimizer {
 // Stage 1: Candidate Pre-Filtering (Generalists + Specialists + PCA Diversity)
 // ---------------------------------------------------------------------------
 
-fn prefilter_candidates(
-    stats: &CodecBankStats,
-    pca: &PcaSummary,
-    limit: usize,
-) -> Vec<usize> {
+fn prefilter_candidates(stats: &CodecBankStats, pca: &PcaSummary, limit: usize) -> Vec<usize> {
     let m = stats.codecs.len();
     if m <= limit {
         return (0..m).collect();
@@ -523,7 +526,11 @@ fn prefilter_candidates(
         stats.codecs[b]
             .unique_win_bits
             .total_cmp(&stats.codecs[a].unique_win_bits)
-            .then_with(|| stats.codecs[b].oracle_wins.cmp(&stats.codecs[a].oracle_wins))
+            .then_with(|| {
+                stats.codecs[b]
+                    .oracle_wins
+                    .cmp(&stats.codecs[a].oracle_wins)
+            })
     });
     for &idx in by_unique.iter().take((limit / 3).max(2)) {
         add(idx);
@@ -564,11 +571,7 @@ struct Seg {
     len: usize,
 }
 
-fn viterbi_subset_cost(
-    all_costs: &[Vec<f64>],
-    subset: &[usize],
-    golomb_k: u8,
-) -> (Vec<Seg>, f64) {
+fn viterbi_subset_cost(all_costs: &[Vec<f64>], subset: &[usize], golomb_k: u8) -> (Vec<Seg>, f64) {
     viterbi_subset_cost_routed(all_costs, subset, golomb_k, InterleaveRoutingMode::Cyclic)
 }
 
@@ -861,8 +864,10 @@ mod tests {
     #[test]
     fn optimizer_selects_complementary_pair_and_beats_single_codec() {
         let prose = b"The quick brown fox jumps over the lazy dog in the quiet meadow. ".repeat(40);
-        let json = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n".repeat(40);
-        let rust = b"pub fn compute(x: usize, y: usize) -> Result<usize, Error> { Ok(x + y) }\n".repeat(40);
+        let json = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n"
+            .repeat(40);
+        let rust = b"pub fn compute(x: usize, y: usize) -> Result<usize, Error> { Ok(x + y) }\n"
+            .repeat(40);
         let noise: Vec<u8> = (0..2048).map(|i| ((i * 73 + 19) % 256) as u8).collect();
 
         let candidates = vec![
@@ -906,7 +911,8 @@ mod tests {
     #[test]
     fn orthogonal_lz77_interleaved_roundtrip_and_compression() {
         let prose = b"The quick brown fox jumps over the lazy dog in the quiet meadow. ".repeat(30);
-        let json = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n".repeat(30);
+        let json = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n"
+            .repeat(30);
         let c0 = train_range(&prose);
         let c1 = train_range(&json);
 
@@ -916,11 +922,8 @@ mod tests {
             doc.extend_from_slice(&json[..160]);
         }
 
-        let ic_plain = InterleavedCodec::new(
-            vec![c0.clone(), c1.clone()],
-            InterleavedConfig::new(),
-        )
-        .unwrap();
+        let ic_plain =
+            InterleavedCodec::new(vec![c0.clone(), c1.clone()], InterleavedConfig::new()).unwrap();
         let ic_lz77 = InterleavedCodec::new(
             vec![c0, c1],
             InterleavedConfig::new().with_lz77(Some(Lz77Config::default())),

@@ -64,8 +64,7 @@ pub(crate) fn exp_f32(x: f32) -> f32 {
     let p = 1.0
         + r * (1.0
             + r * (0.5
-                + r * (1.0 / 6.0
-                    + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+                + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
     // Multiply by 2^k via IEEE-754 exponent
     let exp_bits = ((k + 127).clamp(1, 254) as u32) << 23;
     p * f32::from_bits(exp_bits)
@@ -126,9 +125,10 @@ impl SplitMix64 {
 // ---------------------------------------------------------------------------
 
 /// Nonlinear activation function for the neural MLP layers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NeuralActivation {
     /// Fast sigmoid-approximated GELU: `x * sigmoid(1.702 * x)`.
+    #[default]
     Gelu,
     /// Rectified Linear Unit: `max(0, x)`.
     Relu,
@@ -136,12 +136,6 @@ pub enum NeuralActivation {
     Tanh,
     /// Sigmoid Linear Unit (Swish): `x * sigmoid(x)`.
     Silu,
-}
-
-impl Default for NeuralActivation {
-    fn default() -> Self {
-        NeuralActivation::Gelu
-    }
 }
 
 impl NeuralActivation {
@@ -381,12 +375,12 @@ impl NeuralConfig {
                 "neural hidden_dim must be in 8..=256",
             ));
         }
-        if self.attention_layers == 1 {
-            if !(1..=8).contains(&self.num_heads) || self.embed_dim % self.num_heads != 0 {
-                return Err(CodecError::InvalidConfig(
-                    "neural num_heads must be in 1..=8 and divide embed_dim",
-                ));
-            }
+        if self.attention_layers == 1
+            && (!(1..=8).contains(&self.num_heads) || self.embed_dim % self.num_heads != 0)
+        {
+            return Err(CodecError::InvalidConfig(
+                "neural num_heads must be in 1..=8 and divide embed_dim",
+            ));
         }
         if !(1e-5..=1.0).contains(&self.learning_rate) || !self.learning_rate.is_finite() {
             return Err(CodecError::InvalidConfig(
@@ -1055,8 +1049,16 @@ impl GradBuffers {
             attn_wk: vec![0.0; if has_attn { d * d } else { 0 }],
             attn_wv: vec![0.0; if has_attn { d * d } else { 0 }],
             attn_wo: vec![0.0; if has_attn { d * d } else { 0 }],
-            mlp_w: model.mlp_layers.iter().map(|l| vec![0.0; l.weight.len()]).collect(),
-            mlp_b: model.mlp_layers.iter().map(|l| vec![0.0; l.bias.len()]).collect(),
+            mlp_w: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.weight.len()])
+                .collect(),
+            mlp_b: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.bias.len()])
+                .collect(),
             lm_w: vec![0.0; model.lm_head.weight.len()],
             lm_b: vec![0.0; model.lm_head.bias.len()],
             d_logits: vec![0.0; v],
@@ -1138,10 +1140,26 @@ impl AdamState {
             v_attn_wv: vec![0.0; if has_attn { d * d } else { 0 }],
             m_attn_wo: vec![0.0; if has_attn { d * d } else { 0 }],
             v_attn_wo: vec![0.0; if has_attn { d * d } else { 0 }],
-            m_mlp_w: model.mlp_layers.iter().map(|l| vec![0.0; l.weight.len()]).collect(),
-            v_mlp_w: model.mlp_layers.iter().map(|l| vec![0.0; l.weight.len()]).collect(),
-            m_mlp_b: model.mlp_layers.iter().map(|l| vec![0.0; l.bias.len()]).collect(),
-            v_mlp_b: model.mlp_layers.iter().map(|l| vec![0.0; l.bias.len()]).collect(),
+            m_mlp_w: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.weight.len()])
+                .collect(),
+            v_mlp_w: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.weight.len()])
+                .collect(),
+            m_mlp_b: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.bias.len()])
+                .collect(),
+            v_mlp_b: model
+                .mlp_layers
+                .iter()
+                .map(|l| vec![0.0; l.bias.len()])
+                .collect(),
             m_lm_w: vec![0.0; model.lm_head.weight.len()],
             v_lm_w: vec![0.0; model.lm_head.weight.len()],
             m_lm_b: vec![0.0; model.lm_head.bias.len()],
@@ -1718,7 +1736,11 @@ pub(crate) fn train_neural_model(
             for &pos in &indices[batch_start..batch_end] {
                 for p in 0..c {
                     let back = c - p;
-                    ctx_buf[p] = if pos >= back { leaf_seq[pos - back] } else { bos };
+                    ctx_buf[p] = if pos >= back {
+                        leaf_seq[pos - back]
+                    } else {
+                        bos
+                    };
                 }
                 let target = leaf_seq[pos];
                 model.forward_probs(&ctx_buf, &mut ws);
@@ -1887,7 +1909,10 @@ pub(crate) fn encode_word_neural<S: ArithBitSink>(
     model.forward_cdf(ctx, ws);
     let total = (1u32 << model.cdf_bits) as f64;
     if let Some(sym) = dict.lookup(word) {
-        if let Ok(pos) = model.sparse_leaf_map.binary_search_by_key(&sym, |&(s, _)| s) {
+        if let Ok(pos) = model
+            .sparse_leaf_map
+            .binary_search_by_key(&sym, |&(s, _)| s)
+        {
             let idx = model.sparse_leaf_map[pos].1 as usize;
             let cum_low = ws.cdf[idx];
             let freq = ws.freqs[idx] as u32;
@@ -2000,7 +2025,10 @@ pub(crate) fn surprisal_word_neural(
     let total = (1u32 << model.cdf_bits) as f64;
     let dict_id = dict.lookup(word);
     if let Some(sym) = dict_id {
-        if let Ok(pos) = model.sparse_leaf_map.binary_search_by_key(&sym, |&(s, _)| s) {
+        if let Ok(pos) = model
+            .sparse_leaf_map
+            .binary_search_by_key(&sym, |&(s, _)| s)
+        {
             let idx = model.sparse_leaf_map[pos].1 as usize;
             let freq = ws.freqs[idx] as f64;
             push_ctx(ctx, idx);
@@ -2010,7 +2038,10 @@ pub(crate) fn surprisal_word_neural(
     let esc_idx = model.escape_leaf.ok_or(CodecError::InvalidCodeword)?;
     let freq = ws.freqs[esc_idx] as f64;
     push_ctx(ctx, esc_idx);
-    Ok((-log2_f64(freq / total) + (raw_word_bit_len(word) as f64), dict_id))
+    Ok((
+        -log2_f64(freq / total) + (raw_word_bit_len(word) as f64),
+        dict_id,
+    ))
 }
 
 #[cfg(test)]
@@ -2034,7 +2065,13 @@ mod tests {
         for &x in &[-4.0f32, -1.0, -0.1, 0.0, 0.1, 1.0, 4.0] {
             let t = tanh_f32(x);
             let expected = x.tanh();
-            assert!((t - expected).abs() < 1e-4, "tanh({}) = {}, expected {}", x, t, expected);
+            assert!(
+                (t - expected).abs() < 1e-4,
+                "tanh({}) = {}, expected {}",
+                x,
+                t,
+                expected
+            );
         }
     }
 
@@ -2076,7 +2113,9 @@ mod tests {
                 config: cfg.clone(),
                 leaves,
                 cdf_bits: 12,
-                token_emb: (0..((v + 1) * d)).map(|_| rng.next_signed_f32() * 0.3).collect(),
+                token_emb: (0..((v + 1) * d))
+                    .map(|_| rng.next_signed_f32() * 0.3)
+                    .collect(),
                 pos_emb: (0..(c * d)).map(|_| rng.next_signed_f32() * 0.3).collect(),
                 attention: if attention_layers == 1 {
                     Some(AttentionWeights::new(d, 2, &mut rng))
@@ -2128,16 +2167,70 @@ mod tests {
                 );
             };
 
-            check_param(&mut model, |m, i| &mut m.token_emb[i], 2 * d + 1, grads.token_emb[2 * d + 1], "token_emb");
-            check_param(&mut model, |m, i| &mut m.pos_emb[i], 1 * d + 2, grads.pos_emb[1 * d + 2], "pos_emb");
-            check_param(&mut model, |m, i| &mut m.mlp_layers[0].weight[i], 5, grads.mlp_w[0][5], "mlp0.w");
-            check_param(&mut model, |m, i| &mut m.lm_head.weight[i], 7, grads.lm_w[7], "lm_head.w");
+            check_param(
+                &mut model,
+                |m, i| &mut m.token_emb[i],
+                2 * d + 1,
+                grads.token_emb[2 * d + 1],
+                "token_emb",
+            );
+            check_param(
+                &mut model,
+                |m, i| &mut m.pos_emb[i],
+                d + 2,
+                grads.pos_emb[d + 2],
+                "pos_emb",
+            );
+            check_param(
+                &mut model,
+                |m, i| &mut m.mlp_layers[0].weight[i],
+                5,
+                grads.mlp_w[0][5],
+                "mlp0.w",
+            );
+            check_param(
+                &mut model,
+                |m, i| &mut m.lm_head.weight[i],
+                7,
+                grads.lm_w[7],
+                "lm_head.w",
+            );
             if attention_layers == 1 {
-                check_param(&mut model, |m, i| &mut m.attention.as_mut().unwrap().wq[i], 3, grads.attn_wq[3], "attn.wq");
-                check_param(&mut model, |m, i| &mut m.attention.as_mut().unwrap().wk[i], 5, grads.attn_wk[5], "attn.wk");
-                check_param(&mut model, |m, i| &mut m.attention.as_mut().unwrap().wv[i], 6, grads.attn_wv[6], "attn.wv");
-                check_param(&mut model, |m, i| &mut m.attention.as_mut().unwrap().wo[i], 2, grads.attn_wo[2], "attn.wo");
-                check_param(&mut model, |m, i| &mut m.attention.as_mut().unwrap().norm_gamma[i], 1, grads.attn_gamma[1], "attn.gamma");
+                check_param(
+                    &mut model,
+                    |m, i| &mut m.attention.as_mut().unwrap().wq[i],
+                    3,
+                    grads.attn_wq[3],
+                    "attn.wq",
+                );
+                check_param(
+                    &mut model,
+                    |m, i| &mut m.attention.as_mut().unwrap().wk[i],
+                    5,
+                    grads.attn_wk[5],
+                    "attn.wk",
+                );
+                check_param(
+                    &mut model,
+                    |m, i| &mut m.attention.as_mut().unwrap().wv[i],
+                    6,
+                    grads.attn_wv[6],
+                    "attn.wv",
+                );
+                check_param(
+                    &mut model,
+                    |m, i| &mut m.attention.as_mut().unwrap().wo[i],
+                    2,
+                    grads.attn_wo[2],
+                    "attn.wo",
+                );
+                check_param(
+                    &mut model,
+                    |m, i| &mut m.attention.as_mut().unwrap().norm_gamma[i],
+                    1,
+                    grads.attn_gamma[1],
+                    "attn.gamma",
+                );
             }
         }
     }
@@ -2161,7 +2254,8 @@ mod tests {
                        North America contains the United States and Canada. ";
         let mut cfg = NeuralConfig::small_attention();
         cfg.epochs = 4;
-        let codec_f32 = CompiledCodec::train_neural_bytes(corpus, cfg, Framing::EosDelimited).unwrap();
+        let codec_f32 =
+            CompiledCodec::train_neural_bytes(corpus, cfg, Framing::EosDelimited).unwrap();
         let bytes_f32 = codec_f32.to_bytes();
 
         let codec_q8 = codec_f32.clone().quantize_neural_int8().unwrap();

@@ -243,9 +243,9 @@ impl BitLengthHistogram {
         const PLOT_H: usize = HEIGHT - MARGIN_TOP - MARGIN_BOTTOM;
 
         let mut out = String::with_capacity(2048);
-        let _ = write!(
+        let _ = writeln!(
             out,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {WIDTH} {HEIGHT}\" width=\"{WIDTH}\" height=\"{HEIGHT}\" role=\"img\" aria-label=\"Encoded token bit-length histogram\">\n"
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {WIDTH} {HEIGHT}\" width=\"{WIDTH}\" height=\"{HEIGHT}\" role=\"img\" aria-label=\"Encoded token bit-length histogram\">"
         );
         out.push_str(
             "  <defs>\n\
@@ -316,9 +316,15 @@ impl BitLengthHistogram {
 
         // Bars
         let slot_w = (PLOT_W as f64) / (n as f64);
-        let raw_bar_w = (slot_w * 0.72).min(48.0).max(2.0);
+        let raw_bar_w = (slot_w * 0.72).clamp(2.0, 48.0);
         let show_value_labels = n <= 20;
-        let label_stride = if n <= 20 { 1 } else if n <= 40 { 2 } else { 4 };
+        let label_stride = if n <= 20 {
+            1
+        } else if n <= 40 {
+            2
+        } else {
+            4
+        };
 
         for (i, &(bits, count)) in display.iter().enumerate() {
             let cx = (MARGIN_LEFT as f64) + ((i as f64) + 0.5) * slot_w;

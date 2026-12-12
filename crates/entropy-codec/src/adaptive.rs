@@ -1,10 +1,10 @@
-use alloc::vec;
-use alloc::vec::Vec;
 use crate::analysis::{analyze_bytes, log2_f64, CodecMetrics};
 use crate::arith::{BitArithDecoder, BitArithEncoder};
 use crate::bits::BitWriter;
 use crate::error::CodecError;
 use crate::histogram::BitLengthHistogram;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Configuration for the streaming adaptive arithmetic coder (Phase 3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

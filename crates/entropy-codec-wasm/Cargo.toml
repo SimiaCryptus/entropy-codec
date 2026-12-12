@@ -11,3 +11,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 entropy-codec = { path = "../entropy-codec", default-features = false }
+
+[lints.clippy]
+missing_safety_doc = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"

@@ -124,7 +124,7 @@ pub fn decode_varint(buf: &[u8]) -> Result<(u64, usize), CodecError> {
 /// holding `entry_count` entries (accounting for the 12-byte header and executable bitset).
 #[inline]
 pub fn index_block_max_payload(entry_count: usize) -> usize {
-    let bitset_len = (entry_count + 7) / 8;
+    let bitset_len = entry_count.div_ceil(8);
     ECAR_INDEX_BLOCK_SIZE.saturating_sub(ECAR_INDEX_BLOCK_HEADER_LEN + bitset_len)
 }
 
@@ -381,7 +381,7 @@ pub fn pack_index_block_bytes(
     block[8..10].copy_from_slice(&(entry_count as u16).to_le_bytes());
     block[10..12].copy_from_slice(&(encoded_payload.len() as u16).to_le_bytes());
 
-    let bitset_len = (entry_count + 7) / 8;
+    let bitset_len = entry_count.div_ceil(8);
     for (i, &exec) in exec_flags.iter().enumerate() {
         if exec {
             block[ECAR_INDEX_BLOCK_HEADER_LEN + (i / 8)] |= 1u8 << (i % 8);
@@ -406,11 +406,13 @@ pub fn decode_index_block(
     let entry_count = u16::from_le_bytes([block[8], block[9]]) as usize;
     let payload_len = u16::from_le_bytes([block[10], block[11]]) as usize;
 
-    let bitset_len = (entry_count + 7) / 8;
+    let bitset_len = entry_count.div_ceil(8);
     let payload_start = ECAR_INDEX_BLOCK_HEADER_LEN + bitset_len;
     let payload_end = payload_start
         .checked_add(payload_len)
-        .ok_or(CodecError::InvalidFormat("ECAR v2 index block length overflow"))?;
+        .ok_or(CodecError::InvalidFormat(
+            "ECAR v2 index block length overflow",
+        ))?;
     if payload_end > ECAR_INDEX_BLOCK_SIZE {
         return Err(CodecError::InvalidFormat(
             "ECAR v2 index block payload exceeds 1 KiB block size",
@@ -705,8 +707,7 @@ pub fn pack_archive_entries_v2_with_codec(
 
         let new_count = pending_names.len() + 1;
         let max_payload = index_block_max_payload(new_count);
-        let conservative_est =
-            last_encoded.len() + (unencoded_raw_bytes + name.len() + 1) * 4 + 32;
+        let conservative_est = last_encoded.len() + (unencoded_raw_bytes + name.len() + 1) * 4 + 32;
 
         if new_count > u16::MAX as usize || conservative_est > max_payload {
             let trial = encode_index_names_payload(name_codec, &pending_names, Some(name))?;
@@ -841,12 +842,15 @@ impl<'a, W: std::io::Write + std::io::Seek> EcarV2StreamWriter<'a, W> {
             return Ok(());
         }
         if self.last_encoded_count < self.pending_names.len() {
-            self.last_encoded = encode_index_names_payload(self.name_codec, &self.pending_names, None)
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
+            self.last_encoded =
+                encode_index_names_payload(self.name_codec, &self.pending_names, None).map_err(
+                    |e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()),
+                )?;
             self.last_encoded_count = self.pending_names.len();
         }
-        let block = pack_index_block_bytes(next_block_offset, &self.pending_exec, &self.last_encoded)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
+        let block =
+            pack_index_block_bytes(next_block_offset, &self.pending_exec, &self.last_encoded)
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
 
         let end_pos = self.writer.stream_position()?;
         self.writer.seek(std::io::SeekFrom::Start(block_offset))?;
@@ -1140,7 +1144,11 @@ mod tests {
     fn ecar_v2_stream_writer_matches_in_memory() {
         let mut owned: Vec<(String, Vec<u8>, bool)> = Vec::new();
         for i in 0..600usize {
-            let name = format!("dir/sub_{}/article_entry_{i:04}_section_{:x}.sfx", i % 11, i * 2654435761 % 65536);
+            let name = format!(
+                "dir/sub_{}/article_entry_{i:04}_section_{:x}.sfx",
+                i % 11,
+                i * 2654435761 % 65536
+            );
             let data = format!("data-block-{i}").into_bytes();
             owned.push((name, data, i % 2 == 0));
         }

@@ -1,7 +1,7 @@
-use alloc::vec;
-use alloc::vec::Vec;
 use crate::alphabet::bits_needed;
 use crate::error::CodecError;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Default deterministic seed for `CodeStrategy::FuzzyHuffman` when no explicit seed is provided.
 pub const DEFAULT_FUZZY_SEED: u64 = 0x5F37_59DF_CAFE_BABEu64;
@@ -157,9 +157,7 @@ impl Codebook {
 
         let codewords = match strategy {
             CodeStrategy::CanonicalHuffman => build_canonical_huffman(weighted_leaves, max_len),
-            CodeStrategy::FuzzyHuffman => {
-                build_fuzzy_huffman(weighted_leaves, max_len, fuzzy_seed)
-            }
+            CodeStrategy::FuzzyHuffman => build_fuzzy_huffman(weighted_leaves, max_len, fuzzy_seed),
             CodeStrategy::GilbertMoore => build_gilbert_moore(weighted_leaves, max_len),
             CodeStrategy::GarsiaWachs => build_garsia_wachs(weighted_leaves, max_len),
             CodeStrategy::Arithmetic | CodeStrategy::Range | CodeStrategy::Neural => {
@@ -171,7 +169,7 @@ impl Codebook {
 
         let entries = weighted_leaves
             .iter()
-            .zip(codewords.into_iter())
+            .zip(codewords)
             .map(|(&(leaf, _), cw)| (leaf, cw))
             .collect();
 
@@ -195,7 +193,7 @@ impl Codebook {
         let codewords = assign_fuzzy_codewords(&lengths, seed);
         let entries = leaf_lengths
             .iter()
-            .zip(codewords.into_iter())
+            .zip(codewords)
             .map(|(&(leaf, _), cw)| (leaf, cw))
             .collect();
         Ok(Self {
@@ -217,7 +215,7 @@ impl Codebook {
         let codewords = assign_canonical_codewords(&lengths);
         let entries = leaf_lengths
             .iter()
-            .zip(codewords.into_iter())
+            .zip(codewords)
             .map(|(&(leaf, _), cw)| (leaf, cw))
             .collect();
         Ok(Self {
@@ -241,7 +239,7 @@ impl Codebook {
         let codewords = assign_alphabetic_codewords_from_depths(&lengths)?;
         let entries = leaf_lengths
             .iter()
-            .zip(codewords.into_iter())
+            .zip(codewords)
             .map(|(&(leaf, _), cw)| (leaf, cw))
             .collect();
         Ok(Self {
@@ -314,11 +312,7 @@ pub fn assign_fuzzy_codewords(lengths: &[u8], seed: u64) -> Vec<Codeword> {
             }
             let mut bits = 0u32;
             for d in 0..cw.len {
-                let prefix = if d == 0 {
-                    0
-                } else {
-                    cw.bits >> (cw.len - d)
-                };
+                let prefix = if d == 0 { 0 } else { cw.bits >> (cw.len - d) };
                 let orig_bit = (cw.bits >> (cw.len - 1 - d)) & 1;
                 let flip = fuzzy_flip_bit(seed, d, prefix);
                 bits = (bits << 1) | (orig_bit ^ flip);
@@ -408,11 +402,7 @@ pub fn package_merge_lengths(weighted_leaves: &[(CodeLeaf, u64)], max_len: u8) -
 /// Assigns canonical Huffman MSB-first codewords from a slice of bit lengths.
 pub fn assign_canonical_codewords(lengths: &[u8]) -> Vec<Codeword> {
     let n = lengths.len();
-    let mut order: Vec<(u8, usize)> = lengths
-        .iter()
-        .enumerate()
-        .map(|(i, &l)| (l, i))
-        .collect();
+    let mut order: Vec<(u8, usize)> = lengths.iter().enumerate().map(|(i, &l)| (l, i)).collect();
     order.sort_unstable();
 
     let mut out = vec![Codeword::default(); n];
@@ -709,8 +699,10 @@ mod tests {
             w = w.saturating_mul(2);
         }
         let canon = Codebook::build(&leaves, CodeStrategy::CanonicalHuffman, 8).unwrap();
-        let fuzzy_a = Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 12345).unwrap();
-        let fuzzy_b = Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 67890).unwrap();
+        let fuzzy_a =
+            Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 12345).unwrap();
+        let fuzzy_b =
+            Codebook::build_with_seed(&leaves, CodeStrategy::FuzzyHuffman, 8, 67890).unwrap();
 
         let cws_a: Vec<Codeword> = fuzzy_a.entries.iter().map(|&(_, cw)| cw).collect();
         let cws_b: Vec<Codeword> = fuzzy_b.entries.iter().map(|&(_, cw)| cw).collect();
@@ -726,7 +718,11 @@ mod tests {
 
         // Bit patterns differ from canonical and across seeds
         assert_ne!(
-            canon.entries.iter().map(|&(_, c)| c.bits).collect::<Vec<_>>(),
+            canon
+                .entries
+                .iter()
+                .map(|&(_, c)| c.bits)
+                .collect::<Vec<_>>(),
             cws_a.iter().map(|c| c.bits).collect::<Vec<_>>()
         );
         assert_ne!(
@@ -735,11 +731,8 @@ mod tests {
         );
 
         // Reconstruction from (leaf, len) + seed is exact
-        let leaf_lens: Vec<(CodeLeaf, u8)> = fuzzy_a
-            .entries
-            .iter()
-            .map(|&(l, cw)| (l, cw.len))
-            .collect();
+        let leaf_lens: Vec<(CodeLeaf, u8)> =
+            fuzzy_a.entries.iter().map(|&(l, cw)| (l, cw.len)).collect();
         let rebuilt = Codebook::from_fuzzy_lengths(&leaf_lens, 8, 12345).unwrap();
         assert_eq!(fuzzy_a.entries, rebuilt.entries);
     }

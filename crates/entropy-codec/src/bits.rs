@@ -1,5 +1,5 @@
-use alloc::vec::Vec;
 use crate::error::CodecError;
+use alloc::vec::Vec;
 
 /// MSB-first 64-bit buffered bit writer targeting a growable `Vec<u8>`.
 #[derive(Debug, Clone)]
@@ -250,7 +250,7 @@ impl<'a> BitReader<'a> {
     /// If fewer than `n` bits remain, the missing low bits are zero-padded.
     #[inline]
     pub fn peek_bits(&mut self, n: u8) -> u32 {
-        debug_assert!(n >= 1 && n <= 32);
+        debug_assert!((1..=32).contains(&n));
         if self.bits < n as u32 {
             self.refill();
         }

@@ -1,8 +1,8 @@
+use crate::bits::{BitReader, BitWriter, SliceBitWriter};
+use crate::error::CodecError;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
-use crate::bits::{BitReader, BitWriter, SliceBitWriter};
-use crate::error::CodecError;
 
 /// Identifies the built-in alphabet/source encoding of a codec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,11 +123,8 @@ pub trait PrefixCode {
     fn encode_symbol(&self, sym: u32, out: &mut BitWriter) -> Result<(), CodecError>;
 
     /// Encodes one symbol into a zero-allocation `SliceBitWriter`.
-    fn encode_symbol_slice(
-        &self,
-        sym: u32,
-        out: &mut SliceBitWriter<'_>,
-    ) -> Result<(), CodecError>;
+    fn encode_symbol_slice(&self, sym: u32, out: &mut SliceBitWriter<'_>)
+        -> Result<(), CodecError>;
 
     /// Decodes the next symbol from `inp`. Returns `Ok(None)` cleanly if `inp` is exhausted at a symbol boundary.
     fn decode_symbol(&self, inp: &mut BitReader<'_>) -> Result<Option<u32>, CodecError>;
@@ -413,9 +410,7 @@ impl ByteBpeTokenizer {
             for w in seq.windows(2) {
                 *pair_counts.entry((w[0], w[1])).or_insert(0) += 1;
             }
-            let best = pair_counts
-                .into_iter()
-                .max_by_key(|&(_, count)| count);
+            let best = pair_counts.into_iter().max_by_key(|&(_, count)| count);
             let Some(((a, b), count)) = best else {
                 break;
             };
@@ -451,7 +446,9 @@ impl ByteBpeTokenizer {
         let mut vocab: Vec<Vec<u8>> = (0..=255u8).map(|b| alloc::vec![b]).collect();
         for &(a, b) in merges {
             if (a as usize) >= vocab.len() || (b as usize) >= vocab.len() {
-                return Err(CodecError::InvalidConfig("BPE merge references unknown token ID"));
+                return Err(CodecError::InvalidConfig(
+                    "BPE merge references unknown token ID",
+                ));
             }
             let mut bytes = vocab[a as usize].clone();
             bytes.extend_from_slice(&vocab[b as usize]);
@@ -544,7 +541,9 @@ impl StaticPrefixCode {
 
         for &(sym, bits, len) in entries {
             if len == 0 || len > 32 {
-                return Err(CodecError::InvalidConfig("codeword length must be in 1..=32"));
+                return Err(CodecError::InvalidConfig(
+                    "codeword length must be in 1..=32",
+                ));
             }
             if encode_map.insert(sym, (bits, len)).is_some() {
                 return Err(CodecError::InvalidConfig("duplicate symbol in static code"));
@@ -957,7 +956,11 @@ mod tests {
 
             // Verify every non-final word is strictly in prefix-free set W^k D | W^32
             for w in words.iter().take(words.len().saturating_sub(1)) {
-                assert!(is_prefix_free_word(w), "non-final word {:?} not prefix-free", w);
+                assert!(
+                    is_prefix_free_word(w),
+                    "non-final word {:?} not prefix-free",
+                    w
+                );
             }
 
             // Round-trip raw word bit framing

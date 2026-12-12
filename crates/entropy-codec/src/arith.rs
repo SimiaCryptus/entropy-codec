@@ -1,5 +1,3 @@
-use alloc::vec;
-use alloc::vec::Vec;
 use crate::alphabet::{
     bits_needed, is_delim_byte, is_prefix_free_word, raw_word_bit_len, AlphabetKind,
     WordDictionary, MAX_WORD_LEN,
@@ -9,6 +7,8 @@ use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::code::CodeLeaf;
 use crate::error::CodecError;
 use crate::lz77::{decode_match_params, encode_match_params, Lz77Config, LzBitSink, LzBitSource};
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Default CDF quantization precision in bits (`total = 1 << 14 = 16384`).
 pub const DEFAULT_CDF_BITS: u8 = 14;
@@ -102,7 +102,10 @@ impl ArithmeticState {
     #[inline]
     pub(crate) fn find_interval(&self, sym: u32) -> Option<ArithIntervalEntry> {
         let idx = self.intervals.partition_point(|iv| iv.end < sym);
-        if idx < self.intervals.len() && self.intervals[idx].start <= sym && sym <= self.intervals[idx].end {
+        if idx < self.intervals.len()
+            && self.intervals[idx].start <= sym
+            && sym <= self.intervals[idx].end
+        {
             Some(self.intervals[idx])
         } else {
             None
@@ -134,7 +137,9 @@ impl ArithmeticState {
             return Ok((bits, e.next_state));
         }
         if !self.intervals.is_empty() {
-            let iv = self.find_interval(sym).ok_or(CodecError::InvalidSymbol(sym))?;
+            let iv = self
+                .find_interval(sym)
+                .ok_or(CodecError::InvalidSymbol(sym))?;
             let next = self.next_state_for(sym, single_sym_states);
             let bits = -log2_f64((iv.freq as f64) / total) + (iv.offset_bits as f64);
             return Ok((bits, next));
@@ -294,7 +299,9 @@ pub(crate) fn build_arithmetic_state(
     alphabet: AlphabetKind,
 ) -> Result<ArithmeticState, CodecError> {
     if leaves.len() != freqs.len() || leaves.is_empty() {
-        return Err(CodecError::InvalidFormat("mismatched leaves and frequencies"));
+        return Err(CodecError::InvalidFormat(
+            "mismatched leaves and frequencies",
+        ));
     }
     if !(MIN_CDF_BITS..=MAX_CDF_BITS).contains(&cdf_bits) {
         return Err(CodecError::InvalidFormat("invalid cdf_bits"));
@@ -305,7 +312,9 @@ pub(crate) fn build_arithmetic_state(
     cdf.push(0);
     for &f in &freqs {
         if f == 0 {
-            return Err(CodecError::InvalidFormat("zero frequency in arithmetic CDF"));
+            return Err(CodecError::InvalidFormat(
+                "zero frequency in arithmetic CDF",
+            ));
         }
         acc = acc
             .checked_add(f as u32)
@@ -932,7 +941,9 @@ pub(crate) fn encode_symbol_bit_arith<S: ArithBitSink>(
         return Ok(-log2_f64((e.freq as f64) / total));
     }
     if !st.intervals.is_empty() {
-        let iv = st.find_interval(sym).ok_or(CodecError::InvalidSymbol(sym))?;
+        let iv = st
+            .find_interval(sym)
+            .ok_or(CodecError::InvalidSymbol(sym))?;
         enc.encode_pow2(iv.cum_low as u32, iv.freq as u32, st.cdf_bits, sink)?;
         enc.encode_uniform_bits(sym - iv.start, iv.offset_bits, sink)?;
         *state = st.next_state_for(sym, single_sym_states);
@@ -1030,7 +1041,9 @@ pub(crate) fn encode_symbol_range<S: RangeByteSink>(
         return Ok(-log2_f64((e.freq as f64) / total));
     }
     if !st.intervals.is_empty() {
-        let iv = st.find_interval(sym).ok_or(CodecError::InvalidSymbol(sym))?;
+        let iv = st
+            .find_interval(sym)
+            .ok_or(CodecError::InvalidSymbol(sym))?;
         enc.encode_pow2(iv.cum_low as u32, iv.freq as u32, st.cdf_bits, sink)?;
         enc.encode_uniform_bits(sym - iv.start, iv.offset_bits, sink)?;
         *state = st.next_state_for(sym, single_sym_states);
@@ -1284,7 +1297,6 @@ pub(crate) fn decode_word_range(
         CodeLeaf::Interval { .. } | CodeLeaf::Match => Err(CodecError::InvalidCodeword),
     }
 }
-
 
 #[derive(Debug)]
 pub(crate) enum DecodedArithSym {
@@ -1748,8 +1760,7 @@ pub(crate) fn encode_symbol_range_overlay<S: RangeByteSink>(
         }
     }
 
-    let sym_bits =
-        encode_symbol_range(states, single_sym_states, alphabet, state, sym, enc, sink)?;
+    let sym_bits = encode_symbol_range(states, single_sym_states, alphabet, state, sym, enc, sink)?;
     overlay.observe_byte(sym as u8, static_freq, st_total);
     Ok(sym_bits)
 }

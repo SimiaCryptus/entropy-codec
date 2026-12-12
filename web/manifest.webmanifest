@@ -1,0 +1,44 @@
+{
+  "name": "Entropy Codec Studio",
+  "short_name": "ecdc Studio",
+  "description": "Train custom n-gram Markov prefix-free codecs, inspect surprisal heatmaps, verify sort-preserving codes, and pack .ecar archives locally in WebAssembly.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "file_handlers": [
+    {
+      "action": "./#workbench",
+      "accept": {
+        "application/octet-stream": [".ecdc", ".ecar", ".ecic"]
+      }
+    }
+  ],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

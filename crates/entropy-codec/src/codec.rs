@@ -1,6 +1,3 @@
-use alloc::string::String;
-use alloc::vec;
-use alloc::vec::Vec;
 use crate::alphabet::{
     bits_needed, decode_raw_word_bits, encode_raw_word_bits, raw_word_bit_len, AlphabetKind,
     PrefixCode, WordDictionary, WordSlices,
@@ -29,20 +26,18 @@ use crate::neural::{
     encode_word_neural, surprisal_symbol_neural, surprisal_word_neural, train_neural_model,
     NeuralConfig, NeuralModel,
 };
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Framing strategy for encoded bitstreams.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Framing {
     /// Caller declares/stores the symbol count (default for library API; zero EOS overhead).
+    #[default]
     LengthDeclared,
     /// Codec reserves an `EOS` sentinel codeword (default for `ecdc` CLI; self-delimiting).
     EosDelimited,
-}
-
-impl Default for Framing {
-    fn default() -> Self {
-        Framing::LengthDeclared
-    }
 }
 
 /// Configuration for compiling a `MarkovModel` into a `CompiledCodec`.
@@ -296,7 +291,12 @@ impl CompiledCodec {
         let _ = leaves;
         // Translate OOV_WORD_SYM -> dict.vocab_size() (lookup_symbol maps unknown sym to Escape)
         let model = train_neural_model(alphabet, include_eos, &syms, &config)?;
-        Ok(Self::from_neural_model(alphabet, framing, Some(dict), model))
+        Ok(Self::from_neural_model(
+            alphabet,
+            framing,
+            Some(dict),
+            model,
+        ))
     }
 
     pub(crate) fn from_neural_model(
@@ -555,8 +555,12 @@ impl CompiledCodec {
             }
 
             let state_seed = mix_fuzzy_seed(config.fuzzy_seed, state_idx as u64);
-            let codebook =
-                Codebook::build_with_seed(&leaves, config.strategy, config.max_code_len, state_seed)?;
+            let codebook = Codebook::build_with_seed(
+                &leaves,
+                config.strategy,
+                config.max_code_len,
+                state_seed,
+            )?;
             let transitions: Vec<(u32, u32)> =
                 st.transitions.iter().map(|(&s, &t)| (s, t)).collect();
 
@@ -716,8 +720,7 @@ impl CompiledCodec {
 
     /// Enables or disables the per-document resettable adaptive overlay (Range + Bytes only).
     pub fn with_local_overlay(mut self, enabled: bool) -> Result<Self, CodecError> {
-        if enabled
-            && (self.strategy != CodeStrategy::Range || self.alphabet != AlphabetKind::Bytes)
+        if enabled && (self.strategy != CodeStrategy::Range || self.alphabet != AlphabetKind::Bytes)
         {
             return Err(CodecError::InvalidConfig(
                 "local adaptive overlay requires CodeStrategy::Range and AlphabetKind::Bytes",
@@ -858,10 +861,9 @@ impl CompiledCodec {
         state: u32,
         word: &[u8],
     ) -> Result<(f64, u32, Option<u32>), CodecError> {
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         match &self.backend {
             CodecBackend::Prefix(states) => {
                 let st = &states[state as usize];
@@ -885,8 +887,7 @@ impl CompiledCodec {
             CodecBackend::Neural(model) => {
                 let mut ctx = vec![model.bos_id(); model.config.context_len];
                 let mut ws = model.new_workspace();
-                let (bits, dict_id) =
-                    surprisal_word_neural(model, dict, &mut ctx, &mut ws, word)?;
+                let (bits, dict_id) = surprisal_word_neural(model, dict, &mut ctx, &mut ws, word)?;
                 Ok((bits, 0, dict_id))
             }
         }
@@ -978,10 +979,9 @@ impl CompiledCodec {
         if with_eos && self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut state = 0u32;
         let mut word_count = 0usize;
 
@@ -1111,10 +1111,9 @@ impl CompiledCodec {
         if let Some(lz) = self.lz77 {
             return self.decode_words_lz77_exact(input, expected_words, lz);
         }
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut out = Vec::with_capacity(expected_words * 5);
         let mut state = 0u32;
         match &self.backend {
@@ -1183,10 +1182,9 @@ impl CompiledCodec {
         if self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut out = Vec::with_capacity(input.len() * 2);
         let mut state = 0u32;
         match &self.backend {
@@ -1229,8 +1227,7 @@ impl CompiledCodec {
                 let mut dec = BitArithDecoder::new(input);
                 let mut ctx = vec![model.bos_id(); model.config.context_len];
                 let mut ws = model.new_workspace();
-                while let Some(word) =
-                    decode_word_neural(model, dict, &mut ctx, &mut ws, &mut dec)?
+                while let Some(word) = decode_word_neural(model, dict, &mut ctx, &mut ws, &mut dec)?
                 {
                     out.extend_from_slice(&word);
                 }
@@ -1248,10 +1245,9 @@ impl CompiledCodec {
         }
         let mut hist = BitLengthHistogram::new();
         if let CodecBackend::Neural(model) = &self.backend {
-            let dict = self
-                .word_dict
-                .as_ref()
-                .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+            let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+                "codec does not have a word dictionary",
+            ))?;
             let mut ctx = vec![model.bos_id(); model.config.context_len];
             let mut ws = model.new_workspace();
             for word in WordSlices::new(input) {
@@ -1507,8 +1503,7 @@ impl CompiledCodec {
             }
             CodecBackend::Arithmetic(states) => match self.strategy {
                 CodeStrategy::Arithmetic => {
-                    let mut writer =
-                        BitWriter::with_capacity(cap_hint + if with_eos { 4 } else { 4 });
+                    let mut writer = BitWriter::with_capacity(cap_hint + 4);
                     let mut enc = BitArithEncoder::new();
                     for sym in iter {
                         let bits = encode_symbol_bit_arith(
@@ -1713,11 +1708,7 @@ impl CompiledCodec {
     }
 
     /// Zero-allocation decode of exactly `out.len()` bytes into `out`.
-    pub fn decode_bytes_into_exact(
-        &self,
-        input: &[u8],
-        out: &mut [u8],
-    ) -> Result<(), CodecError> {
+    pub fn decode_bytes_into_exact(&self, input: &[u8], out: &mut [u8]) -> Result<(), CodecError> {
         if let Some(lz) = self.lz77 {
             return self.decode_bytes_lz77_into_exact(input, out, lz);
         }
@@ -1793,11 +1784,7 @@ impl CompiledCodec {
     }
 
     /// Decodes exactly `count` symbols from a length-declared bitstream.
-    pub fn decode_symbols_exact(
-        &self,
-        input: &[u8],
-        count: usize,
-    ) -> Result<Vec<u32>, CodecError> {
+    pub fn decode_symbols_exact(&self, input: &[u8], count: usize) -> Result<Vec<u32>, CodecError> {
         if let Some(lz) = self.lz77 {
             return self.decode_syms_lz77_exact(input, count, lz);
         }
@@ -1871,11 +1858,7 @@ impl CompiledCodec {
     }
 
     /// Decodes exactly `char_count` Unicode scalar values into a `String`.
-    pub fn decode_str_exact(
-        &self,
-        input: &[u8],
-        char_count: usize,
-    ) -> Result<String, CodecError> {
+    pub fn decode_str_exact(&self, input: &[u8], char_count: usize) -> Result<String, CodecError> {
         let syms = self.decode_symbols_exact(input, char_count)?;
         let mut s = String::with_capacity(char_count);
         for cp in syms {
@@ -1895,11 +1878,7 @@ impl CompiledCodec {
     }
 
     /// Zero-allocation EOS-delimited byte encode into a caller-provided slice.
-    pub fn encode_bytes_into_eos(
-        &self,
-        input: &[u8],
-        out: &mut [u8],
-    ) -> Result<usize, CodecError> {
+    pub fn encode_bytes_into_eos(&self, input: &[u8], out: &mut [u8]) -> Result<usize, CodecError> {
         self.encode_bytes_slice_impl(input, out, true)
     }
 
@@ -2107,7 +2086,12 @@ impl CompiledCodec {
         let out = if let Some(lz) = self.lz77 {
             self.encode_syms_lz77_vec(symbols, lz, false, Some(&mut hist))?
         } else {
-            self.encode_iter_vec(symbols.iter().copied(), symbols.len(), false, Some(&mut hist))?
+            self.encode_iter_vec(
+                symbols.iter().copied(),
+                symbols.len(),
+                false,
+                Some(&mut hist),
+            )?
         };
         Ok((out, hist))
     }
@@ -2121,7 +2105,12 @@ impl CompiledCodec {
         let out = if let Some(lz) = self.lz77 {
             self.encode_syms_lz77_vec(symbols, lz, true, Some(&mut hist))?
         } else {
-            self.encode_iter_vec(symbols.iter().copied(), symbols.len(), true, Some(&mut hist))?
+            self.encode_iter_vec(
+                symbols.iter().copied(),
+                symbols.len(),
+                true,
+                Some(&mut hist),
+            )?
         };
         Ok((out, hist))
     }
@@ -2178,7 +2167,8 @@ impl CompiledCodec {
             let mut ctx = vec![model.bos_id(); model.config.context_len];
             let mut ws = model.new_workspace();
             for &b in input {
-                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, b as u32)?;
+                let bits =
+                    surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, b as u32)?;
                 hist.record_fractional(bits);
             }
             return Ok(hist);
@@ -2250,7 +2240,8 @@ impl CompiledCodec {
             let mut ctx = vec![model.bos_id(); model.config.context_len];
             let mut ws = model.new_workspace();
             for ch in text.chars() {
-                let bits = surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, ch as u32)?;
+                let bits =
+                    surprisal_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, ch as u32)?;
                 hist.record_fractional(bits);
             }
             return Ok(hist);
@@ -2453,8 +2444,7 @@ impl CompiledCodec {
                     }
                     match decode_symbol_neural(model, self.alphabet, &mut ctx, &mut ws, &mut dec) {
                         Ok(Some(sym)) => {
-                            if self.alphabet == AlphabetKind::Utf8
-                                && char::from_u32(sym).is_none()
+                            if self.alphabet == AlphabetKind::Utf8 && char::from_u32(sym).is_none()
                             {
                                 continue;
                             }
@@ -2477,7 +2467,7 @@ impl CompiledCodec {
             }
         };
 
-        let used_bytes = (bits_consumed + 7) / 8;
+        let used_bytes = bits_consumed.div_ceil(8);
         Ok(GeneratedOutput {
             symbols,
             random_bytes: random_bytes[..used_bytes.min(random_bytes.len())].to_vec(),
@@ -2647,7 +2637,8 @@ fn build_compiled_state(
     let mut intervals: Vec<IntervalEntry> = Vec::new();
 
     // Build flat (cw, action) list for decode table construction
-    let mut decode_items: Vec<(Codeword, DecodeAction)> = Vec::with_capacity(codebook.entries.len());
+    let mut decode_items: Vec<(Codeword, DecodeAction)> =
+        Vec::with_capacity(codebook.entries.len());
 
     for &(leaf, cw) in &codebook.entries {
         match leaf {
@@ -2770,7 +2761,6 @@ fn build_decode_level(
     table
 }
 
-
 enum PrefixLzSym {
     Symbol(u32),
     Eos,
@@ -2796,7 +2786,9 @@ impl CompiledCodec {
             CodecBackend::Arithmetic(states) => {
                 let st = &states[state as usize];
                 let (_, freq) = st.lz_match.ok_or(CodecError::InvalidCodeword)?;
-                Ok(-crate::analysis::log2_f64((freq as f64) / (st.total() as f64)))
+                Ok(-crate::analysis::log2_f64(
+                    (freq as f64) / (st.total() as f64),
+                ))
             }
             CodecBackend::Neural(_) => Err(CodecError::InvalidConfig(
                 "LZ77 is not supported on neural codecs",
@@ -2873,7 +2865,12 @@ impl CompiledCodec {
     }
 
     #[inline]
-    pub(crate) fn advance_state_words(&self, state: &mut u32, dict: &WordDictionary, words: &[&[u8]]) {
+    pub(crate) fn advance_state_words(
+        &self,
+        state: &mut u32,
+        dict: &WordDictionary,
+        words: &[&[u8]],
+    ) {
         if self.order == 0 {
             return;
         }
@@ -2908,8 +2905,8 @@ impl CompiledCodec {
         distance: usize,
         cfg: &Lz77Config,
     ) -> Result<bool, CodecError> {
-        let match_cost =
-            self.match_leaf_bits(start_state)? + match_params_bit_len(slice.len(), distance, cfg) as f64;
+        let match_cost = self.match_leaf_bits(start_state)?
+            + match_params_bit_len(slice.len(), distance, cfg) as f64;
         let mut st_id = start_state;
         let mut lit_cost = 0.0f64;
         match &self.backend {
@@ -2957,8 +2954,8 @@ impl CompiledCodec {
         distance: usize,
         cfg: &Lz77Config,
     ) -> Result<bool, CodecError> {
-        let match_cost =
-            self.match_leaf_bits(start_state)? + match_params_bit_len(slice.len(), distance, cfg) as f64;
+        let match_cost = self.match_leaf_bits(start_state)?
+            + match_params_bit_len(slice.len(), distance, cfg) as f64;
         let mut st_id = start_state;
         let mut lit_cost = 0.0f64;
         for &sym in slice {
@@ -2980,8 +2977,8 @@ impl CompiledCodec {
         distance: usize,
         cfg: &Lz77Config,
     ) -> Result<bool, CodecError> {
-        let match_cost =
-            self.match_leaf_bits(start_state)? + match_params_bit_len(slice.len(), distance, cfg) as f64;
+        let match_cost = self.match_leaf_bits(start_state)?
+            + match_params_bit_len(slice.len(), distance, cfg) as f64;
         let mut st_id = start_state;
         let mut lit_cost = 0.0f64;
         for &word in slice {
@@ -3115,7 +3112,8 @@ impl CompiledCodec {
 
         match &self.backend {
             CodecBackend::Prefix(states) => {
-                let mut writer = BitWriter::with_capacity(input.len() + if with_eos { 4 } else { 2 });
+                let mut writer =
+                    BitWriter::with_capacity(input.len() + if with_eos { 4 } else { 2 });
                 let mut pos = 0usize;
                 let mut pending: Option<(usize, usize)> = None;
                 while pos < input.len() {
@@ -3124,7 +3122,12 @@ impl CompiledCodec {
                         None => matcher.find_and_insert(pos),
                     };
                     if let Some((dist, len)) = cand {
-                        if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                        if self.is_match_profitable_bytes(
+                            state,
+                            &input[pos..pos + len],
+                            dist,
+                            &cfg,
+                        )? {
                             let mut lazy_probed = false;
                             if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                 lazy_probed = true;
@@ -3194,7 +3197,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_bytes(
+                                state,
+                                &input[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                     lazy_probed = true;
@@ -3278,7 +3286,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_bytes(
+                                state,
+                                &input[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                     lazy_probed = true;
@@ -3417,7 +3430,12 @@ impl CompiledCodec {
                         None => matcher.find_and_insert(pos),
                     };
                     if let Some((dist, len)) = cand {
-                        if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                        if self.is_match_profitable_bytes(
+                            state,
+                            &input[pos..pos + len],
+                            dist,
+                            &cfg,
+                        )? {
                             let mut lazy_probed = false;
                             if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                 lazy_probed = true;
@@ -3447,7 +3465,12 @@ impl CompiledCodec {
                             continue;
                         }
                     }
-                    self.encode_one_prefix_slice(states, &mut state, input[pos] as u32, &mut writer)?;
+                    self.encode_one_prefix_slice(
+                        states,
+                        &mut state,
+                        input[pos] as u32,
+                        &mut writer,
+                    )?;
                     pos += 1;
                 }
                 if with_eos {
@@ -3470,7 +3493,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_bytes(
+                                state,
+                                &input[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                     lazy_probed = true;
@@ -3542,7 +3570,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_bytes(state, &input[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_bytes(
+                                state,
+                                &input[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= input.len() {
                                     lazy_probed = true;
@@ -3706,7 +3739,8 @@ impl CompiledCodec {
                             }
                             DecodedArithSym::Eos => return Err(CodecError::UnexpectedEof),
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > pos + dlen || pos + length > out_len {
+                                if distance == 0 || distance > pos + dlen || pos + length > out_len
+                                {
                                     return Err(CodecError::InvalidCodeword);
                                 }
                                 for k in 0..length {
@@ -3761,7 +3795,8 @@ impl CompiledCodec {
                             }
                             DecodedArithSym::Eos => return Err(CodecError::UnexpectedEof),
                             DecodedArithSym::Match { length, distance } => {
-                                if distance == 0 || distance > pos + dlen || pos + length > out_len {
+                                if distance == 0 || distance > pos + dlen || pos + length > out_len
+                                {
                                     return Err(CodecError::InvalidCodeword);
                                 }
                                 for k in 0..length {
@@ -3950,7 +3985,8 @@ impl CompiledCodec {
 
         match &self.backend {
             CodecBackend::Prefix(states) => {
-                let mut writer = BitWriter::with_capacity(syms.len() + if with_eos { 4 } else { 2 });
+                let mut writer =
+                    BitWriter::with_capacity(syms.len() + if with_eos { 4 } else { 2 });
                 let mut pos = 0usize;
                 let mut pending: Option<(usize, usize)> = None;
                 while pos < syms.len() {
@@ -3959,7 +3995,12 @@ impl CompiledCodec {
                         None => matcher.find_and_insert(pos),
                     };
                     if let Some((dist, len)) = cand {
-                        if self.is_match_profitable_syms(state, &syms[pos..pos + len], dist, &cfg)? {
+                        if self.is_match_profitable_syms(
+                            state,
+                            &syms[pos..pos + len],
+                            dist,
+                            &cfg,
+                        )? {
                             let mut lazy_probed = false;
                             if cfg.lazy_match && pos + 1 + min_m <= syms.len() {
                                 lazy_probed = true;
@@ -4025,7 +4066,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_syms(state, &syms[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_syms(
+                                state,
+                                &syms[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= syms.len() {
                                     lazy_probed = true;
@@ -4104,7 +4150,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_syms(state, &syms[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_syms(
+                                state,
+                                &syms[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= syms.len() {
                                     lazy_probed = true;
@@ -4129,13 +4180,7 @@ impl CompiledCodec {
                                     }
                                 }
                                 let mbits = encode_match_range(
-                                    states,
-                                    state,
-                                    len,
-                                    dist,
-                                    &cfg,
-                                    &mut enc,
-                                    &mut out,
+                                    states, state, len, dist, &cfg, &mut enc, &mut out,
                                 )?;
                                 if let Some(ref mut h) = hist {
                                     let amort = mbits / (len as f64);
@@ -4282,11 +4327,7 @@ impl CompiledCodec {
         Ok(out)
     }
 
-    fn decode_syms_lz77_eos(
-        &self,
-        input: &[u8],
-        cfg: Lz77Config,
-    ) -> Result<Vec<u32>, CodecError> {
+    fn decode_syms_lz77_eos(&self, input: &[u8], cfg: Lz77Config) -> Result<Vec<u32>, CodecError> {
         if self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
@@ -4390,15 +4431,15 @@ impl CompiledCodec {
         if with_eos && self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let words: Vec<&[u8]> = WordSlices::new(input).collect();
         let word_count = words.len();
 
         // Assign exact equality IDs to each word slice (in-vocab ID or unique OOV ID)
-        let mut oov_map: alloc::collections::BTreeMap<&[u8], u32> = alloc::collections::BTreeMap::new();
+        let mut oov_map: alloc::collections::BTreeMap<&[u8], u32> =
+            alloc::collections::BTreeMap::new();
         let mut next_oov = dict.vocab_size();
         let mut word_ids = Vec::with_capacity(word_count);
         for &w in &words {
@@ -4430,7 +4471,12 @@ impl CompiledCodec {
                         None => matcher.find_and_insert(pos),
                     };
                     if let Some((dist, len)) = cand {
-                        if self.is_match_profitable_words(state, &words[pos..pos + len], dist, &cfg)? {
+                        if self.is_match_profitable_words(
+                            state,
+                            &words[pos..pos + len],
+                            dist,
+                            &cfg,
+                        )? {
                             let mut lazy_probed = false;
                             if cfg.lazy_match && pos + 1 + min_m <= word_count {
                                 lazy_probed = true;
@@ -4502,7 +4548,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_words(state, &words[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_words(
+                                state,
+                                &words[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= word_count {
                                     lazy_probed = true;
@@ -4581,7 +4632,12 @@ impl CompiledCodec {
                             None => matcher.find_and_insert(pos),
                         };
                         if let Some((dist, len)) = cand {
-                            if self.is_match_profitable_words(state, &words[pos..pos + len], dist, &cfg)? {
+                            if self.is_match_profitable_words(
+                                state,
+                                &words[pos..pos + len],
+                                dist,
+                                &cfg,
+                            )? {
                                 let mut lazy_probed = false;
                                 if cfg.lazy_match && pos + 1 + min_m <= word_count {
                                     lazy_probed = true;
@@ -4606,13 +4662,7 @@ impl CompiledCodec {
                                     }
                                 }
                                 let mbits = encode_match_range(
-                                    states,
-                                    state,
-                                    len,
-                                    dist,
-                                    &cfg,
-                                    &mut enc,
-                                    &mut out,
+                                    states, state, len, dist, &cfg, &mut enc, &mut out,
                                 )?;
                                 if let Some(ref mut h) = hist {
                                     let amort = mbits / (len as f64);
@@ -4666,10 +4716,9 @@ impl CompiledCodec {
         expected_words: usize,
         cfg: Lz77Config,
     ) -> Result<Vec<u8>, CodecError> {
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut decoded_words: Vec<Vec<u8>> = Vec::with_capacity(expected_words);
         let mut out = Vec::with_capacity(expected_words * 5);
         let mut state = 0u32;
@@ -4688,7 +4737,10 @@ impl CompiledCodec {
                     out.extend_from_slice(&w);
                     decoded_words.push(w);
                 }
-                let refs: Vec<&[u8]> = decoded_words[start..].iter().map(|v| v.as_slice()).collect();
+                let refs: Vec<&[u8]> = decoded_words[start..]
+                    .iter()
+                    .map(|v| v.as_slice())
+                    .collect();
                 self.advance_state_words(&mut state, dict, &refs);
             }};
         }
@@ -4697,7 +4749,13 @@ impl CompiledCodec {
             CodecBackend::Prefix(states) => {
                 let mut reader = BitReader::new(input);
                 while decoded_words.len() < expected_words {
-                    match self.decode_one_word_prefix_lz77(states, dict, &cfg, &mut state, &mut reader)? {
+                    match self.decode_one_word_prefix_lz77(
+                        states,
+                        dict,
+                        &cfg,
+                        &mut state,
+                        &mut reader,
+                    )? {
                         PrefixLzWord::Word(w) => {
                             out.extend_from_slice(&w);
                             decoded_words.push(w);
@@ -4765,18 +4823,13 @@ impl CompiledCodec {
         Ok(out)
     }
 
-    fn decode_words_lz77_eos(
-        &self,
-        input: &[u8],
-        cfg: Lz77Config,
-    ) -> Result<Vec<u8>, CodecError> {
+    fn decode_words_lz77_eos(&self, input: &[u8], cfg: Lz77Config) -> Result<Vec<u8>, CodecError> {
         if self.framing != Framing::EosDelimited {
             return Err(CodecError::FramingMismatch);
         }
-        let dict = self
-            .word_dict
-            .as_ref()
-            .ok_or(CodecError::InvalidConfig("codec does not have a word dictionary"))?;
+        let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+            "codec does not have a word dictionary",
+        ))?;
         let mut decoded_words: Vec<Vec<u8>> = Vec::new();
         let mut out = Vec::with_capacity(input.len() * 2);
         let mut state = 0u32;
@@ -4792,7 +4845,10 @@ impl CompiledCodec {
                     out.extend_from_slice(&w);
                     decoded_words.push(w);
                 }
-                let refs: Vec<&[u8]> = decoded_words[start..].iter().map(|v| v.as_slice()).collect();
+                let refs: Vec<&[u8]> = decoded_words[start..]
+                    .iter()
+                    .map(|v| v.as_slice())
+                    .collect();
                 self.advance_state_words(&mut state, dict, &refs);
             }};
         }
@@ -4801,7 +4857,13 @@ impl CompiledCodec {
             CodecBackend::Prefix(states) => {
                 let mut reader = BitReader::new(input);
                 loop {
-                    match self.decode_one_word_prefix_lz77(states, dict, &cfg, &mut state, &mut reader)? {
+                    match self.decode_one_word_prefix_lz77(
+                        states,
+                        dict,
+                        &cfg,
+                        &mut state,
+                        &mut reader,
+                    )? {
                         PrefixLzWord::Word(w) => {
                             out.extend_from_slice(&w);
                             decoded_words.push(w);
@@ -4903,8 +4965,8 @@ impl CompiledCodec {
                             }
                         }
                     }
-                    let mbits = self.match_leaf_bits(state)?
-                        + match_params_bit_len(len, dist, &cfg) as f64;
+                    let mbits =
+                        self.match_leaf_bits(state)? + match_params_bit_len(len, dist, &cfg) as f64;
                     let amort = mbits / (len as f64);
                     for k in 0..len {
                         out.push((pos + k, syms[pos + k], state, amort));

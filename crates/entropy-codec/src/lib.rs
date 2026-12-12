@@ -46,9 +46,8 @@ pub use alphabet::{
 };
 pub use analysis::{
     analyze_bytes, analyze_symbols, evaluate_codec_bytes, evaluate_codec_symbols,
-    evaluate_codec_words, kl_divergence_bytes, trace_surprisal, trace_word_surprisal,
-    CodecMetrics, CorpusStats, SurprisalEntry, SurprisalTrace, WordSurprisalEntry,
-    WordSurprisalTrace,
+    evaluate_codec_words, kl_divergence_bytes, trace_surprisal, trace_word_surprisal, CodecMetrics,
+    CorpusStats, SurprisalEntry, SurprisalTrace, WordSurprisalEntry, WordSurprisalTrace,
 };
 pub use archive::{
     decode_index_block, decode_varint, default_filename_lz77, encode_archive_header,
@@ -91,9 +90,9 @@ pub use mixture::{
 };
 pub use model::{MarkovConfig, MarkovModel, MarkovTrainer, SmoothingStrategy};
 pub use multi_analysis::{
-    alphabets_are_compatible, group_compatible_codecs, run_pca_on_costs, CodecBankStats,
-    CodecStat, CostTable, PcaConfig, PcaPreprocess, PcaSummary, StreamingCostAccumulator,
-    SymbolDbFormat, ECDB_MAGIC, ECDB_VERSION,
+    alphabets_are_compatible, group_compatible_codecs, run_pca_on_costs, CodecBankStats, CodecStat,
+    CostTable, PcaConfig, PcaPreprocess, PcaSummary, StreamingCostAccumulator, SymbolDbFormat,
+    ECDB_MAGIC, ECDB_VERSION,
 };
 pub use multiscale_em::{
     train_multiscale_codecs_bytes, BasisAssignment, LanguagePhaseConfig, MultiscaleEmConfig,
@@ -101,9 +100,7 @@ pub use multiscale_em::{
     TopicAttributionMode, TopicalPhaseConfig,
 };
 pub use neural::{NeuralActivation, NeuralConfig, NeuralModel};
-pub use optimizer::{
-    InterleavedOptimizer, OptimizationResult, OptimizedScheme, OptimizerConfig,
-};
+pub use optimizer::{InterleavedOptimizer, OptimizationResult, OptimizedScheme, OptimizerConfig};
 pub use restrictions::{
     BoundaryFidelity, CodecFamily, CodecRestrictions, InputCoder, Lz77Policy, SpeedProfile,
 };

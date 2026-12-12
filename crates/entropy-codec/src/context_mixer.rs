@@ -14,11 +14,11 @@
 //! Followed by a 1-stage Secondary Symbol Estimation (SSE / APM) calibration table and coded
 //! via our 32-bit byte-renormalizing `RangeEncoder` / `RangeDecoder`.
 
-use alloc::vec;
-use alloc::vec::Vec;
+use crate::analysis::log2_f64;
 use crate::arith::{RangeDecoder, RangeEncoder};
 use crate::error::CodecError;
-use crate::analysis::log2_f64;
+use alloc::vec;
+use alloc::vec::Vec;
 
 const PROB_BITS: u8 = 12;
 const PROB_SCALE: i32 = 1 << PROB_BITS; // 4096
@@ -75,7 +75,7 @@ struct LogitTables {
 impl LogitTables {
     fn new() -> Self {
         let mut stretch = vec![0i16; 4096];
-        let ln2 = 0.6931471805599453_f64;
+        let ln2 = core::f64::consts::LN_2;
         for p in 1..4096usize {
             let pf = (p as f64) / 4096.0;
             // ln(p / (1 - p)) = (log2(p) - log2(1 - p)) * ln(2)
@@ -144,7 +144,7 @@ impl BitModel {
         if self.count == 0 || self.tag != expected_tag {
             return None;
         }
-        Some(((self.p16 >> 4) as u16).clamp(1, 4095))
+        Some((self.p16 >> 4).clamp(1, 4095))
     }
 
     #[inline]
@@ -152,7 +152,7 @@ impl BitModel {
         if self.count == 0 {
             return None;
         }
-        Some(((self.p16 >> 4) as u16).clamp(1, 4095))
+        Some((self.p16 >> 4).clamp(1, 4095))
     }
 
     #[inline]
@@ -179,9 +179,7 @@ impl BitModel {
         };
         let next = cur + ((target - cur) >> shift);
         self.p16 = next.clamp(16, 65519) as u16;
-        if self.count < 255 {
-            self.count += 1;
-        }
+        self.count = self.count.saturating_add(1);
     }
 }
 
@@ -308,10 +306,8 @@ impl MixerState {
     fn new(cfg: ContextMixerConfig) -> Self {
         let tsize = 1usize << cfg.table_bits;
         let mut weights = [[0i32; NUM_MODELS]; 32];
-        for w in &mut weights {
-            // Initial log-odds weights (scale 256)
-            *w = [64, 96, 128, 160, 180, 112, 220];
-        }
+        // Initial log-odds weights (scale 256)
+        weights.fill([64, 96, 128, 160, 180, 112, 220]);
         let mut sse = [[2048u16; 33]; 16];
         let lut = LogitTables::new();
         for ctx in 0..16 {
@@ -378,15 +374,42 @@ impl MixerState {
         &self,
         c0: u32,
         lut: &LogitTables,
-    ) -> (u16, u16, usize, usize, i32, usize, [(usize, u8); 5], [i32; NUM_MODELS]) {
+    ) -> (
+        u16,
+        u16,
+        usize,
+        usize,
+        i32,
+        usize,
+        [(usize, u8); 5],
+        [i32; NUM_MODELS],
+    ) {
         let (i1, hidx) = self.indices(c0);
         let xs = [
-            self.o1[i1].prob12_exact().map(|p| lut.stretch(p)).unwrap_or(0),
-            self.o2[hidx[0].0].prob12_tagged(hidx[0].1).map(|p| lut.stretch(p)).unwrap_or(0),
-            self.o3[hidx[1].0].prob12_tagged(hidx[1].1).map(|p| lut.stretch(p)).unwrap_or(0),
-            self.o4[hidx[2].0].prob12_tagged(hidx[2].1).map(|p| lut.stretch(p)).unwrap_or(0),
-            self.o6[hidx[3].0].prob12_tagged(hidx[3].1).map(|p| lut.stretch(p)).unwrap_or(0),
-            self.word[hidx[4].0].prob12_tagged(hidx[4].1).map(|p| lut.stretch(p)).unwrap_or(0),
+            self.o1[i1]
+                .prob12_exact()
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
+            self.o2[hidx[0].0]
+                .prob12_tagged(hidx[0].1)
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
+            self.o3[hidx[1].0]
+                .prob12_tagged(hidx[1].1)
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
+            self.o4[hidx[2].0]
+                .prob12_tagged(hidx[2].1)
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
+            self.o6[hidx[3].0]
+                .prob12_tagged(hidx[3].1)
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
+            self.word[hidx[4].0]
+                .prob12_tagged(hidx[4].1)
+                .map(|p| lut.stretch(p))
+                .unwrap_or(0),
             lut.stretch(self.match_model.predict(c0)),
         ];
 
@@ -443,7 +466,11 @@ impl MixerState {
         // SSE calibration table update
         let sse_ctx = (self.hist[0] >> 4) as usize;
         let target = if bit != 0 { 4095i32 } else { 1i32 };
-        let b_upd = if (z_shifted & 127) >= 64 { bin + 1 } else { bin };
+        let b_upd = if (z_shifted & 127) >= 64 {
+            bin + 1
+        } else {
+            bin
+        };
         let cur = self.sse[sse_ctx][b_upd] as i32;
         self.sse[sse_ctx][b_upd] = (cur + ((target - cur) >> 5)).clamp(1, 4095) as u16;
     }

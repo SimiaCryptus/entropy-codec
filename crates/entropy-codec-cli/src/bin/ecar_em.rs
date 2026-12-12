@@ -61,7 +61,11 @@ struct Rng64(u64);
 
 impl Rng64 {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
 
     #[inline]
@@ -160,12 +164,9 @@ impl CodecSlot {
     fn primary_order(&self) -> usize {
         match self {
             CodecSlot::Single(c, _) => c.order(),
-            CodecSlot::Interleaved(ic, _) => ic
-                .codecs()
-                .iter()
-                .map(|c| c.order())
-                .max()
-                .unwrap_or(6),
+            CodecSlot::Interleaved(ic, _) => {
+                ic.codecs().iter().map(|c| c.order()).max().unwrap_or(6)
+            }
         }
     }
 
@@ -198,9 +199,9 @@ impl CodecSlot {
                     c.encode_str_eos(s).map_err(|e| e.to_string())
                 }
                 AlphabetKind::Tokens { .. } => {
-                    let tok = bpe
-                        .as_ref()
-                        .ok_or_else(|| "Tokens codec is missing its .bpe.txt tokenizer".to_string())?;
+                    let tok = bpe.as_ref().ok_or_else(|| {
+                        "Tokens codec is missing its .bpe.txt tokenizer".to_string()
+                    })?;
                     let syms = tok.encode_bytes(plaintext);
                     c.encode_symbols_eos(&syms).map_err(|e| e.to_string())
                 }
@@ -212,14 +213,15 @@ impl CodecSlot {
             CodecSlot::Interleaved(ic, bpe) => match ic.alphabet() {
                 AlphabetKind::Bytes => ic.encode_bytes_eos(plaintext).map_err(|e| e.to_string()),
                 AlphabetKind::Utf8 => {
-                    let s = std::str::from_utf8(plaintext)
-                        .map_err(|_| "input is not valid UTF-8 for Utf8 interleaved codec".to_string())?;
+                    let s = std::str::from_utf8(plaintext).map_err(|_| {
+                        "input is not valid UTF-8 for Utf8 interleaved codec".to_string()
+                    })?;
                     ic.encode_str_eos(s).map_err(|e| e.to_string())
                 }
                 AlphabetKind::Tokens { .. } => {
-                    let tok = bpe
-                        .as_ref()
-                        .ok_or_else(|| "Tokens interleaved codec is missing its .bpe.txt tokenizer".to_string())?;
+                    let tok = bpe.as_ref().ok_or_else(|| {
+                        "Tokens interleaved codec is missing its .bpe.txt tokenizer".to_string()
+                    })?;
                     let syms = tok.encode_bytes(plaintext);
                     ic.encode_symbols_eos(&syms).map_err(|e| e.to_string())
                 }
@@ -240,9 +242,9 @@ impl CodecSlot {
                     .map(|s| s.into_bytes())
                     .map_err(|e| e.to_string()),
                 AlphabetKind::Tokens { .. } => {
-                    let tok = bpe
-                        .as_ref()
-                        .ok_or_else(|| "Tokens codec is missing its .bpe.txt tokenizer".to_string())?;
+                    let tok = bpe.as_ref().ok_or_else(|| {
+                        "Tokens codec is missing its .bpe.txt tokenizer".to_string()
+                    })?;
                     let syms = c.decode_symbols_eos(encoded).map_err(|e| e.to_string())?;
                     tok.decode_bytes(&syms).map_err(|e| e.to_string())
                 }
@@ -257,9 +259,9 @@ impl CodecSlot {
                     .map(|s| s.into_bytes())
                     .map_err(|e| e.to_string()),
                 AlphabetKind::Tokens { .. } => {
-                    let tok = bpe
-                        .as_ref()
-                        .ok_or_else(|| "Tokens interleaved codec is missing its .bpe.txt tokenizer".to_string())?;
+                    let tok = bpe.as_ref().ok_or_else(|| {
+                        "Tokens interleaved codec is missing its .bpe.txt tokenizer".to_string()
+                    })?;
                     let syms = ic.decode_symbols_eos(encoded).map_err(|e| e.to_string())?;
                     tok.decode_bytes(&syms).map_err(|e| e.to_string())
                 }
@@ -326,7 +328,10 @@ fn train_bpe_from_docs(
             let step = (docs.len() / 64).max(1);
             let per_doc_cap = (max_sample_bytes / 64).max(1024);
             for d in docs.iter().step_by(step) {
-                let take = d.len().min(per_doc_cap).min(max_sample_bytes - sample.len());
+                let take = d
+                    .len()
+                    .min(per_doc_cap)
+                    .min(max_sample_bytes - sample.len());
                 sample.extend_from_slice(&d[..take]);
                 if sample.len() >= max_sample_bytes {
                     break;
@@ -427,7 +432,8 @@ fn scan_ecar_records(path: &Path, quiet: bool) -> Result<(CompiledCodec, Vec<Raw
             }
             let executable = (flag_b[0] & ECAR_FLAG_EXECUTABLE) != 0;
             let enc_name_len = read_varint_from_reader(&mut reader)?
-                .ok_or("Unexpected EOF reading enc_name_len")? as usize;
+                .ok_or("Unexpected EOF reading enc_name_len")?
+                as usize;
             let mut enc_name = vec![0u8; enc_name_len];
             reader
                 .read_exact(&mut enc_name)
@@ -439,8 +445,8 @@ fn scan_ecar_records(path: &Path, quiet: bool) -> Result<(CompiledCodec, Vec<Raw
             let name = String::from_utf8(name_bytes)
                 .map_err(|_| "Archive entry filename is not valid UTF-8")?;
 
-            let data_len = read_varint_from_reader(&mut reader)?
-                .ok_or("Unexpected EOF reading data_len")?;
+            let data_len =
+                read_varint_from_reader(&mut reader)?.ok_or("Unexpected EOF reading data_len")?;
             let data_offset = reader
                 .stream_position()
                 .map_err(|e| format!("Failed to get stream position: {e}"))?;
@@ -492,7 +498,9 @@ fn scan_ecar_records(path: &Path, quiet: bool) -> Result<(CompiledCodec, Vec<Raw
                     .map_err(|e| format!("Failed to get stream position: {e}"))?;
                 reader
                     .seek(SeekFrom::Current(data_len as i64))
-                    .map_err(|e| format!("Failed to seek past payload for '{}': {e}", entry.name))?;
+                    .map_err(|e| {
+                        format!("Failed to seek past payload for '{}': {e}", entry.name)
+                    })?;
 
                 let executable = entry.is_executable();
                 records.push(RawRecord {
@@ -535,13 +543,21 @@ fn parse_sfx_header<'a>(
         return None;
     }
     let nl = raw.iter().take(4096).position(|&b| b == b'\n')?;
-    let line = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
+    let line = std::str::from_utf8(&raw[2..nl])
+        .ok()?
+        .trim_end_matches('\r')
+        .trim();
     let payload = &raw[nl + 1..];
 
     if !line.contains(' ') {
         let alias = line.rsplit('/').next()?;
         if let Some(cid) = alias_to_codec.get(alias) {
-            return Some((cid.clone(), true, "/usr/bin/env -S ecdc".to_string(), payload));
+            return Some((
+                cid.clone(),
+                true,
+                "/usr/bin/env -S ecdc".to_string(),
+                payload,
+            ));
         }
         return None;
     }
@@ -810,7 +826,9 @@ fn train_codec_for_coder(
             if mine_preset_dict && lz77.is_some() && dict_cap > 0 {
                 let dict = mine_preset_dictionary(docs, dict_cap);
                 if !dict.is_empty() {
-                    codec = codec.with_lz77_preset_dict(dict).map_err(|e| e.to_string())?;
+                    codec = codec
+                        .with_lz77_preset_dict(dict)
+                        .map_err(|e| e.to_string())?;
                 }
             }
             Ok((codec, None))
@@ -862,7 +880,8 @@ fn train_codec_for_coder(
                 trainer.feed_words(d, &dict);
             }
             let model = trainer.build().map_err(|e| e.to_string())?;
-            let codec = CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?;
+            let codec =
+                CompiledCodec::compile_words(&model, dict, ccfg).map_err(|e| e.to_string())?;
             Ok((codec, None))
         }
     }
@@ -1083,8 +1102,9 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             }
             "--profile" => {
                 i += 1;
-                restrictions.profile =
-                    Some(parse_profile(args.get(i).ok_or("Missing value for --profile")?)?);
+                restrictions.profile = Some(parse_profile(
+                    args.get(i).ok_or("Missing value for --profile")?,
+                )?);
             }
             "--fast" => restrictions.profile = Some(SpeedProfile::Fast),
             "--max-ratio" => restrictions.profile = Some(SpeedProfile::Ratio),
@@ -1559,7 +1579,10 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             t0.elapsed().as_secs_f64()
         );
         if restrictions.is_active() {
-            eprintln!("  [restrict] active restrictions: {}", restrictions.summary());
+            eprintln!(
+                "  [restrict] active restrictions: {}",
+                restrictions.summary()
+            );
         }
         print_codec_bank_table(
             "Initial Codec Bank Analysis",
@@ -1678,9 +1701,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     None
                 };
                 let reuse_bpe = if target_coder == InputCoder::LlmBpe {
-                    user_bpe
-                        .clone()
-                        .or_else(|| cslot.bpe().cloned())
+                    user_bpe.clone().or_else(|| cslot.bpe().cloned())
                 } else {
                     None
                 };
@@ -1721,45 +1742,49 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 }
             }
 
-            let results: Vec<(String, InputCoder, CodeStrategy, usize, Result<(CompiledCodec, Option<ByteBpeTokenizer>), String>)> =
-                thread::scope(|s| {
-                    let mut hs = Vec::new();
-                    for job in jobs {
-                        hs.push(s.spawn(move || {
-                            let slices: Vec<&[u8]> =
-                                job.docs.iter().map(|v| v.as_slice()).collect();
-                            let dict_cap = if job.target_states >= max_states {
-                                131_072
-                            } else {
-                                65_536
-                            };
-                            let res = train_codec_for_coder(
-                                &slices,
-                                job.target_coder,
-                                job.target_order,
-                                job.target_states,
-                                job.target_strategy,
-                                job.target_lz77,
-                                3,
-                                job.reuse_bpe.as_ref(),
-                                bpe_vocab,
-                                word_vocab,
-                                job.target_lz77.is_some(),
-                                dict_cap,
-                            );
-                            (
-                                job.orig_cid,
-                                job.target_coder,
-                                job.target_strategy,
-                                job.target_states,
-                                res,
-                            )
-                        }));
-                    }
-                    hs.into_iter()
-                        .map(|h| h.join().expect("retrain worker panicked"))
-                        .collect()
-                });
+            let results: Vec<(
+                String,
+                InputCoder,
+                CodeStrategy,
+                usize,
+                Result<(CompiledCodec, Option<ByteBpeTokenizer>), String>,
+            )> = thread::scope(|s| {
+                let mut hs = Vec::new();
+                for job in jobs {
+                    hs.push(s.spawn(move || {
+                        let slices: Vec<&[u8]> = job.docs.iter().map(|v| v.as_slice()).collect();
+                        let dict_cap = if job.target_states >= max_states {
+                            131_072
+                        } else {
+                            65_536
+                        };
+                        let res = train_codec_for_coder(
+                            &slices,
+                            job.target_coder,
+                            job.target_order,
+                            job.target_states,
+                            job.target_strategy,
+                            job.target_lz77,
+                            3,
+                            job.reuse_bpe.as_ref(),
+                            bpe_vocab,
+                            word_vocab,
+                            job.target_lz77.is_some(),
+                            dict_cap,
+                        );
+                        (
+                            job.orig_cid,
+                            job.target_coder,
+                            job.target_strategy,
+                            job.target_states,
+                            res,
+                        )
+                    }));
+                }
+                hs.into_iter()
+                    .map(|h| h.join().expect("retrain worker panicked"))
+                    .collect()
+            });
 
             for (orig_cid, target_coder, target_strat, target_states, res) in results {
                 let (c, bpe_opt) = res?;
@@ -1824,31 +1849,36 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         let base_codec_cfg = CodecConfig {
             strategy,
             framing: Framing::EosDelimited,
-            lz77: if use_lz77 { Some(high_ratio_lz77()) } else { None },
+            lz77: if use_lz77 {
+                Some(high_ratio_lz77())
+            } else {
+                None
+            },
             ..CodecConfig::default()
         };
         let topic_codec_cfg = base_codec_cfg.clone();
 
-        let neural_phase = if enable_neural && !restrictions.banned_families.contains(&CodecFamily::Neural) {
-            let mut ncfg = NeuralConfig::tiny_mlp();
-            ncfg.hidden_dim = neural_hidden;
-            ncfg.context_len = neural_context;
-            ncfg.epochs = neural_epochs;
-            if neural_attn_heads > 0 {
-                ncfg.attention_layers = 1;
-                ncfg.num_heads = neural_attn_heads;
-                if ncfg.embed_dim % neural_attn_heads != 0 {
-                    ncfg.embed_dim = neural_attn_heads * 4;
+        let neural_phase =
+            if enable_neural && !restrictions.banned_families.contains(&CodecFamily::Neural) {
+                let mut ncfg = NeuralConfig::tiny_mlp();
+                ncfg.hidden_dim = neural_hidden;
+                ncfg.context_len = neural_context;
+                ncfg.epochs = neural_epochs;
+                if neural_attn_heads > 0 {
+                    ncfg.attention_layers = 1;
+                    ncfg.num_heads = neural_attn_heads;
+                    if ncfg.embed_dim % neural_attn_heads != 0 {
+                        ncfg.embed_dim = neural_attn_heads * 4;
+                    }
                 }
-            }
-            Some(NeuralPhaseConfig {
-                neural_config: ncfg,
-                speed_penalty_bits_per_byte: neural_speed_weight,
-                ..NeuralPhaseConfig::default()
-            })
-        } else {
-            None
-        };
+                Some(NeuralPhaseConfig {
+                    neural_config: ncfg,
+                    speed_penalty_bits_per_byte: neural_speed_weight,
+                    ..NeuralPhaseConfig::default()
+                })
+            } else {
+                None
+            };
 
         let ms_cfg = MultiscaleEmConfig {
             language_phase: LanguagePhaseConfig {
@@ -1883,7 +1913,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 context_policy: InterleaveContextPolicy::Lockstep,
                 max_k,
                 framing: Framing::EosDelimited,
-                lz77: if use_lz77 { Some(high_ratio_lz77()) } else { None },
+                lz77: if use_lz77 {
+                    Some(high_ratio_lz77())
+                } else {
+                    None
+                },
             },
             seed: prng_seed,
         };
@@ -2041,7 +2075,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         // Track best per-article surprisal across baseline + picked outlier seeds (fast, no LZ77!)
         let mut best_bits: Vec<f64> = {
             let n_docs = pool_docs.len();
-            let chunk_sz = (n_docs + workers - 1) / workers;
+            let chunk_sz = n_docs.div_ceil(workers);
             thread::scope(|s| {
                 let mut hs = Vec::new();
                 for chunk in pool_docs.chunks(chunk_sz.max(1)) {
@@ -2107,14 +2141,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         let mut lib_seeds_created = 0usize;
         if let Some(ref lib_src) = seed_library {
             let t_lib = Instant::now();
-            let loaded_oracles = crate::ecar_library::load_seed_oracles(
-                lib_src,
-                library_cache.as_deref(),
-                quiet,
-            )?;
+            let loaded_oracles =
+                crate::ecar_library::load_seed_oracles(lib_src, library_cache.as_deref(), quiet)?;
             let n_oracles = loaded_oracles.len();
             let n_docs = pool_docs.len();
-            let chunk_sz = (n_docs + workers - 1) / workers;
+            let chunk_sz = n_docs.div_ceil(workers);
 
             // Score every pool doc against every read-only library oracle in parallel
             let oracle_winners: Vec<(usize, f64)> = thread::scope(|s| {
@@ -2127,11 +2158,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                             let mut best_o = 0usize;
                             let mut best_b = f64::INFINITY;
                             for (oi, oracle) in o_ref.iter().enumerate() {
-                                let b = fast_surprisal_bits(
-                                    &oracle.codec,
-                                    oracle.bpe.as_ref(),
-                                    plain,
-                                );
+                                let b =
+                                    fast_surprisal_bits(&oracle.codec, oracle.bpe.as_ref(), plain);
                                 if b < best_b {
                                     best_b = b;
                                     best_o = oi;
@@ -2294,8 +2322,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 false,
                 0,
             )?;
-            let new_bpb =
-                fast_surprisal_bits(&seed_m, em_bpe.as_ref(), seed_plain) / (seed_plain.len() as f64);
+            let new_bpb = fast_surprisal_bits(&seed_m, em_bpe.as_ref(), seed_plain)
+                / (seed_plain.len() as f64);
             if !quiet {
                 eprintln!(
                     "  [seed {}/{}] '{}' (raw={} B, surprisal {:.2} -> {:.2} bpb)",
@@ -2310,7 +2338,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
             // Fast parallel surprisal re-scoring so next seed targets a different regime!
             let n_docs = pool_docs.len();
-            let chunk_sz = (n_docs + workers - 1) / workers;
+            let chunk_sz = n_docs.div_ceil(workers);
             let new_bits: Vec<f64> = thread::scope(|s| {
                 let mut hs = Vec::new();
                 for chunk in pool_docs.chunks(chunk_sz.max(1)) {
@@ -2363,13 +2391,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             break;
         }
         let t_gen = Instant::now();
-        let samp_n = expanding_sample_size(
-            gen,
-            generations,
-            sample_start,
-            sample_end,
-            sfx_slots.len(),
-        );
+        let samp_n =
+            expanding_sample_size(gen, generations, sample_start, sample_end, sfx_slots.len());
         let samp_indices = rng.sample_indices_sorted(sfx_slots.len(), samp_n);
         if !quiet {
             eprintln!(
@@ -2394,7 +2417,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
         // Parallel fast surprisal E-step across all EM cluster models (~10x faster than LZ77!)
         let n_docs = samp_docs.len();
         let k_cur = cluster_models.len();
-        let chunk_sz = (n_docs + workers - 1) / workers;
+        let chunk_sz = n_docs.div_ceil(workers);
         let assign: Vec<(usize, f64, f64)> = if gen == 1 && k_cur >= 2 {
             // Gen 1 warm-start: compute full bpb matrix & assign by mean-centered surprisal
             // so every equal-scale seed captures its genuine nearest-neighbor domain cluster!
@@ -2692,7 +2715,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     // 4b. Compile mature cluster codecs with MDL-adaptive state budgets
     //     + a full-corpus general replacement codec
     //     + PCA-guided multi-way InterleavedCodec (.ecic) when allowed!
-    let lz_cfg_opt = if use_lz77 { Some(high_ratio_lz77()) } else { None };
+    let lz_cfg_opt = if use_lz77 {
+        Some(high_ratio_lz77())
+    } else {
+        None
+    };
     let mut newly_compiled_count = 0usize;
 
     if !final_cluster_docs.is_empty() {
@@ -2721,7 +2748,12 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             } else {
                 (max_states / 4).max(512)
             };
-            comp_jobs.push((tag.clone(), target_states, docs_vec.as_slice(), Some(surp_m.clone())));
+            comp_jobs.push((
+                tag.clone(),
+                target_states,
+                docs_vec.as_slice(),
+                Some(surp_m.clone()),
+            ));
         }
         if !final_corpus_docs.is_empty() && final_cluster_docs.len() >= 2 {
             comp_jobs.push((
@@ -2791,7 +2823,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 // If no EM surprisal model was paired (e.g., full-corpus), use `c` itself for scoring
                 let surp_for_apply = surp_opt
                     .map(|sm| (sm, bpe_opt.clone()))
-                    .or_else(|| Some((c, bpe_opt)));
+                    .or(Some((c, bpe_opt)));
                 codecs.insert(cid.clone(), slot_obj);
                 new_apply_candidates.push((cid, surp_for_apply));
                 newly_compiled_count += 1;
@@ -2937,20 +2969,21 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
             }
 
             let b_len = batch_raws.len();
-            let chunk_sz = (b_len + workers - 1) / workers;
-            let winners: Vec<Result<Option<(usize, String, Vec<u8>)>, String>> = thread::scope(|s| {
-                let mut handles = Vec::new();
-                for chunk in batch_raws.chunks(chunk_sz.max(1)) {
-                    let slots_ref = &sfx_slots;
-                    let codecs_ref = &codecs;
-                    let cands_ref = &new_apply_candidates;
-                    let multi_ref = &pca_multiway_ids;
-                    let non_comp_ref = &non_compliant_cids;
-                    let retrain_ref = &retrained_map;
-                    let fallback_ref = &fallback_compliant_cids;
-                    let a2c_ref = &alias_to_codec;
-                    let c2a_ref = &codec_to_alias;
-                    handles.push(s.spawn(move || {
+            let chunk_sz = b_len.div_ceil(workers);
+            let winners: Vec<Result<Option<(usize, String, Vec<u8>)>, String>> = thread::scope(
+                |s| {
+                    let mut handles = Vec::new();
+                    for chunk in batch_raws.chunks(chunk_sz.max(1)) {
+                        let slots_ref = &sfx_slots;
+                        let codecs_ref = &codecs;
+                        let cands_ref = &new_apply_candidates;
+                        let multi_ref = &pca_multiway_ids;
+                        let non_comp_ref = &non_compliant_cids;
+                        let retrain_ref = &retrained_map;
+                        let fallback_ref = &fallback_compliant_cids;
+                        let a2c_ref = &alias_to_codec;
+                        let c2a_ref = &codec_to_alias;
+                        handles.push(s.spawn(move || {
                         let mut local = Vec::with_capacity(chunk.len());
                         for (idx, raw) in chunk {
                             let slot = &slots_ref[*idx];
@@ -3080,13 +3113,14 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                         }
                         local
                     }));
-                }
-                let mut merged = Vec::with_capacity(b_len);
-                for h in handles {
-                    merged.extend(h.join().expect("apply worker panicked"));
-                }
-                merged
-            });
+                    }
+                    let mut merged = Vec::with_capacity(b_len);
+                    for h in handles {
+                        merged.extend(h.join().expect("apply worker panicked"));
+                    }
+                    merged
+                },
+            );
 
             for res in winners {
                 if let Some((idx, new_cid, new_sfx)) = res? {
@@ -3187,7 +3221,11 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
     // Phase 2C (Tier A): Physically co-locate .sfx entries by (winning EM cluster, title path)
     // for improved OS page-cache locality and topic-clustered sequential scans (100% O(1) intact).
-    sfx_slots.sort_by(|a, b| a.codec_id.cmp(&b.codec_id).then_with(|| a.name.cmp(&b.name)));
+    sfx_slots.sort_by(|a, b| {
+        a.codec_id
+            .cmp(&b.codec_id)
+            .then_with(|| a.name.cmp(&b.name))
+    });
 
     let mut final_names: Vec<String> = Vec::new();
     for cid in &surviving_cids {
@@ -3301,14 +3339,18 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                     if let Some(alias) = codec_to_alias.get(cid) {
                         make_compact_shebang("redirects.json.sfx", alias)
                     } else {
-                        make_full_shebang("/usr/bin/env", cid, codec.is_interleaved(), codec.has_bpe())
+                        make_full_shebang(
+                            "/usr/bin/env",
+                            cid,
+                            codec.is_interleaved(),
+                            codec.has_bpe(),
+                        )
                     }
                 } else {
                     make_full_shebang("/usr/bin/env", cid, codec.is_interleaved(), codec.has_bpe())
                 };
                 let tot = hdr.len() + enc.len();
-                if tot < raw_redir.len()
-                    && best_sfx.as_ref().map(|v| tot < v.len()).unwrap_or(true)
+                if tot < raw_redir.len() && best_sfx.as_ref().map(|v| tot < v.len()).unwrap_or(true)
                 {
                     let mut buf = Vec::with_capacity(tot);
                     buf.extend_from_slice(&hdr);
@@ -3363,10 +3405,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
     if in_place_replace {
         fs::rename(&write_target_path, &final_output_path).map_err(|e| {
             let _ = fs::remove_file(&write_target_path);
-            format!(
-                "Failed to atomically replace {:?}: {e}",
-                final_output_path
-            )
+            format!("Failed to atomically replace {:?}: {e}", final_output_path)
         })?;
     }
 
@@ -3443,8 +3482,8 @@ fn print_codec_bank_table(
         (total_model_bytes + total_payload_bytes) as f64 / 1e6
     );
     eprintln!(
-        "  {:<42} {:>8} {:>8} {:>7} {:>10} {:>8}  {}",
-        "Codec", "ModelMB", "Files", "Share%", "PayloadMB", "AvgB", "Note"
+        "  {:<42} {:>8} {:>8} {:>7} {:>10} {:>8}  Note",
+        "Codec", "ModelMB", "Files", "Share%", "PayloadMB", "AvgB"
     );
     for (cid, mbytes, cnt, pay, ext, viol) in &rows {
         let share = if total_files > 0 {
@@ -3589,7 +3628,7 @@ fn prune_codecs_global_mdl(
         }
 
         let n_own = owned_raws.len();
-        let chunk_sz = (n_own + workers - 1) / workers;
+        let chunk_sz = n_own.div_ceil(workers);
         let migrated: Vec<Result<(usize, String, Vec<u8>, isize), String>> = thread::scope(|s| {
             let mut handles = Vec::new();
             for chunk in owned_raws.chunks(chunk_sz.max(1)) {

@@ -1,5 +1,15 @@
 import { connectBackend } from './backend.js';
 import { WasmBackend } from './wasm-bridge.js';
+import {
+  createLogger,
+  getLogLevel,
+  setLogLevel,
+  buildDiagnosticsReport,
+  installGlobalErrorHandlers,
+} from './logger.js';
+
+const log = createLogger('studio');
+installGlobalErrorHandlers('global');
 
 const PRESETS = {
   english:
@@ -1008,6 +1018,8 @@ async function boot() {
       badge.className = 'badge wasm';
       badge.textContent = '🕸️ WebAssembly';
     }
+    log.info('Backend connected', { mode: backend.mode, version: health?.version });
+    registerServiceWorker(backend.mode);
 
     await libraryPromise;
     const urlParams = new URLSearchParams(window.location.search);
@@ -1041,6 +1053,7 @@ async function boot() {
   } catch (err) {
     badge.className = 'badge err';
     badge.textContent = 'Backend Unavailable';
+    log.error('Backend initialization failed', err);
     toast(err.message, true);
   }
 }
@@ -1436,4 +1449,132 @@ function initMultiCodecTab() {
   });
 }
 
+function initAboutAndChrome() {
+  const aboutBtn = $('btn-about');
+  const aboutDialog = $('about-dialog');
+  const aboutClose = $('btn-about-close');
+  const logLevelSel = $('about-log-level');
+  const copyDiagBtn = $('btn-copy-diagnostics');
+  const runtimeInfoEl = $('about-runtime-info');
+  const docsMenu = $('docs-menu');
+  const installBtn = $('btn-install-pwa');
+
+  let deferredInstallPrompt = null;
+  if (installBtn) {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.hidden = false;
+      log.debug('PWA install prompt ready');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      log.info('PWA install prompt outcome', { outcome: choice?.outcome });
+      deferredInstallPrompt = null;
+      installBtn.hidden = true;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      installBtn.hidden = true;
+      log.info('PWA installed');
+    });
+  }
+
+  if (docsMenu) {
+    document.addEventListener('click', (e) => {
+      if (docsMenu.open && !docsMenu.contains(e.target)) {
+        docsMenu.open = false;
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && docsMenu.open) {
+        docsMenu.open = false;
+      }
+    });
+  }
+
+  function refreshRuntimeInfo() {
+    if (!runtimeInfoEl) return;
+    const mode = backend ? backend.mode : 'connecting';
+    const codecLabel = activeCodec
+      ? `${activeCodec.strategy} (order=${activeCodec.order}, ${activeCodec.alphabet})`
+      : 'none';
+    const pwa =
+      typeof navigator !== 'undefined' && navigator.serviceWorker?.controller
+        ? 'offline-ready'
+        : 'online';
+    runtimeInfoEl.textContent = `Backend: ${mode} · Active codec: ${codecLabel} · PWA: ${pwa}`;
+  }
+
+  if (logLevelSel) {
+    logLevelSel.value = getLogLevel();
+    logLevelSel.addEventListener('change', () => {
+      setLogLevel(logLevelSel.value);
+      log.info('Log level changed', { level: logLevelSel.value });
+      toast(`Log level set to ${logLevelSel.value}`);
+    });
+  }
+
+  if (copyDiagBtn) {
+    copyDiagBtn.addEventListener('click', async () => {
+      const report = buildDiagnosticsReport({
+        version: '0.1.0',
+        backendMode: backend?.mode || null,
+        activeCodec: activeCodec
+          ? {
+              alphabet: activeCodec.alphabet,
+              order: activeCodec.order,
+              strategy: activeCodec.strategy,
+              framing: activeCodec.framing,
+              sort_preserving: activeCodec.sort_preserving,
+            }
+          : null,
+      });
+      try {
+        await navigator.clipboard.writeText(report);
+        toast('Diagnostics copied to clipboard');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = report;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        toast('Diagnostics copied to clipboard');
+      }
+    });
+  }
+
+  if (aboutBtn && aboutDialog) {
+    aboutBtn.addEventListener('click', () => {
+      refreshRuntimeInfo();
+      if (logLevelSel) logLevelSel.value = getLogLevel();
+      aboutDialog.showModal();
+    });
+    aboutClose?.addEventListener('click', () => aboutDialog.close());
+    aboutDialog.addEventListener('click', (e) => {
+      if (e.target === aboutDialog) aboutDialog.close();
+    });
+    aboutDialog.addEventListener('close', () => {
+      aboutBtn.focus();
+    });
+  }
+}
+
+function registerServiceWorker(mode) {
+  // Do not register SW when running on the local native ecdc ui server
+  if (mode === 'native') return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    return;
+  }
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then((reg) => log.debug('Service worker registered', { scope: reg.scope }))
+    .catch((err) => log.warn('Service worker registration failed', err));
+}
+
+initAboutAndChrome();
 boot();

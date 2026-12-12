@@ -205,10 +205,26 @@ pub unsafe extern "C" fn ecdc_train_bytes_lz77(
         let raw = *lz77_cfg;
         let def = Lz77Config::default();
         Some(Lz77Config {
-            window_size: if raw.window_size == 0 { def.window_size } else { raw.window_size },
-            min_match: if raw.min_match == 0 { def.min_match } else { raw.min_match },
-            max_match: if raw.max_match == 0 { def.max_match } else { raw.max_match },
-            max_chain: if raw.max_chain == 0 { def.max_chain } else { raw.max_chain },
+            window_size: if raw.window_size == 0 {
+                def.window_size
+            } else {
+                raw.window_size
+            },
+            min_match: if raw.min_match == 0 {
+                def.min_match
+            } else {
+                raw.min_match
+            },
+            max_match: if raw.max_match == 0 {
+                def.max_match
+            } else {
+                raw.max_match
+            },
+            max_chain: if raw.max_chain == 0 {
+                def.max_chain
+            } else {
+                raw.max_chain
+            },
             lazy_match: raw.lazy_match != 0,
         })
     };
@@ -369,7 +385,10 @@ pub unsafe extern "C" fn ecdc_encode_eos(
         slice::from_raw_parts(in_ptr, in_len)
     };
     let out = slice::from_raw_parts_mut(out_ptr, out_cap);
-    if matches!((*codec).inner.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+    if matches!(
+        (*codec).inner.alphabet(),
+        entropy_codec::AlphabetKind::Words { .. }
+    ) {
         match (*codec).inner.encode_words_eos(input) {
             Ok((encoded, _)) => {
                 *out_len = encoded.len();
@@ -412,7 +431,10 @@ pub unsafe extern "C" fn ecdc_decode_eos(
     } else {
         slice::from_raw_parts(in_ptr, in_len)
     };
-    let dec_res = if matches!((*codec).inner.alphabet(), entropy_codec::AlphabetKind::Words { .. }) {
+    let dec_res = if matches!(
+        (*codec).inner.alphabet(),
+        entropy_codec::AlphabetKind::Words { .. }
+    ) {
         (*codec).inner.decode_words_eos(input)
     } else {
         (*codec).inner.decode_bytes_eos(input)

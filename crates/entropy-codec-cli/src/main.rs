@@ -225,7 +225,10 @@ fn resolve_shebang_decode_args(path: &str, raw: &[u8]) -> Option<(Vec<String>, u
         return None;
     }
     let nl = raw.iter().position(|&b| b == b'\n')?;
-    let header_str = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
+    let header_str = std::str::from_utf8(&raw[2..nl])
+        .ok()?
+        .trim_end_matches('\r')
+        .trim();
     let tokens = split_shebang_args(header_str).ok()?;
 
     // Case 1: Direct `#!...ecdc decode ...`
@@ -345,7 +348,10 @@ fn run() -> Result<(), String> {
             if std::path::Path::new(other).is_file() {
                 cmd_run_shebang_file(other, &args[1..])
             } else {
-                Err(format!("unknown subcommand '{}'. Run `ecdc --help`.", other))
+                Err(format!(
+                    "unknown subcommand '{}'. Run `ecdc --help`.",
+                    other
+                ))
             }
         }
     }
@@ -907,9 +913,8 @@ fn is_file_executable(path: &str) -> bool {
 }
 
 fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String> {
-    let (tokens, payload_start) = resolve_shebang_decode_args(path, raw).ok_or_else(|| {
-        format!("shebang header in '{}' does not invoke `ecdc decode`", path)
-    })?;
+    let (tokens, payload_start) = resolve_shebang_decode_args(path, raw)
+        .ok_or_else(|| format!("shebang header in '{}' does not invoke `ecdc decode`", path))?;
 
     let mut codec_path: Option<String> = None;
     let mut bpe_path: Option<String> = None;
@@ -929,9 +934,7 @@ fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String>
             }
             "-f" | "--format" => {
                 i += 1;
-                let fmt_str = tokens
-                    .get(i)
-                    .ok_or("missing --format in #! header")?;
+                let fmt_str = tokens.get(i).ok_or("missing --format in #! header")?;
                 input_format = parse_output_format(fmt_str)?;
             }
             arg if arg.starts_with("--format=") => {
@@ -956,7 +959,13 @@ fn decode_ecdc_sfx_in_process(path: &str, raw: &[u8]) -> Result<Vec<u8>, String>
     let codec_p = codec_path
         .as_deref()
         .ok_or_else(|| format!("missing --codec in #! header of '{}'", path))?;
-    decode_payload_bytes(codec_p, bpe_path.as_deref(), input_format, length, &raw[payload_start..])
+    decode_payload_bytes(
+        codec_p,
+        bpe_path.as_deref(),
+        input_format,
+        length,
+        &raw[payload_start..],
+    )
 }
 
 fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, String> {
@@ -990,7 +999,10 @@ fn read_file_with_exec_mode(path: &str, mode: InputExecMode) -> Result<Vec<u8>, 
     Ok(raw)
 }
 
-pub(crate) fn read_input_with_mode(path: Option<&str>, mode: InputExecMode) -> Result<Vec<u8>, String> {
+pub(crate) fn read_input_with_mode(
+    path: Option<&str>,
+    mode: InputExecMode,
+) -> Result<Vec<u8>, String> {
     match path {
         Some(p) => read_file_with_exec_mode(p, mode),
         None => {
@@ -1227,7 +1239,11 @@ fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
             "--sfx" | "--self-extract" => self_extract = true,
             "--interpreter" => {
                 i += 1;
-                interpreter = Some(args.get(i).ok_or("missing value for --interpreter")?.clone());
+                interpreter = Some(
+                    args.get(i)
+                        .ok_or("missing value for --interpreter")?
+                        .clone(),
+                );
                 self_extract = true;
             }
             "--env" => {
@@ -1275,12 +1291,14 @@ fn cmd_encode(args: &[String], default_sfx: bool) -> Result<(), String> {
     }
 
     let (encoded, sym_count) = match (codec.alphabet(), codec.framing()) {
-        (AlphabetKind::Bytes, Framing::EosDelimited) => {
-            (codec.encode_bytes_eos(&input).map_err(|e| e.to_string())?, input.len())
-        }
-        (AlphabetKind::Bytes, Framing::LengthDeclared) => {
-            (codec.encode_bytes(&input).map_err(|e| e.to_string())?, input.len())
-        }
+        (AlphabetKind::Bytes, Framing::EosDelimited) => (
+            codec.encode_bytes_eos(&input).map_err(|e| e.to_string())?,
+            input.len(),
+        ),
+        (AlphabetKind::Bytes, Framing::LengthDeclared) => (
+            codec.encode_bytes(&input).map_err(|e| e.to_string())?,
+            input.len(),
+        ),
         (AlphabetKind::Utf8, Framing::EosDelimited) => {
             let s = String::from_utf8(input).map_err(|_| "input is not valid UTF-8")?;
             let cnt = s.chars().count();
@@ -1454,12 +1472,7 @@ fn cmd_transcode(args: &[String]) -> Result<(), String> {
         ("varint", "utf8") => Transcoder::new(VarIntCode, Utf8Code).transcode_all(&input),
         ("bytes", "bytes") => Transcoder::new(ByteCode, ByteCode).transcode_all(&input),
         ("utf8", "utf8") => Transcoder::new(Utf8Code, Utf8Code).transcode_all(&input),
-        _ => {
-            return Err(format!(
-                "unsupported transcode pair '{}' -> '{}'",
-                from, to
-            ))
-        }
+        _ => return Err(format!("unsupported transcode pair '{}' -> '{}'", from, to)),
     }
     .map_err(|e| e.to_string())?;
 
@@ -1559,7 +1572,11 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
         );
     } else {
         println!("Symbols:           {}", metrics.symbol_count);
-        println!("Total bits:        {} ({} bytes)", metrics.total_bits, (metrics.total_bits + 7) / 8);
+        println!(
+            "Total bits:        {} ({} bytes)",
+            metrics.total_bits,
+            metrics.total_bits.div_ceil(8)
+        );
         println!("Bits / symbol:     {:.4}", metrics.bits_per_symbol);
         println!("Empirical H_0:     {:.4} bits/sym", metrics.empirical_h0);
         println!(
@@ -1567,7 +1584,10 @@ fn cmd_analyze(args: &[String]) -> Result<(), String> {
             codec.order(),
             metrics.empirical_h_order
         );
-        println!("Redundancy:        {:+.4} bits/sym", metrics.redundancy_bits);
+        println!(
+            "Redundancy:        {:+.4} bits/sym",
+            metrics.redundancy_bits
+        );
         println!("Compression ratio: {:.3}x", metrics.compression_ratio);
     }
 
@@ -1665,7 +1685,11 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
         println!("Codecs (K):       {}", mc.num_codecs());
         println!("Alphabet:         {:?}", mc.alphabet());
         println!("Framing:          {:?}", cfg.framing);
-        println!("Coder:            {:?} (resolved: {:?})", cfg.coder, mc.resolved_strategy());
+        println!(
+            "Coder:            {:?} (resolved: {:?})",
+            cfg.coder,
+            mc.resolved_strategy()
+        );
         println!("Temperature (T):  {:.4}", cfg.temperature);
         println!("Decay (gamma):    {:.4}", cfg.decay);
         println!("CDF bits:         {}", cfg.cdf_bits);
@@ -1723,11 +1747,19 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
             cfg.weight_decay,
             nn.final_train_loss_bits()
         );
-        println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
+        println!(
+            "CDF precision:    {} bits (total={})",
+            codec.cdf_bits(),
+            1u32 << codec.cdf_bits()
+        );
     } else {
         println!("States:           {}", codec.num_states());
         if codec.strategy().is_arithmetic() {
-            println!("CDF precision:    {} bits (total={})", codec.cdf_bits(), 1u32 << codec.cdf_bits());
+            println!(
+                "CDF precision:    {} bits (total={})",
+                codec.cdf_bits(),
+                1u32 << codec.cdf_bits()
+            );
         } else {
             println!("Max code length:  {} bits", codec.max_code_len());
         }
@@ -2048,7 +2080,6 @@ fn cmd_ui(args: &[String]) -> Result<(), String> {
     server::run_ui_server(&host, port, codec_path.as_deref())
 }
 
-
 pub(crate) fn parse_context_policy(s: &str) -> Result<InterleaveContextPolicy, String> {
     match s.to_ascii_lowercase().as_str() {
         "lockstep" => Ok(InterleaveContextPolicy::Lockstep),
@@ -2158,7 +2189,11 @@ fn cmd_interleave_build(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
-        if use_lz77 { Some(Lz77Config::default()) } else { None },
+        if use_lz77 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
     )?;
     let bytes = ic.to_bytes();
     fs::write(&out_path, &bytes).map_err(|e| format!("failed to write '{}': {}", out_path, e))?;
@@ -2259,20 +2294,22 @@ fn cmd_interleave_encode(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
-        if use_lz77 { Some(Lz77Config::default()) } else { None },
+        if use_lz77 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
     )?;
     let input = read_input(input_path.as_deref())?;
     let use_eos = ic.config().framing == Framing::EosDelimited;
 
     let encoded = match ic.alphabet() {
-        AlphabetKind::Bytes => {
-            if use_eos {
-                ic.encode_bytes_eos(&input)
-            } else {
-                ic.encode_bytes(&input)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Bytes => if use_eos {
+            ic.encode_bytes_eos(&input)
+        } else {
+            ic.encode_bytes(&input)
         }
+        .map_err(|e| e.to_string())?,
         AlphabetKind::Utf8 => {
             let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
             if use_eos {
@@ -2398,21 +2435,23 @@ fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         None,
-        if use_lz77 { Some(Lz77Config::default()) } else { None },
+        if use_lz77 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
     )?;
     let raw_in = read_input(input_path.as_deref())?;
     let stripped = strip_shebang_line(&raw_in, skip_shebang);
     let encoded = format.decode(stripped).map_err(|e| e.to_string())?;
 
     let decoded: Vec<u8> = match ic.alphabet() {
-        AlphabetKind::Bytes => {
-            if let Some(n) = expected_len {
-                ic.decode_bytes_exact(&encoded, n)
-            } else {
-                ic.decode_bytes_eos(&encoded)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Bytes => if let Some(n) = expected_len {
+            ic.decode_bytes_exact(&encoded, n)
+        } else {
+            ic.decode_bytes_eos(&encoded)
         }
+        .map_err(|e| e.to_string())?,
         AlphabetKind::Utf8 => {
             let s = if let Some(n) = expected_len {
                 ic.decode_str_exact(&encoded, n)
@@ -2433,14 +2472,12 @@ fn cmd_interleave_decode(args: &[String]) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
             bpe.decode_bytes(&syms).map_err(|e| e.to_string())?
         }
-        AlphabetKind::Words { .. } => {
-            if let Some(n) = expected_len {
-                ic.decode_words_exact(&encoded, n)
-            } else {
-                ic.decode_words_eos(&encoded)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Words { .. } => if let Some(n) = expected_len {
+            ic.decode_words_exact(&encoded, n)
+        } else {
+            ic.decode_words_eos(&encoded)
         }
+        .map_err(|e| e.to_string())?,
     };
 
     write_output(output_path.as_deref(), &decoded)
@@ -2521,7 +2558,11 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
         context_policy,
         golomb_k,
         lookahead,
-        if use_lz77 { Some(Lz77Config::default()) } else { None },
+        if use_lz77 {
+            Some(Lz77Config::default())
+        } else {
+            None
+        },
     )?;
     let input = read_input(input_path.as_deref())?;
 
@@ -2545,7 +2586,10 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
         println!("  \"total_symbols\": {},", trace.total_symbols);
         println!("  \"encoded_bytes\": {},", trace.encoded_bytes);
         println!("  \"switches\": {},", trace.switches);
-        println!("  \"codec_symbol_counts\": {:?},", trace.codec_symbol_counts);
+        println!(
+            "  \"codec_symbol_counts\": {:?},",
+            trace.codec_symbol_counts
+        );
         let single_strs: Vec<String> = trace
             .single_codec_bits
             .iter()
@@ -2554,7 +2598,11 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
         println!("  \"single_codec_bits\": [{}],", single_strs.join(", "));
         println!("  \"segments\": [");
         for (idx, seg) in trace.segments.iter().enumerate() {
-            let comma = if idx + 1 < trace.segments.len() { "," } else { "" };
+            let comma = if idx + 1 < trace.segments.len() {
+                ","
+            } else {
+                ""
+            };
             println!(
                 "    {{\"codec\": {}, \"start\": {}, \"len\": {}, \"payload_bits\": {:.2}, \"overhead_bits\": {}}}{}",
                 seg.codec_index, seg.symbol_start, seg.symbol_len, seg.payload_bits, seg.overhead_bits, comma
@@ -2604,46 +2652,6 @@ fn cmd_interleave_trace(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod sfx_tests {
-    use super::*;
-
-    #[test]
-    fn shebang_arg_splitting_and_quoting() {
-        let line = "decode --skip-shebang --codec \"/tmp/my dir/model.ecdc\" --format sorted-base64";
-        let args = split_shebang_args(line).unwrap();
-        assert_eq!(
-            args,
-            vec![
-                "decode",
-                "--skip-shebang",
-                "--codec",
-                "/tmp/my dir/model.ecdc",
-                "--format",
-                "sorted-base64"
-            ]
-        );
-
-        let quoted = quote_shebang_arg("/tmp/my dir/model.ecdc");
-        assert_eq!(quoted, "\"/tmp/my dir/model.ecdc\"");
-        assert_eq!(quote_shebang_arg("/tmp/model.ecdc"), "/tmp/model.ecdc");
-    }
-
-    #[test]
-    fn strip_shebang_respects_ecdc_and_force() {
-        let sfx = b"#!/usr/bin/env -S ecdc decode --codec /tmp/m.ecdc\nPAYLOAD";
-        assert_eq!(strip_shebang_line(sfx, false), b"PAYLOAD");
-        assert_eq!(strip_shebang_line(sfx, true), b"PAYLOAD");
-
-        let other = b"#!/bin/sh\nPAYLOAD";
-        assert_eq!(strip_shebang_line(other, false), other.as_slice());
-        assert_eq!(strip_shebang_line(other, true), b"PAYLOAD");
-
-        let raw = b"\x23\x22not a shebang";
-        assert_eq!(strip_shebang_line(raw, true), raw.as_slice());
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2847,14 +2855,12 @@ fn cmd_mix_encode(args: &[String]) -> Result<(), String> {
     let use_eos = mc.config().framing == Framing::EosDelimited;
 
     let encoded = match mc.alphabet() {
-        AlphabetKind::Bytes => {
-            if use_eos {
-                mc.encode_bytes_eos(&input)
-            } else {
-                mc.encode_bytes(&input)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Bytes => if use_eos {
+            mc.encode_bytes_eos(&input)
+        } else {
+            mc.encode_bytes(&input)
         }
+        .map_err(|e| e.to_string())?,
         AlphabetKind::Utf8 => {
             let text = std::str::from_utf8(&input).map_err(|_| "input is not valid UTF-8")?;
             if use_eos {
@@ -2875,14 +2881,12 @@ fn cmd_mix_encode(args: &[String]) -> Result<(), String> {
             }
             .map_err(|e| e.to_string())?
         }
-        AlphabetKind::Words { .. } => {
-            if use_eos {
-                mc.encode_words_eos(&input)
-            } else {
-                mc.encode_words(&input)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Words { .. } => if use_eos {
+            mc.encode_words_eos(&input)
+        } else {
+            mc.encode_words(&input)
         }
+        .map_err(|e| e.to_string())?,
     };
 
     let wire = format.encode(&encoded);
@@ -2988,14 +2992,12 @@ fn cmd_mix_decode(args: &[String]) -> Result<(), String> {
     let encoded = format.decode(&raw_in).map_err(|e| e.to_string())?;
 
     let decoded: Vec<u8> = match mc.alphabet() {
-        AlphabetKind::Bytes => {
-            if let Some(n) = expected_len {
-                mc.decode_bytes_exact(&encoded, n)
-            } else {
-                mc.decode_bytes_eos(&encoded)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Bytes => if let Some(n) = expected_len {
+            mc.decode_bytes_exact(&encoded, n)
+        } else {
+            mc.decode_bytes_eos(&encoded)
         }
+        .map_err(|e| e.to_string())?,
         AlphabetKind::Utf8 => {
             let s = if let Some(n) = expected_len {
                 mc.decode_str_exact(&encoded, n)
@@ -3016,14 +3018,12 @@ fn cmd_mix_decode(args: &[String]) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
             bpe.decode_bytes(&syms).map_err(|e| e.to_string())?
         }
-        AlphabetKind::Words { .. } => {
-            if let Some(n) = expected_len {
-                mc.decode_words_exact(&encoded, n)
-            } else {
-                mc.decode_words_eos(&encoded)
-            }
-            .map_err(|e| e.to_string())?
+        AlphabetKind::Words { .. } => if let Some(n) = expected_len {
+            mc.decode_words_exact(&encoded, n)
+        } else {
+            mc.decode_words_eos(&encoded)
         }
+        .map_err(|e| e.to_string())?,
     };
 
     write_output(output_path.as_deref(), &decoded)
@@ -3141,7 +3141,10 @@ fn cmd_mix_trace(args: &[String]) -> Result<(), String> {
         println!("  \"single_codec_bits\": [{}],", single_strs.join(", "));
         println!("  \"mean_weights\": [{}],", mean_w_strs.join(", "));
         println!("  \"final_weights\": [{}],", final_w_strs.join(", "));
-        println!("  \"mean_weight_entropy\": {:.6},", trace.mean_weight_entropy);
+        println!(
+            "  \"mean_weight_entropy\": {:.6},",
+            trace.mean_weight_entropy
+        );
         println!("  \"temperature\": {:.4},", trace.temperature);
         println!("  \"decay\": {:.4}", trace.decay);
         println!("}}");
@@ -3158,12 +3161,23 @@ fn cmd_mix_trace(args: &[String]) -> Result<(), String> {
         } else {
             0.0
         };
-        println!("Thermodynamic Mixture Trace (K={}, T={:.3}, decay={:.3}):", mc.num_codecs(), trace.temperature, trace.decay);
+        println!(
+            "Thermodynamic Mixture Trace (K={}, T={:.3}, decay={:.3}):",
+            mc.num_codecs(),
+            trace.temperature,
+            trace.decay
+        );
         println!("  Input bytes:         {}", input.len());
         println!("  Total symbols:       {}", trace.total_symbols);
-        println!("  Encoded bytes:       {} ({:.2}x ratio)", trace.encoded_bytes, ratio);
+        println!(
+            "  Encoded bytes:       {} ({:.2}x ratio)",
+            trace.encoded_bytes, ratio
+        );
         println!("  Mixed surprisal:     {:.2} bits", trace.mixed_bits);
-        println!("  Mean weight entropy: {:.4} bits", trace.mean_weight_entropy);
+        println!(
+            "  Mean weight entropy: {:.4} bits",
+            trace.mean_weight_entropy
+        );
         println!(
             "  Best single codec:   {:.1} bits ({:+.1} bits saved by mixing)",
             best_single_bits, saved_bits
@@ -3179,4 +3193,45 @@ fn cmd_mix_trace(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod sfx_tests {
+    use super::*;
+
+    #[test]
+    fn shebang_arg_splitting_and_quoting() {
+        let line =
+            "decode --skip-shebang --codec \"/tmp/my dir/model.ecdc\" --format sorted-base64";
+        let args = split_shebang_args(line).unwrap();
+        assert_eq!(
+            args,
+            vec![
+                "decode",
+                "--skip-shebang",
+                "--codec",
+                "/tmp/my dir/model.ecdc",
+                "--format",
+                "sorted-base64"
+            ]
+        );
+
+        let quoted = quote_shebang_arg("/tmp/my dir/model.ecdc");
+        assert_eq!(quoted, "\"/tmp/my dir/model.ecdc\"");
+        assert_eq!(quote_shebang_arg("/tmp/model.ecdc"), "/tmp/model.ecdc");
+    }
+
+    #[test]
+    fn strip_shebang_respects_ecdc_and_force() {
+        let sfx = b"#!/usr/bin/env -S ecdc decode --codec /tmp/m.ecdc\nPAYLOAD";
+        assert_eq!(strip_shebang_line(sfx, false), b"PAYLOAD");
+        assert_eq!(strip_shebang_line(sfx, true), b"PAYLOAD");
+
+        let other = b"#!/bin/sh\nPAYLOAD";
+        assert_eq!(strip_shebang_line(other, false), other.as_slice());
+        assert_eq!(strip_shebang_line(other, true), b"PAYLOAD");
+
+        let raw = b"\x23\x22not a shebang";
+        assert_eq!(strip_shebang_line(raw, true), raw.as_slice());
+    }
 }

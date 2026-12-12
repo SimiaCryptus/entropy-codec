@@ -1,13 +1,11 @@
-use alloc::vec::Vec;
 use crate::alphabet::{AlphabetKind, WordDictionary, MAX_WORD_LEN};
 use crate::arith::{MAX_CDF_BITS, MIN_CDF_BITS};
 use crate::code::{mix_fuzzy_seed, CodeLeaf, CodeStrategy, Codebook, Codeword};
 use crate::codec::{CodecBackend, CompiledCodec, Framing};
 use crate::error::CodecError;
 use crate::lz77::{Lz77Config, MAX_LZ77_PRESET_DICT_LEN};
-use crate::neural::{
-    AttentionWeights, LinearLayer, NeuralActivation, NeuralConfig, NeuralModel,
-};
+use crate::neural::{AttentionWeights, LinearLayer, NeuralActivation, NeuralConfig, NeuralModel};
+use alloc::vec::Vec;
 
 const MAGIC: &[u8; 4] = b"ECDC";
 const FORMAT_VERSION_V1: u8 = 1;
@@ -26,8 +24,7 @@ impl CompiledCodec {
         let num_states = self.num_states();
         let mut out = Vec::with_capacity(256 + num_states * 64);
 
-        let is_v2 =
-            self.strategy.is_arithmetic() || self.strategy == CodeStrategy::FuzzyHuffman;
+        let is_v2 = self.strategy.is_arithmetic() || self.strategy == CodeStrategy::FuzzyHuffman;
         let is_v3 = self.strategy.is_neural();
         let version = if is_v3 {
             FORMAT_VERSION_V3
@@ -423,13 +420,14 @@ impl CompiledCodec {
             }
 
             let quantized_int8 = reserved[2] == 1;
-            let read_tensor = |c: &mut Reader<'_>, expected: usize| -> Result<Vec<f32>, CodecError> {
-                if quantized_int8 {
-                    read_q8_vec(c, expected)
-                } else {
-                    read_f32_vec(c, expected)
-                }
-            };
+            let read_tensor =
+                |c: &mut Reader<'_>, expected: usize| -> Result<Vec<f32>, CodecError> {
+                    if quantized_int8 {
+                        read_q8_vec(c, expected)
+                    } else {
+                        read_f32_vec(c, expected)
+                    }
+                };
 
             let token_emb = read_tensor(&mut cur, (num_leaves + 1) * embed_dim)?;
             let pos_emb = read_tensor(&mut cur, context_len * embed_dim)?;
@@ -567,7 +565,7 @@ impl CompiledCodec {
         if max_code_len == 0 || max_code_len > 24 {
             return Err(CodecError::InvalidFormat("invalid max_code_len"));
         }
-        if root_bits < 4 || root_bits > 12 {
+        if !(4..=12).contains(&root_bits) {
             return Err(CodecError::InvalidFormat("invalid root_bits"));
         }
 
@@ -802,7 +800,9 @@ fn read_f32_vec(cur: &mut Reader<'_>, len: usize) -> Result<Vec<f32>, CodecError
     for chunk in bytes.chunks_exact(4) {
         let v = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
         if !v.is_finite() {
-            return Err(CodecError::InvalidFormat("non-finite neural weight in .ecdc"));
+            return Err(CodecError::InvalidFormat(
+                "non-finite neural weight in .ecdc",
+            ));
         }
         out.push(v);
     }

@@ -14,8 +14,10 @@ fn train_codec(corpus: &[u8], order: usize, cfg: CodecConfig) -> CompiledCodec {
 
 #[test]
 fn orthogonal_lz77_roundtrip_all_continuous_wire_modes_and_policies() {
-    let prose = b"The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. ".repeat(20);
-    let json = b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n".repeat(20);
+    let prose =
+        b"The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. ".repeat(20);
+    let json =
+        b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n".repeat(20);
 
     let mut mixed = Vec::new();
     for _ in 0..4 {
@@ -23,7 +25,7 @@ fn orthogonal_lz77_roundtrip_all_continuous_wire_modes_and_policies() {
         mixed.extend_from_slice(&json[..140]);
     }
     // Add an RLE run to exercise overlapping backreferences (dist < len)
-    mixed.extend_from_slice(&vec![b'A'; 64]);
+    mixed.extend_from_slice(&[b'A'; 64]);
 
     let strategies = [
         CodecConfig::huffman(),
@@ -110,7 +112,10 @@ fn phase6_mixed_regime_benchmark_and_em_comparison() {
         },
     )
     .unwrap();
-    assert!(matches!(opt_plain.scheme, OptimizedScheme::Interleaved { .. }));
+    assert!(matches!(
+        opt_plain.scheme,
+        OptimizedScheme::Interleaved { .. }
+    ));
     assert!(opt_plain.encoded_bytes < opt_plain.best_single_bytes);
 
     // 3. Jointly Optimized Interleaved + Orthogonal LZ77

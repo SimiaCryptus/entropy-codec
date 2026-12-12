@@ -72,7 +72,8 @@ fn parse_bpe_merges(text: &str) -> Result<ByteBpeTokenizer, String> {
 }
 
 fn format_bpe_merges(bpe: &ByteBpeTokenizer) -> String {
-    let mut out = String::from("# entropy-codec ByteBpeTokenizer merges (left right -> 256 + line_idx)\n");
+    let mut out =
+        String::from("# entropy-codec ByteBpeTokenizer merges (left right -> 256 + line_idx)\n");
     for &(a, b) in bpe.merges() {
         let _ = writeln!(out, "{} {}", a, b);
     }
@@ -193,10 +194,26 @@ pub unsafe extern "C" fn ecdc_wasm_train_lz77(
 ) -> i32 {
     let def = Lz77Config::default();
     let cfg = Lz77Config {
-        window_size: if window_size == 0 { def.window_size } else { window_size },
-        min_match: if min_match == 0 { def.min_match } else { min_match as u16 },
-        max_match: if max_match == 0 { def.max_match } else { max_match as u16 },
-        max_chain: if max_chain == 0 { def.max_chain } else { max_chain as u16 },
+        window_size: if window_size == 0 {
+            def.window_size
+        } else {
+            window_size
+        },
+        min_match: if min_match == 0 {
+            def.min_match
+        } else {
+            min_match as u16
+        },
+        max_match: if max_match == 0 {
+            def.max_match
+        } else {
+            max_match as u16
+        },
+        max_chain: if max_chain == 0 {
+            def.max_chain
+        } else {
+            max_chain as u16
+        },
         lazy_match: lazy_match != 0,
     };
     train_with_lz77_impl(
@@ -272,7 +289,7 @@ unsafe fn train_with_lz77_impl(
 
     if strategy == CodeStrategy::Neural {
         let mut nn_cfg = NeuralConfig::default();
-        if order >= 1 && order <= 16 {
+        if (1..=16).contains(&order) {
             nn_cfg.context_len = order as usize;
         }
         return train_neural_impl(corpus, alphabet, bpe_opt, words_opt, nn_cfg, framing);
@@ -636,47 +653,47 @@ pub unsafe extern "C" fn ecdc_wasm_encode(
                 Err(e) => return set_error(e.to_string()),
             }
         } else {
-        let Some(entry) = st.codecs.get(&handle) else {
-            return set_error("invalid codec handle");
-        };
-        let codec = &entry.codec;
-        let (res, count) = match (codec.alphabet(), use_eos != 0) {
-            (AlphabetKind::Bytes, true) => (codec.encode_bytes_eos(input), input.len()),
-            (AlphabetKind::Bytes, false) => (codec.encode_bytes(input), input.len()),
-            (AlphabetKind::Utf8, true) => match std::str::from_utf8(input) {
-                Ok(s) => (codec.encode_str_eos(s), s.chars().count()),
-                Err(_) => return set_error("input is not valid UTF-8"),
-            },
-            (AlphabetKind::Utf8, false) => match std::str::from_utf8(input) {
-                Ok(s) => (codec.encode_str(s), s.chars().count()),
-                Err(_) => return set_error("input is not valid UTF-8"),
-            },
-            (AlphabetKind::Tokens { .. }, eos) => {
-                let Some(bpe) = &entry.bpe else {
-                    return set_error("BPE codec requires an attached .bpe.txt tokenizer");
-                };
-                let syms = bpe.encode_bytes(input);
-                let n = syms.len();
-                let r = if eos {
-                    codec.encode_symbols_eos(&syms)
-                } else {
-                    codec.encode_symbols(&syms)
-                };
-                (r, n)
+            let Some(entry) = st.codecs.get(&handle) else {
+                return set_error("invalid codec handle");
+            };
+            let codec = &entry.codec;
+            let (res, count) = match (codec.alphabet(), use_eos != 0) {
+                (AlphabetKind::Bytes, true) => (codec.encode_bytes_eos(input), input.len()),
+                (AlphabetKind::Bytes, false) => (codec.encode_bytes(input), input.len()),
+                (AlphabetKind::Utf8, true) => match std::str::from_utf8(input) {
+                    Ok(s) => (codec.encode_str_eos(s), s.chars().count()),
+                    Err(_) => return set_error("input is not valid UTF-8"),
+                },
+                (AlphabetKind::Utf8, false) => match std::str::from_utf8(input) {
+                    Ok(s) => (codec.encode_str(s), s.chars().count()),
+                    Err(_) => return set_error("input is not valid UTF-8"),
+                },
+                (AlphabetKind::Tokens { .. }, eos) => {
+                    let Some(bpe) = &entry.bpe else {
+                        return set_error("BPE codec requires an attached .bpe.txt tokenizer");
+                    };
+                    let syms = bpe.encode_bytes(input);
+                    let n = syms.len();
+                    let r = if eos {
+                        codec.encode_symbols_eos(&syms)
+                    } else {
+                        codec.encode_symbols(&syms)
+                    };
+                    (r, n)
+                }
+                (AlphabetKind::Words { .. }, true) => match codec.encode_words_eos(input) {
+                    Ok((b, n)) => (Ok(b), n),
+                    Err(e) => (Err(e), 0),
+                },
+                (AlphabetKind::Words { .. }, false) => match codec.encode_words(input) {
+                    Ok((b, n)) => (Ok(b), n),
+                    Err(e) => (Err(e), 0),
+                },
+            };
+            match res {
+                Ok(b) => (b, count),
+                Err(e) => return set_error(e.to_string()),
             }
-            (AlphabetKind::Words { .. }, true) => match codec.encode_words_eos(input) {
-                Ok((b, n)) => (Ok(b), n),
-                Err(e) => (Err(e), 0),
-            },
-            (AlphabetKind::Words { .. }, false) => match codec.encode_words(input) {
-                Ok((b, n)) => (Ok(b), n),
-                Err(e) => (Err(e), 0),
-            },
-        };
-        match res {
-            Ok(b) => (b, count),
-            Err(e) => return set_error(e.to_string()),
-        }
         }
     };
     {
@@ -767,35 +784,37 @@ pub unsafe extern "C" fn ecdc_wasm_decode(
                 Err(e) => return set_error(e.to_string()),
             }
         } else {
-        let Some(entry) = st.codecs.get(&handle) else {
-            return set_error("invalid codec handle");
-        };
-        let codec = &entry.codec;
-        let res = match (codec.alphabet(), use_eos != 0) {
-            (AlphabetKind::Bytes, true) => codec.decode_bytes_eos(input),
-            (AlphabetKind::Bytes, false) => codec.decode_bytes_exact(input, expected_len),
-            (AlphabetKind::Utf8, true) => codec.decode_str_eos(input).map(|s| s.into_bytes()),
-            (AlphabetKind::Utf8, false) => {
-                codec.decode_str_exact(input, expected_len).map(|s| s.into_bytes())
+            let Some(entry) = st.codecs.get(&handle) else {
+                return set_error("invalid codec handle");
+            };
+            let codec = &entry.codec;
+            let res = match (codec.alphabet(), use_eos != 0) {
+                (AlphabetKind::Bytes, true) => codec.decode_bytes_eos(input),
+                (AlphabetKind::Bytes, false) => codec.decode_bytes_exact(input, expected_len),
+                (AlphabetKind::Utf8, true) => codec.decode_str_eos(input).map(|s| s.into_bytes()),
+                (AlphabetKind::Utf8, false) => codec
+                    .decode_str_exact(input, expected_len)
+                    .map(|s| s.into_bytes()),
+                (AlphabetKind::Tokens { .. }, eos) => {
+                    let Some(bpe) = &entry.bpe else {
+                        return set_error("BPE codec requires an attached .bpe.txt tokenizer");
+                    };
+                    let syms_res = if eos {
+                        codec.decode_symbols_eos(input)
+                    } else {
+                        codec.decode_symbols_exact(input, expected_len)
+                    };
+                    syms_res.and_then(|syms| bpe.decode_bytes(&syms))
+                }
+                (AlphabetKind::Words { .. }, true) => codec.decode_words_eos(input),
+                (AlphabetKind::Words { .. }, false) => {
+                    codec.decode_words_exact(input, expected_len)
+                }
+            };
+            match res {
+                Ok(b) => b,
+                Err(e) => return set_error(e.to_string()),
             }
-            (AlphabetKind::Tokens { .. }, eos) => {
-                let Some(bpe) = &entry.bpe else {
-                    return set_error("BPE codec requires an attached .bpe.txt tokenizer");
-                };
-                let syms_res = if eos {
-                    codec.decode_symbols_eos(input)
-                } else {
-                    codec.decode_symbols_exact(input, expected_len)
-                };
-                syms_res.and_then(|syms| bpe.decode_bytes(&syms))
-            }
-            (AlphabetKind::Words { .. }, true) => codec.decode_words_eos(input),
-            (AlphabetKind::Words { .. }, false) => codec.decode_words_exact(input, expected_len),
-        };
-        match res {
-            Ok(b) => b,
-            Err(e) => return set_error(e.to_string()),
-        }
         }
     };
     set_result(decoded)
@@ -803,11 +822,7 @@ pub unsafe extern "C" fn ecdc_wasm_decode(
 
 /// Evaluates entropy metrics + per-symbol surprisal trace, returning JSON in `result_buf`.
 #[no_mangle]
-pub unsafe extern "C" fn ecdc_wasm_analyze(
-    handle: i32,
-    in_ptr: *const u8,
-    in_len: usize,
-) -> i32 {
+pub unsafe extern "C" fn ecdc_wasm_analyze(handle: i32, in_ptr: *const u8, in_len: usize) -> i32 {
     let input = if in_len == 0 {
         &[]
     } else {
@@ -888,7 +903,7 @@ pub unsafe extern "C" fn ecdc_wasm_interleave_trace(
             Err(_) => return set_error("input is not valid UTF-8"),
         },
         AlphabetKind::Tokens { .. } => {
-            let Some(ref bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
+            let Some(bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
                 return set_error("Tokens alphabet requires a loaded BPE tokenizer");
             };
             let syms = bpe.encode_bytes(input);
@@ -999,7 +1014,7 @@ pub unsafe extern "C" fn ecdc_wasm_thermo_mix_trace(
             Err(_) => return set_error("input is not valid UTF-8"),
         },
         AlphabetKind::Tokens { .. } => {
-            let Some(ref bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
+            let Some(bpe) = entry_a.bpe.as_ref().or(entry_b.bpe.as_ref()) else {
                 return set_error("Tokens alphabet requires a loaded BPE tokenizer");
             };
             let syms = bpe.encode_bytes(input);
@@ -1279,10 +1294,9 @@ fn sort_check_json(entry: &CodecEntry, text: &str) -> Result<String, String> {
             (AlphabetKind::Utf8, true) => codec.encode_str_eos(k),
             (AlphabetKind::Utf8, false) => codec.encode_str(k),
             (AlphabetKind::Tokens { .. }, eos) => {
-                let bpe = entry
-                    .bpe
-                    .as_ref()
-                    .ok_or_else(|| "BPE codec requires an attached .bpe.txt tokenizer".to_string())?;
+                let bpe = entry.bpe.as_ref().ok_or_else(|| {
+                    "BPE codec requires an attached .bpe.txt tokenizer".to_string()
+                })?;
                 let syms = bpe.encode_bytes(k.as_bytes());
                 if eos {
                     codec.encode_symbols_eos(&syms)
@@ -1290,7 +1304,9 @@ fn sort_check_json(entry: &CodecEntry, text: &str) -> Result<String, String> {
                     codec.encode_symbols(&syms)
                 }
             }
-            (AlphabetKind::Words { .. }, true) => codec.encode_words_eos(k.as_bytes()).map(|(b, _)| b),
+            (AlphabetKind::Words { .. }, true) => {
+                codec.encode_words_eos(k.as_bytes()).map(|(b, _)| b)
+            }
             (AlphabetKind::Words { .. }, false) => codec.encode_words(k.as_bytes()).map(|(b, _)| b),
         }
         .map_err(|e| e.to_string())?;
@@ -2003,11 +2019,13 @@ mod tests {
             let msg = b"alpha beta";
             let enc_len = ecdc_wasm_encode(h, msg.as_ptr(), msg.len(), 1);
             assert!(enc_len > 0);
-            let enc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let enc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
 
             let dec_len = ecdc_wasm_decode(h, enc.as_ptr(), enc.len(), 0, 1);
             assert_eq!(dec_len as usize, msg.len());
-            let dec = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let dec =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             assert_eq!(dec.as_slice(), msg);
 
             let keys = b"a\nab\nabc\nbeta\ngamma";
@@ -2076,9 +2094,11 @@ mod tests {
 
             // Save codec + BPE merges and reload them into a new handle
             assert!(ecdc_wasm_save_codec(h) > 0);
-            let saved_ecdc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let saved_ecdc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             assert!(ecdc_wasm_save_bpe(h) > 0);
-            let saved_bpe = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let saved_bpe =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
 
             let h2 = ecdc_wasm_load_codec_with_bpe(
                 saved_ecdc.as_ptr(),
@@ -2093,11 +2113,13 @@ mod tests {
             assert!(enc_len > 0);
             let sym_count = ecdc_wasm_last_symbol_count();
             assert!(sym_count > 0 && sym_count <= msg.len());
-            let enc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let enc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
 
             let dec_len = ecdc_wasm_decode(h2, enc.as_ptr(), enc.len(), 0, 1);
             assert_eq!(dec_len as usize, msg.len());
-            let dec = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let dec =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             assert_eq!(dec.as_slice(), msg);
 
             // Analyze returns per-token text field "t"
@@ -2136,18 +2158,21 @@ mod tests {
 
             // Save self-contained .ecdc and reload with zero sidecars
             assert!(ecdc_wasm_save_codec(h) > 0);
-            let saved_ecdc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let saved_ecdc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             let h2 = ecdc_wasm_load_codec(saved_ecdc.as_ptr(), saved_ecdc.len());
             assert!(h2 > 0);
 
             let msg = b"the quick UNSEEN_WORD brown fox";
             let enc_len = ecdc_wasm_encode(h2, msg.as_ptr(), msg.len(), 1);
             assert!(enc_len > 0);
-            let enc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let enc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
 
             let dec_len = ecdc_wasm_decode(h2, enc.as_ptr(), enc.len(), 0, 1);
             assert_eq!(dec_len as usize, msg.len());
-            let dec = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let dec =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             assert_eq!(dec.as_slice(), msg);
 
             assert!(ecdc_wasm_analyze(h2, msg.as_ptr(), msg.len()) > 0);
@@ -2203,18 +2228,21 @@ mod tests {
             assert!(inspect.contains("\"param_count\":"));
 
             assert!(ecdc_wasm_save_codec(h) > 0);
-            let saved = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let saved =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             let h2 = ecdc_wasm_load_codec(saved.as_ptr(), saved.len());
             assert!(h2 > 0);
 
             let msg = b"The quick brown fox!";
             let enc_len = ecdc_wasm_encode(h2, msg.as_ptr(), msg.len(), 1);
             assert!(enc_len > 0);
-            let enc = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let enc =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
 
             let dec_len = ecdc_wasm_decode(h2, enc.as_ptr(), enc.len(), 0, 1);
             assert_eq!(dec_len as usize, msg.len());
-            let dec = slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
+            let dec =
+                slice::from_raw_parts(ecdc_wasm_result_ptr(), ecdc_wasm_result_len()).to_vec();
             assert_eq!(dec.as_slice(), msg);
 
             let keys = b"a\nab\nalpha\nbeta\nthe\nthe quick\nzebra";

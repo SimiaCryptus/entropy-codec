@@ -1,8 +1,8 @@
-use alloc::vec;
-use alloc::vec::Vec;
 use crate::alphabet::bits_needed;
 use crate::bits::{BitReader, BitWriter, SliceBitWriter};
 use crate::error::CodecError;
+use alloc::vec;
+use alloc::vec::Vec;
 
 /// Default sliding-window size in symbols (32 KiB, matching Deflate).
 pub const DEFAULT_LZ77_WINDOW_SIZE: u32 = 32_768;
@@ -337,7 +337,11 @@ impl PresetLz77Index {
         if dict.len() < min_m {
             return None;
         }
-        let hash_bits = dict.len().next_power_of_two().trailing_zeros().clamp(10, 16);
+        let hash_bits = dict
+            .len()
+            .next_power_of_two()
+            .trailing_zeros()
+            .clamp(10, 16);
         let hash_size = 1usize << hash_bits;
         let mut head = vec![NONE_U32; hash_size];
         let mut prev = vec![NONE_U32; dict.len()];
@@ -383,7 +387,7 @@ impl PresetLz77Index {
         let mut best_len = cur_best_len;
         let mut best_dist = cur_best_dist;
         // Probe up to half of max_chain (at least 16) in the static preset dictionary
-        let mut steps = cfg.max_chain.min(48).max(16);
+        let mut steps = cfg.max_chain.clamp(16, 48);
 
         while cur != NONE_U32 && steps > 0 {
             let cand = cur as usize;
@@ -396,7 +400,11 @@ impl PresetLz77Index {
                 self.dict[check_pos]
             } else {
                 let dp = check_pos - dlen;
-                if dp < data.len() { data[dp] } else { break }
+                if dp < data.len() {
+                    data[dp]
+                } else {
+                    break;
+                }
             };
             if check_byte == data[pos + best_len] && self.dict[cand] == data[pos] {
                 let mut l = 1usize;
@@ -406,7 +414,11 @@ impl PresetLz77Index {
                         self.dict[cp]
                     } else {
                         let dp = cp - dlen;
-                        if dp < pos + l { data[dp] } else { break }
+                        if dp < pos + l {
+                            data[dp]
+                        } else {
+                            break;
+                        }
                     };
                     if cb != data[pos + l] {
                         break;
@@ -414,7 +426,9 @@ impl PresetLz77Index {
                     l += 1;
                 }
                 let dist = (dlen - cand) + pos;
-                if dist <= win && (l > best_len || (l == best_len && (best_dist == 0 || dist < best_dist))) {
+                if dist <= win
+                    && (l > best_len || (l == best_len && (best_dist == 0 || dist < best_dist)))
+                {
                     best_len = l;
                     best_dist = dist;
                     if best_len == max_m {
@@ -433,9 +447,7 @@ impl PresetLz77Index {
 #[inline]
 fn hash_bytes_raw(data: &[u8], pos: usize, min_match: u16, hash_bits: u32) -> usize {
     if min_match >= 3 {
-        let v = ((data[pos] as u32) << 16)
-            | ((data[pos + 1] as u32) << 8)
-            | (data[pos + 2] as u32);
+        let v = ((data[pos] as u32) << 16) | ((data[pos + 1] as u32) << 8) | (data[pos + 2] as u32);
         (v.wrapping_mul(0x1E35_A7BD) >> (32 - hash_bits)) as usize
     } else {
         let v = ((data[pos] as u32) << 8) | (data[pos + 1] as u32);
@@ -639,7 +651,11 @@ impl<'a> ByteLz77Matcher<'a> {
                     return None;
                 }
                 let (d, l) = pi.find_best(data, pos, *cfg, min_m - 1, 0);
-                if d > 0 { Some((d, l)) } else { None }
+                if d > 0 {
+                    Some((d, l))
+                } else {
+                    None
+                }
             }
             Self::Small {
                 data,
@@ -849,8 +865,7 @@ impl<'a> SymLz77Matcher<'a> {
     #[inline]
     fn hash_syms(data: &[u32], pos: usize, min_match: u16, hash_bits: u32) -> usize {
         let v = if min_match >= 3 {
-            data[pos]
-                .wrapping_mul(0x9E37_79B1)
+            data[pos].wrapping_mul(0x9E37_79B1)
                 ^ data[pos + 1].wrapping_mul(0x85EB_CA77)
                 ^ data[pos + 2].wrapping_mul(0xC2B2_AE3D)
         } else {
@@ -980,7 +995,9 @@ mod tests {
 
     #[test]
     fn preset_dict_codec_roundtrip_and_compression_gain() {
-        use crate::{CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer};
+        use crate::{
+            CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer,
+        };
 
         let template = b"[[Category:United States political families]] {{cite web|url=http://example.org/|title=Reference}} == External links == ";
         let filler = b"The quick brown fox jumps over the lazy dog while exploring varied encyclopedic paragraphs with numbers 1234567890 and punctuation!?;:()[]{} ";
@@ -1068,7 +1085,9 @@ mod tests {
 
     #[test]
     fn local_adaptive_overlay_roundtrip_and_entity_gain() {
-        use crate::{CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer};
+        use crate::{
+            CodeStrategy, CodecConfig, CompiledCodec, Framing, MarkovConfig, MarkovTrainer,
+        };
 
         let bg = b"The quick brown fox jumps over the lazy dog in standard English prose. ";
         let mut trainer = MarkovTrainer::new(MarkovConfig {
@@ -1080,7 +1099,9 @@ mod tests {
             trainer.feed_bytes(bg);
         }
         let model = trainer.build().unwrap();
-        let lz = Lz77Config::default().with_window_size(65_536).with_min_match(4);
+        let lz = Lz77Config::default()
+            .with_window_size(65_536)
+            .with_min_match(4);
 
         let base = CompiledCodec::compile(
             &model,

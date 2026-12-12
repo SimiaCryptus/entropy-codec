@@ -1,6 +1,6 @@
+use crate::error::CodecError;
 use alloc::string::String;
 use alloc::vec::Vec;
-use crate::error::CodecError;
 
 /// 64-character URL-safe, strictly ASCII-ascending alphabet for sort-preserving Base64.
 ///
@@ -32,20 +32,15 @@ const SORTED_BASE64_DECODE: [u8; 256] = {
 };
 
 /// Wire representation for encoded bitstreams (CLI, API, and storage).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OutputFormat {
     /// Raw binary bytes (100% density, default).
+    #[default]
     Binary,
     /// Lowercase hexadecimal (`0-9a-f`, 2x expansion, strictly sort-preserving).
     Hex,
     /// Unpadded sort-preserving Base64 (`-0-9A-Z_a-z`, 4/3x expansion, strictly sort-preserving).
     SortedBase64,
-}
-
-impl Default for OutputFormat {
-    fn default() -> Self {
-        OutputFormat::Binary
-    }
 }
 
 impl OutputFormat {
@@ -143,7 +138,7 @@ pub fn decode_hex(input: &[u8]) -> Result<Vec<u8>, CodecError> {
 /// Strictly preserves unsigned lexicographical byte order across arbitrary-length byte slices:
 /// for all `a, b: &[u8]`, `a.cmp(b) == encode_sorted_base64(a).cmp(&encode_sorted_base64(b))`.
 pub fn encode_sorted_base64(data: &[u8]) -> String {
-    let out_len = (data.len() * 4 + 2) / 3;
+    let out_len = (data.len() * 4).div_ceil(3);
     let mut out = Vec::with_capacity(out_len);
 
     let mut chunks = data.chunks_exact(3);
@@ -255,7 +250,10 @@ mod tests {
 
             let h = encode_hex(&data);
             assert_eq!(decode_hex(h.as_bytes()).unwrap(), data);
-            assert_eq!(decode_hex(alloc::format!(" {}\n\t", h).as_bytes()).unwrap(), data);
+            assert_eq!(
+                decode_hex(alloc::format!(" {}\n\t", h).as_bytes()).unwrap(),
+                data
+            );
 
             let s = encode_sorted_base64(&data);
             assert_eq!(decode_sorted_base64(s.as_bytes()).unwrap(), data);

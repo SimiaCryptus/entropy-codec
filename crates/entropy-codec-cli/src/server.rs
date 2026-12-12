@@ -70,11 +70,7 @@ fn format_bpe_merges(bpe: &ByteBpeTokenizer) -> String {
     out
 }
 
-pub fn run_ui_server(
-    host: &str,
-    port: u16,
-    preload_codec: Option<&str>,
-) -> Result<(), String> {
+pub fn run_ui_server(host: &str, port: u16, preload_codec: Option<&str>) -> Result<(), String> {
     let mut initial = ServerState {
         next_handle: 1,
         codecs: BTreeMap::new(),
@@ -156,21 +152,41 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
     let params = parse_query(query_str);
 
     match (method, path) {
-        ("GET", "/" | "/index.html") => {
-            write_response(&mut stream, 200, "text/html; charset=utf-8", INDEX_HTML.as_bytes(), &[])
-        }
-        ("GET", "/styles.css") => {
-            write_response(&mut stream, 200, "text/css; charset=utf-8", STYLES_CSS.as_bytes(), &[])
-        }
-        ("GET", "/app.js") => {
-            write_response(&mut stream, 200, "application/javascript; charset=utf-8", APP_JS.as_bytes(), &[])
-        }
-        ("GET", "/backend.js") => {
-            write_response(&mut stream, 200, "application/javascript; charset=utf-8", BACKEND_JS.as_bytes(), &[])
-        }
-        ("GET", "/wasm-bridge.js") => {
-            write_response(&mut stream, 200, "application/javascript; charset=utf-8", WASM_BRIDGE_JS.as_bytes(), &[])
-        }
+        ("GET", "/" | "/index.html") => write_response(
+            &mut stream,
+            200,
+            "text/html; charset=utf-8",
+            INDEX_HTML.as_bytes(),
+            &[],
+        ),
+        ("GET", "/styles.css") => write_response(
+            &mut stream,
+            200,
+            "text/css; charset=utf-8",
+            STYLES_CSS.as_bytes(),
+            &[],
+        ),
+        ("GET", "/app.js") => write_response(
+            &mut stream,
+            200,
+            "application/javascript; charset=utf-8",
+            APP_JS.as_bytes(),
+            &[],
+        ),
+        ("GET", "/backend.js") => write_response(
+            &mut stream,
+            200,
+            "application/javascript; charset=utf-8",
+            BACKEND_JS.as_bytes(),
+            &[],
+        ),
+        ("GET", "/wasm-bridge.js") => write_response(
+            &mut stream,
+            200,
+            "application/javascript; charset=utf-8",
+            WASM_BRIDGE_JS.as_bytes(),
+            &[],
+        ),
         ("GET", "/favicon.svg") => {
             write_response(&mut stream, 200, "image/svg+xml", FAVICON_SVG, &[])
         }
@@ -225,17 +241,17 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
         ("GET", "/api/save") => match api_save(&state, &params) {
-            Ok(bytes) => write_response(
-                &mut stream,
-                200,
-                "application/octet-stream",
-                &bytes,
-                &[],
-            ),
+            Ok(bytes) => write_response(&mut stream, 200, "application/octet-stream", &bytes, &[]),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
         ("GET", "/api/save-bpe") => match api_save_bpe(&state, &params) {
-            Ok(text) => write_response(&mut stream, 200, "text/plain; charset=utf-8", text.as_bytes(), &[]),
+            Ok(text) => write_response(
+                &mut stream,
+                200,
+                "text/plain; charset=utf-8",
+                text.as_bytes(),
+                &[],
+            ),
             Err(e) => write_response(&mut stream, 400, "text/plain", e.as_bytes(), &[]),
         },
         ("GET", "/api/inspect") => match api_inspect(&state, &params) {
@@ -421,33 +437,36 @@ fn api_train(
         .and_then(|s| s.parse().ok())
         .unwrap_or(2048)
         .max(1);
-    let (alphabet, bpe_opt, words_opt) =
-        match params.get("alphabet").map(|s| s.as_str()).unwrap_or("bytes") {
-            "bytes" => (AlphabetKind::Bytes, None, None),
-            "utf8" => (AlphabetKind::Utf8, None, None),
-            "tokens" | "bpe" => {
-                let sample = &body[..body.len().min(65_536)];
-                let bpe = ByteBpeTokenizer::train(sample, bpe_vocab);
-                (
-                    AlphabetKind::Tokens {
-                        vocab_size: bpe.vocab_size(),
-                    },
-                    Some(bpe),
-                    None,
-                )
-            }
-            "words" => {
-                let dict = WordDictionary::train(body, word_vocab, 2);
-                (
-                    AlphabetKind::Words {
-                        vocab_size: dict.vocab_size(),
-                    },
-                    None,
-                    Some(dict),
-                )
-            }
-            other => return Err(format!("unsupported alphabet '{}'", other)),
-        };
+    let (alphabet, bpe_opt, words_opt) = match params
+        .get("alphabet")
+        .map(|s| s.as_str())
+        .unwrap_or("bytes")
+    {
+        "bytes" => (AlphabetKind::Bytes, None, None),
+        "utf8" => (AlphabetKind::Utf8, None, None),
+        "tokens" | "bpe" => {
+            let sample = &body[..body.len().min(65_536)];
+            let bpe = ByteBpeTokenizer::train(sample, bpe_vocab);
+            (
+                AlphabetKind::Tokens {
+                    vocab_size: bpe.vocab_size(),
+                },
+                Some(bpe),
+                None,
+            )
+        }
+        "words" => {
+            let dict = WordDictionary::train(body, word_vocab, 2);
+            (
+                AlphabetKind::Words {
+                    vocab_size: dict.vocab_size(),
+                },
+                None,
+                Some(dict),
+            )
+        }
+        other => return Err(format!("unsupported alphabet '{}'", other)),
+    };
     let strategy = match params
         .get("strategy")
         .map(|s| s.as_str())
@@ -514,10 +533,8 @@ fn api_train(
             nn_cfg.cdf_bits = v;
         }
         match alphabet {
-            AlphabetKind::Bytes => {
-                CompiledCodec::train_neural_bytes(body, nn_cfg, framing)
-                    .map_err(|e| e.to_string())?
-            }
+            AlphabetKind::Bytes => CompiledCodec::train_neural_bytes(body, nn_cfg, framing)
+                .map_err(|e| e.to_string())?,
             AlphabetKind::Utf8 => {
                 let s = std::str::from_utf8(body).map_err(|_| "corpus is not valid UTF-8")?;
                 CompiledCodec::train_neural_str(s, nn_cfg, framing).map_err(|e| e.to_string())?
@@ -761,10 +778,7 @@ fn api_histogram(
     body: &[u8],
 ) -> Result<(String, &'static str, u128), String> {
     let h = get_handle(params)?;
-    let fmt_str = params
-        .get("format")
-        .map(|s| s.as_str())
-        .unwrap_or("json");
+    let fmt_str = params.get("format").map(|s| s.as_str()).unwrap_or("json");
     let fmt = HistogramFormat::parse(fmt_str)
         .ok_or_else(|| format!("unsupported histogram format '{}'", fmt_str))?;
     let entry = {
@@ -999,7 +1013,9 @@ fn api_sort_check(
                     codec.encode_symbols(&syms)
                 }
             }
-            (AlphabetKind::Words { .. }, true) => codec.encode_words_eos(k.as_bytes()).map(|(b, _)| b),
+            (AlphabetKind::Words { .. }, true) => {
+                codec.encode_words_eos(k.as_bytes()).map(|(b, _)| b)
+            }
             (AlphabetKind::Words { .. }, false) => codec.encode_words(k.as_bytes()).map(|(b, _)| b),
         }
         .map_err(|e| e.to_string())?;
@@ -1194,7 +1210,9 @@ fn api_bench(
             let t1 = Instant::now();
             for _ in 0..iters {
                 if use_eos {
-                    let _ = codec.decode_bytes_eos(&enc_buf[..enc_len]).map_err(|e| e.to_string())?;
+                    let _ = codec
+                        .decode_bytes_eos(&enc_buf[..enc_len])
+                        .map_err(|e| e.to_string())?;
                 } else {
                     codec
                         .decode_bytes_into_exact(&enc_buf[..enc_len], &mut dec_buf)
@@ -1224,7 +1242,9 @@ fn api_bench(
                 if use_eos {
                     let _ = codec.decode_str_eos(&enc).map_err(|e| e.to_string())?;
                 } else {
-                    let _ = codec.decode_str_exact(&enc, char_count).map_err(|e| e.to_string())?;
+                    let _ = codec
+                        .decode_str_exact(&enc, char_count)
+                        .map_err(|e| e.to_string())?;
                 }
             }
             let dec_sec = t1.elapsed().as_secs_f64();
@@ -1294,8 +1314,16 @@ fn api_bench(
     };
 
     let total_mb = (body.len() * iters) as f64 / (1024.0 * 1024.0);
-    let encode_mb_s = if enc_sec > 0.0 { total_mb / enc_sec } else { 0.0 };
-    let decode_mb_s = if dec_sec > 0.0 { total_mb / dec_sec } else { 0.0 };
+    let encode_mb_s = if enc_sec > 0.0 {
+        total_mb / enc_sec
+    } else {
+        0.0
+    };
+    let decode_mb_s = if dec_sec > 0.0 {
+        total_mb / dec_sec
+    } else {
+        0.0
+    };
     let ratio = if enc_len > 0 {
         (body.len() as f64) / (enc_len as f64)
     } else {

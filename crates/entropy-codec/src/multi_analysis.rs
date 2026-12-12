@@ -55,10 +55,9 @@ pub fn alphabets_are_compatible(a: AlphabetKind, b: AlphabetKind) -> bool {
     match (a, b) {
         (AlphabetKind::Bytes, AlphabetKind::Bytes) => true,
         (AlphabetKind::Utf8, AlphabetKind::Utf8) => true,
-        (
-            AlphabetKind::Tokens { vocab_size: va },
-            AlphabetKind::Tokens { vocab_size: vb },
-        ) => va == vb,
+        (AlphabetKind::Tokens { vocab_size: va }, AlphabetKind::Tokens { vocab_size: vb }) => {
+            va == vb
+        }
         (AlphabetKind::Words { .. }, AlphabetKind::Words { .. }) => true,
         _ => false,
     }
@@ -1056,22 +1055,17 @@ impl StreamingCostAccumulator {
 // ---------------------------------------------------------------------------
 
 /// Row preprocessing mode applied to the per-symbol bit-cost matrix before PCA.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PcaPreprocess {
     /// Subtract each row's mean across codecs (double-centered with covariance centering).
     /// Removes intrinsic symbol entropy so PCs isolate inter-codec regime divergence.
+    #[default]
     RowCentered,
     /// Subtract each row's oracle minimum (`W[i,m] - min_k W[i,k]`).
     /// Highlights non-negative specialization penalties.
     ExcessOverOracle,
     /// Column-centered raw bit costs (PC1 typically captures intrinsic symbol difficulty).
     ColumnCentered,
-}
-
-impl Default for PcaPreprocess {
-    fn default() -> Self {
-        PcaPreprocess::RowCentered
-    }
 }
 
 impl PcaPreprocess {
@@ -1206,7 +1200,10 @@ impl PcaSummary {
                 .and_then(|ls| ls.get(c))
                 .map(|s| json_escape(s))
                 .unwrap_or_else(|| format!("codec_{}", c));
-            out.push_str(&format!("    {{\"index\": {}, \"label\": \"{}\", \"loadings\": [", c, label));
+            out.push_str(&format!(
+                "    {{\"index\": {}, \"label\": \"{}\", \"loadings\": [",
+                c, label
+            ));
             for (j, &v) in row.iter().enumerate() {
                 if j > 0 {
                     out.push_str(", ");
@@ -1276,7 +1273,7 @@ pub fn run_pca_on_costs(costs: &[Vec<f64>], config: &PcaConfig) -> PcaSummary {
     }
 
     // Build windowed preprocessed sample rows (streaming covariance in O(M^2))
-    let num_samples = (n_raw + win - 1) / win;
+    let num_samples = n_raw.div_ceil(win);
     let mut sum = vec![0.0f64; m];
     let mut sum_outer = vec![0.0f64; m * m];
     let mut row = vec![0.0f64; m];
@@ -1311,8 +1308,8 @@ pub fn run_pca_on_costs(costs: &[Vec<f64>], config: &PcaConfig) -> PcaSummary {
         let inv_dof = 1.0 / ((num_samples - 1) as f64);
         for a in 0..m {
             for b in a..m {
-                let val = (sum_outer[a * m + b] - (num_samples as f64) * means[a] * means[b])
-                    * inv_dof;
+                let val =
+                    (sum_outer[a * m + b] - (num_samples as f64) * means[a] * means[b]) * inv_dof;
                 cov[a * m + b] = val;
                 cov[b * m + a] = val;
             }
@@ -1559,7 +1556,8 @@ mod tests {
     #[test]
     fn cost_table_stats_and_pca_separate_two_regimes() {
         let prose = b"The quick brown fox jumps over the lazy dog in the meadow. ".repeat(32);
-        let json = b"{\"id\":12345,\"status\":\"ok\",\"items\":[1,2,3,4],\"flag\":true}\n".repeat(32);
+        let json =
+            b"{\"id\":12345,\"status\":\"ok\",\"items\":[1,2,3,4],\"flag\":true}\n".repeat(32);
         let c_prose = train_byte_codec(&prose);
         let c_json = train_byte_codec(&json);
         // Duplicate/near-duplicate codec to test redundancy detection in PCA

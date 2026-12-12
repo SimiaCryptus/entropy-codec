@@ -26,18 +26,13 @@ use crate::model::{MarkovConfig, MarkovTrainer};
 use crate::multi_analysis::alphabets_are_compatible;
 
 /// EM attribution mode for symbol-level successor training.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum EmMode {
     /// Phase 5a (default): Hard Viterbi segment attribution matching `.ecic` decoding.
+    #[default]
     Hard,
     /// Phase 5b: Soft Boltzmann/Gibbs fractional responsibilities with temperature `T` and decay `gamma`.
     Soft { temperature: f64, decay: f64 },
-}
-
-impl Default for EmMode {
-    fn default() -> Self {
-        EmMode::Hard
-    }
 }
 
 /// Configuration for symbol-level EM successor codec training.
@@ -264,9 +259,7 @@ pub fn train_successor_codecs_symbols(
         let mut pruned = 0usize;
         for c in 0..k {
             let starved = total_sym_counts[c] == 0
-                || (config.allow_prune
-                    && total_sym_counts[c] < min_count
-                    && (k - pruned) > 2);
+                || (config.allow_prune && total_sym_counts[c] < min_count && (k - pruned) > 2);
             if starved {
                 pruned += 1;
                 continue;
@@ -422,7 +415,11 @@ fn soft_estep_weights(
             cur_w[c] = w;
             sum_w += w;
         }
-        let inv_sum = if sum_w > 0.0 { 1.0 / sum_w } else { 1.0 / (k as f64) };
+        let inv_sum = if sum_w > 0.0 {
+            1.0 / sum_w
+        } else {
+            1.0 / (k as f64)
+        };
         for c in 0..k {
             weights[c][i] = cur_w[c] * inv_sum;
         }
@@ -494,7 +491,8 @@ mod tests {
         let prose_train =
             b"The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. ".repeat(40);
         let json_train =
-            b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n".repeat(40);
+            b"{\"service\":\"edge\",\"region\":\"us-east-1\",\"status\":200,\"ok\":true}\n"
+                .repeat(40);
 
         let mut seed_a_data = prose_train[..60].to_vec();
         seed_a_data.extend_from_slice(&json_train[..40]);
@@ -523,13 +521,8 @@ mod tests {
             ..EmTrainConfig::default()
         };
 
-        let res = train_successor_codecs_bytes(
-            &[seed_a, seed_b],
-            &[&train_doc],
-            &[&val_doc],
-            &cfg,
-        )
-        .unwrap();
+        let res = train_successor_codecs_bytes(&[seed_a, seed_b], &[&train_doc], &[&val_doc], &cfg)
+            .unwrap();
 
         assert!(
             res.best_val_bytes < res.initial_val_bytes,
@@ -573,13 +566,8 @@ mod tests {
             ..EmTrainConfig::soft()
         };
 
-        let res = train_successor_codecs_bytes(
-            &[seed_a, seed_b],
-            &[&train_doc],
-            &[&val_doc],
-            &cfg,
-        )
-        .unwrap();
+        let res = train_successor_codecs_bytes(&[seed_a, seed_b], &[&train_doc], &[&val_doc], &cfg)
+            .unwrap();
 
         assert!(
             res.best_val_bytes < res.initial_val_bytes,

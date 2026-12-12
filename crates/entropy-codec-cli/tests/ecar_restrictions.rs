@@ -41,10 +41,7 @@ impl Drop for TempDir {
 
 /// Builds a synthetic `.ecar` archive with compact alias wrappers and `.sfx` entries
 /// using the supplied `(codec_id, CompiledCodec, Vec<(entry_name, plaintext)>)` groups.
-fn build_test_ecar(
-    path: &Path,
-    groups: &[(&str, &CompiledCodec, Vec<(String, Vec<u8>)>)],
-) {
+fn build_test_ecar(path: &Path, groups: &[(&str, &CompiledCodec, Vec<(String, Vec<u8>)>)]) {
     let mut records: Vec<(String, Vec<u8>, bool)> = Vec::new();
     for (idx, (cid, codec, files)) in groups.iter().enumerate() {
         let alias = idx.to_string();
@@ -88,7 +85,7 @@ fn inspect_and_decode_ecar(
     let (_hdr, entries) = list_archive_entries(&bytes).unwrap();
     let mut raw_entries: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for meta in entries {
-        let data = bytes[meta.data_offset..meta.data_offset + meta.data_len as usize].to_vec();
+        let data = bytes[meta.data_offset..meta.data_offset + meta.data_len].to_vec();
         raw_entries.insert(meta.name, data);
     }
 
@@ -252,7 +249,10 @@ fn ecar_optimize_sortable_no_lz77_llm_bpe_retrains_existing_codecs() {
             codec.is_sort_preserving(),
             "codec '{cid}' must be sort-preserving"
         );
-        assert!(codec.lz77().is_none(), "codec '{cid}' must have LZ77 disabled");
+        assert!(
+            codec.lz77().is_none(),
+            "codec '{cid}' must have LZ77 disabled"
+        );
         assert!(
             matches!(codec.alphabet(), AlphabetKind::Tokens { .. }),
             "codec '{cid}' must use Tokens/BPE alphabet, got {:?}",
@@ -365,7 +365,7 @@ fn ecar_optimize_fast_profile_and_utf8_and_ban_mlp() {
     );
     let (codecs1, _, dec1) = inspect_and_decode_ecar(&out_fast);
     assert_eq!(codecs1.len(), 1);
-    for (_, c) in &codecs1 {
+    for c in codecs1.values() {
         assert_eq!(c.strategy(), CodeStrategy::CanonicalHuffman);
     }
     for (name, plain) in &prose {
@@ -396,7 +396,7 @@ fn ecar_optimize_fast_profile_and_utf8_and_ban_mlp() {
     );
     let (codecs2, _, dec2) = inspect_and_decode_ecar(&out_utf8);
     assert_eq!(codecs2.len(), 1);
-    for (_, c) in &codecs2 {
+    for c in codecs2.values() {
         assert_eq!(c.strategy(), CodeStrategy::Range);
         assert_eq!(c.alphabet(), AlphabetKind::Utf8);
         assert!(c.lz77().is_some());

@@ -1,7 +1,7 @@
 {
     "id": "entropy-codec",
     "title": "Entropy Codec",
-    "pitch": "Train custom n-gram Markov prefix-free codecs right in your browser. Compress text with Canonical Huffman or sort-preserving Garsia-Wachs and Gilbert-Moore codes, visualize per-symbol surprisal heatmaps, and inspect bit-length histograms.",
+    "description": "Train custom n-gram Markov prefix-free codecs in your browser. Compress with Huffman or sort-preserving Garsia-Wachs and Gilbert-Moore codes, inspect surprisal heatmaps, and browse .ecar archives.",
     "tags": [
         "compression",
         "entropy-coding",
@@ -10,14 +10,15 @@
         "sort-preserving",
         "rust",
         "wasm",
-        "no-std"
+        "pwa"
     ],
     "category": "tool",
     "href": "https://ecdc.cognotik.com/",
-    "readme": "TOOL_README.md",
+    "readme": "COGNOTIK.md",
     "demo": "demo/series/index.html",
     "video": "demo/demo.mp4",
     "thumbnail": "logo.svg",
+    "author": "SimiaCryptus",
     "license": "MIT OR Apache-2.0",
     "section": "tools",
     "icon": "EC",

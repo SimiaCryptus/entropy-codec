@@ -56,8 +56,13 @@ pub fn write_dedup_sidecar_ecic(
         };
         let path = sidecar_dir.join(filename);
         if path.exists() {
-            let existing = fs::read(&path)
-                .map_err(|e| format!("failed to read existing sidecar '{}': {}", path.display(), e))?;
+            let existing = fs::read(&path).map_err(|e| {
+                format!(
+                    "failed to read existing sidecar '{}': {}",
+                    path.display(),
+                    e
+                )
+            })?;
             if existing == bytes {
                 // Exact deduplication hit!
                 return Ok((path, true));
@@ -249,7 +254,11 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
             }
             "--sidecar-dir" => {
                 i += 1;
-                sidecar_dir = Some(args.get(i).ok_or("missing value for --sidecar-dir")?.clone());
+                sidecar_dir = Some(
+                    args.get(i)
+                        .ok_or("missing value for --sidecar-dir")?
+                        .clone(),
+                );
             }
             "-f" | "--format" => {
                 i += 1;
@@ -258,7 +267,11 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
             "--sfx" | "--self-extract" => self_extract = true,
             "--interpreter" => {
                 i += 1;
-                interpreter = Some(args.get(i).ok_or("missing value for --interpreter")?.clone());
+                interpreter = Some(
+                    args.get(i)
+                        .ok_or("missing value for --interpreter")?
+                        .clone(),
+                );
                 self_extract = true;
             }
             "--env" => {
@@ -282,7 +295,11 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
             "--eval-mixture" => evaluate_mixture = true,
             "--export-stats" => {
                 i += 1;
-                export_stats = Some(args.get(i).ok_or("missing value for --export-stats")?.clone());
+                export_stats = Some(
+                    args.get(i)
+                        .ok_or("missing value for --export-stats")?
+                        .clone(),
+                );
             }
             "--export-pca" => {
                 i += 1;
@@ -337,10 +354,14 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
         .find(|(a, _)| *a == AlphabetKind::Bytes)
         .ok_or("no AlphabetKind::Bytes codecs found in candidate pool")?;
     let group_indices = byte_group.1;
-    let group_codecs: Vec<CompiledCodec> =
-        group_indices.iter().map(|&idx| all_codecs[idx].clone()).collect();
-    let group_paths: Vec<String> =
-        group_indices.iter().map(|&idx| all_paths[idx].clone()).collect();
+    let group_codecs: Vec<CompiledCodec> = group_indices
+        .iter()
+        .map(|&idx| all_codecs[idx].clone())
+        .collect();
+    let group_paths: Vec<String> = group_indices
+        .iter()
+        .map(|&idx| all_paths[idx].clone())
+        .collect();
 
     // Charge approximate extra shebang length difference (interleave-decode vs decode) in SFX mode
     let sfx_meta_overhead_bits = if self_extract { 16.0 * 8.0 } else { 0.0 };
@@ -395,7 +416,10 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
             tr.segments
                 .iter()
                 .map(|s| entropy_codec::InterleavedSegment {
-                    codec_index: map_indices.get(s.codec_index).copied().unwrap_or(s.codec_index),
+                    codec_index: map_indices
+                        .get(s.codec_index)
+                        .copied()
+                        .unwrap_or(s.codec_index),
                     symbol_start: s.symbol_start,
                     symbol_len: s.symbol_len,
                     payload_bits: s.payload_bits,
@@ -405,10 +429,8 @@ pub fn cmd_auto_encode(args: &[String], default_sfx: bool) -> Result<(), String>
         });
         match db_format {
             SymbolDbFormat::BinaryEcdb => {
-                let bytes = table.export_symbol_db_ecdb(
-                    sel_cols.as_deref(),
-                    global_segs.as_deref(),
-                );
+                let bytes =
+                    table.export_symbol_db_ecdb(sel_cols.as_deref(), global_segs.as_deref());
                 fs::write(p, bytes).map_err(|e| format!("failed to write .ecdb '{}': {}", p, e))?;
             }
             SymbolDbFormat::Csv => {
@@ -585,7 +607,11 @@ pub fn cmd_bank_analyze(args: &[String]) -> Result<(), String> {
             "--json" => json_out = true,
             "--export-stats" => {
                 i += 1;
-                export_stats = Some(args.get(i).ok_or("missing value for --export-stats")?.clone());
+                export_stats = Some(
+                    args.get(i)
+                        .ok_or("missing value for --export-stats")?
+                        .clone(),
+                );
             }
             "--export-pca" => {
                 i += 1;
@@ -640,10 +666,16 @@ pub fn cmd_bank_analyze(args: &[String]) -> Result<(), String> {
         .into_iter()
         .find(|(a, _)| *a == AlphabetKind::Bytes)
         .ok_or("no AlphabetKind::Bytes codecs found in candidate pool")?;
-    let group_codecs: Vec<CompiledCodec> =
-        byte_group.1.iter().map(|&idx| all_codecs[idx].clone()).collect();
-    let group_paths: Vec<String> =
-        byte_group.1.iter().map(|&idx| all_paths[idx].clone()).collect();
+    let group_codecs: Vec<CompiledCodec> = byte_group
+        .1
+        .iter()
+        .map(|&idx| all_codecs[idx].clone())
+        .collect();
+    let group_paths: Vec<String> = byte_group
+        .1
+        .iter()
+        .map(|&idx| all_paths[idx].clone())
+        .collect();
 
     let table = CostTable::from_bytes(&group_codecs, &input).map_err(|e| e.to_string())?;
     let stats = table.compute_stats(None);
@@ -796,7 +828,12 @@ pub fn cmd_interleave_train(args: &[String]) -> Result<(), String> {
                         temperature: entropy_codec::DEFAULT_TEMPERATURE,
                         decay: entropy_codec::DEFAULT_DECAY,
                     },
-                    other => return Err(format!("invalid --mode '{}' (expected hard or soft)", other)),
+                    other => {
+                        return Err(format!(
+                            "invalid --mode '{}' (expected hard or soft)",
+                            other
+                        ))
+                    }
                 };
             }
             "--iters" => {
@@ -898,7 +935,12 @@ pub fn cmd_interleave_train(args: &[String]) -> Result<(), String> {
     for h in &res.history {
         eprintln!(
             "  iter {}: K={} train={} B val={} B switches={} counts={:?}",
-            h.iteration, h.num_codecs, h.train_bytes, h.val_bytes, h.switches, h.codec_symbol_counts
+            h.iteration,
+            h.num_codecs,
+            h.train_bytes,
+            h.val_bytes,
+            h.switches,
+            h.codec_symbol_counts
         );
     }
 
@@ -987,7 +1029,10 @@ fn parse_ecar_sfx_codec<'a>(
         return None;
     }
     let nl = raw.iter().take(4096).position(|&b| b == b'\n')?;
-    let line = std::str::from_utf8(&raw[2..nl]).ok()?.trim_end_matches('\r').trim();
+    let line = std::str::from_utf8(&raw[2..nl])
+        .ok()?
+        .trim_end_matches('\r')
+        .trim();
     let payload = &raw[nl + 1..];
     if !line.contains(' ') {
         let alias = line.rsplit('/').next()?;
@@ -1037,8 +1082,8 @@ fn sample_ecar_for_bank_analysis(
             Ok(_) => {}
             Err(e) => return Err(format!("I/O error reading ECAR record: {e}")),
         }
-        let enc_name_len = read_ecar_varint(&mut reader)?
-            .ok_or("unexpected EOF reading enc_name_len")? as usize;
+        let enc_name_len =
+            read_ecar_varint(&mut reader)?.ok_or("unexpected EOF reading enc_name_len")? as usize;
         let mut enc_name = vec![0u8; enc_name_len];
         reader
             .read_exact(&mut enc_name)
@@ -1047,11 +1092,11 @@ fn sample_ecar_for_bank_analysis(
             .name_codec
             .decode_bytes_eos(&enc_name)
             .map_err(|e| format!("failed to decode filename: {e}"))?;
-        let name = String::from_utf8(name_bytes)
-            .map_err(|_| "archive filename is not valid UTF-8")?;
+        let name =
+            String::from_utf8(name_bytes).map_err(|_| "archive filename is not valid UTF-8")?;
 
-        let data_len = read_ecar_varint(&mut reader)?
-            .ok_or("unexpected EOF reading data_len")? as usize;
+        let data_len =
+            read_ecar_varint(&mut reader)?.ok_or("unexpected EOF reading data_len")? as usize;
 
         if let Some(rest) = name.strip_prefix("codecs/") {
             let mut raw = vec![0u8; data_len];

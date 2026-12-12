@@ -294,7 +294,9 @@ fn read_ecar_header_stream<R: Read>(r: &mut R) -> Result<(ArchiveHeader, usize),
     Ok((hdr, offset))
 }
 
-fn read_index_block_stream<R: Read>(r: &mut R) -> Result<Option<[u8; ECAR_INDEX_BLOCK_SIZE]>, String> {
+fn read_index_block_stream<R: Read>(
+    r: &mut R,
+) -> Result<Option<[u8; ECAR_INDEX_BLOCK_SIZE]>, String> {
     let mut block = [0u8; ECAR_INDEX_BLOCK_SIZE];
     let mut filled = 0usize;
     while filled < ECAR_INDEX_BLOCK_SIZE {
@@ -334,7 +336,8 @@ fn read_record_header_stream<R: Read>(
 
     let enc_name_len = read_varint_reader(r)
         .map_err(|e| format!("Failed to read enc_name_len: {e}"))?
-        .ok_or_else(|| "Unexpected EOF reading enc_name_len".to_string())? as usize;
+        .ok_or_else(|| "Unexpected EOF reading enc_name_len".to_string())?
+        as usize;
 
     let mut enc_name = vec![0u8; enc_name_len];
     r.read_exact(&mut enc_name)
@@ -472,7 +475,13 @@ fn cmd_pack(args: &[String]) -> Result<(), String> {
         let mut src =
             File::open(&f.fs_path).map_err(|e| format!("Failed to open {:?}: {e}", f.fs_path))?;
         ecar_writer
-            .write_entry_from_reader(&f.archive_name, f.size, f.executable, &mut src, &mut copy_buf)
+            .write_entry_from_reader(
+                &f.archive_name,
+                f.size,
+                f.executable,
+                &mut src,
+                &mut copy_buf,
+            )
             .map_err(|e| format!("Failed to pack {:?}: {e}", f.fs_path))?;
     }
 
@@ -540,8 +549,8 @@ fn cmd_unpack(args: &[String]) -> Result<(), String> {
     fs::create_dir_all(&out_dir)
         .map_err(|e| format!("Failed to create output dir {:?}: {e}", out_dir))?;
 
-    let f = File::open(&archive_path)
-        .map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
+    let f =
+        File::open(&archive_path).map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
     let mut reader = BufReader::with_capacity(256 * 1024, f);
     let (hdr, _) = read_ecar_header_stream(&mut reader)?;
 
@@ -602,7 +611,9 @@ fn cmd_unpack(args: &[String]) -> Result<(), String> {
             for entry in parsed.entries {
                 let data_len = read_varint_reader(&mut reader)
                     .map_err(|e| format!("Failed to read data_len for {:?}: {e}", entry.name))?
-                    .ok_or_else(|| format!("Unexpected EOF reading data_len for {:?}", entry.name))?;
+                    .ok_or_else(|| {
+                        format!("Unexpected EOF reading data_len for {:?}", entry.name)
+                    })?;
                 extract_payload(
                     &mut reader,
                     &out_dir,
@@ -658,8 +669,8 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
     let archive_size = fs::metadata(&archive_path)
         .map_err(|e| format!("Failed to stat {:?}: {e}", archive_path))?
         .len();
-    let f = File::open(&archive_path)
-        .map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
+    let f =
+        File::open(&archive_path).map_err(|e| format!("Failed to open {:?}: {e}", archive_path))?;
     let mut reader = BufReader::with_capacity(256 * 1024, f);
     let (hdr, header_len) = read_ecar_header_stream(&mut reader)?;
 
@@ -761,7 +772,9 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
             for entry in parsed.entries {
                 let data_len = read_varint_reader(&mut reader)
                     .map_err(|e| format!("Failed to read data_len for {:?}: {e}", entry.name))?
-                    .ok_or_else(|| format!("Unexpected EOF reading data_len for {:?}", entry.name))?;
+                    .ok_or_else(|| {
+                        format!("Unexpected EOF reading data_len for {:?}", entry.name)
+                    })?;
                 if !stats_only {
                     if as_json {
                         let sep = if count > 0 { "," } else { "" };
@@ -811,16 +824,47 @@ fn cmd_list(args: &[String]) -> Result<(), String> {
         };
         println!("Archive:          {}", archive_path.display());
         println!("Format:           ECAR v{}", hdr.version);
-        println!("Archive size:     {} bytes ({:.2} MB)", archive_size, archive_size as f64 / 1e6);
+        println!(
+            "Archive size:     {} bytes ({:.2} MB)",
+            archive_size,
+            archive_size as f64 / 1e6
+        );
         println!("Files:            {}", count);
         if hdr.version == ECAR_VERSION_V2 {
-            println!("Index blocks:     {} x {} B ({:.2} MB)", index_blocks, ECAR_INDEX_BLOCK_SIZE, (index_blocks * ECAR_INDEX_BLOCK_SIZE as u64) as f64 / 1e6);
+            println!(
+                "Index blocks:     {} x {} B ({:.2} MB)",
+                index_blocks,
+                ECAR_INDEX_BLOCK_SIZE,
+                (index_blocks * ECAR_INDEX_BLOCK_SIZE as u64) as f64 / 1e6
+            );
         }
-        println!("Payload bytes:    {} ({:.2} MB)", total_payload, total_payload as f64 / 1e6);
-        println!("Name codec bytes: {} ({:.1} KB)", header_len - ECAR_HEADER_PREFIX_LEN, (header_len - ECAR_HEADER_PREFIX_LEN) as f64 / 1e3);
-        println!("Raw name bytes:   {} ({:.2} MB)", total_raw_names, total_raw_names as f64 / 1e6);
-        println!("Enc name bytes:   {} ({:.2} MB, {:.2}x)", total_enc_names, total_enc_names as f64 / 1e6, name_ratio);
-        println!("Total overhead:   {} bytes ({:.2} MB, {:.2} B/file)", overhead, overhead as f64 / 1e6, overhead as f64 / count.max(1) as f64);
+        println!(
+            "Payload bytes:    {} ({:.2} MB)",
+            total_payload,
+            total_payload as f64 / 1e6
+        );
+        println!(
+            "Name codec bytes: {} ({:.1} KB)",
+            header_len - ECAR_HEADER_PREFIX_LEN,
+            (header_len - ECAR_HEADER_PREFIX_LEN) as f64 / 1e3
+        );
+        println!(
+            "Raw name bytes:   {} ({:.2} MB)",
+            total_raw_names,
+            total_raw_names as f64 / 1e6
+        );
+        println!(
+            "Enc name bytes:   {} ({:.2} MB, {:.2}x)",
+            total_enc_names,
+            total_enc_names as f64 / 1e6,
+            name_ratio
+        );
+        println!(
+            "Total overhead:   {} bytes ({:.2} MB, {:.2} B/file)",
+            overhead,
+            overhead as f64 / 1e6,
+            overhead as f64 / count.max(1) as f64
+        );
     }
 
     Ok(())
@@ -902,7 +946,7 @@ fn scan_tar_entries(path: &Path) -> Result<Vec<TarEntryLoc>, String> {
         let typeflag = hdr[156];
         let prefix = read_cstr(&hdr[345..500]);
         let data_offset = offset + 512;
-        let padded = ((size + 511) / 512) * 512;
+        let padded = size.div_ceil(512) * 512;
         offset = data_offset + padded;
 
         if typeflag == b'L' {

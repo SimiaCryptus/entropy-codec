@@ -161,7 +161,10 @@ impl<'a> JsonParser<'a> {
             let key = self.parse_string()?;
             self.skip_ws();
             if self.peek() != Some(b':') {
-                return Err(format!("Expected ':' after key '{key}' at offset {}", self.pos));
+                return Err(format!(
+                    "Expected ':' after key '{key}' at offset {}",
+                    self.pos
+                ));
             }
             self.pos += 1;
             let val = self.parse_value()?;
@@ -353,8 +356,10 @@ pub fn parse_oracle_manifest_json(json_str: &str) -> Result<OracleManifest, Stri
 
     // Fallback: parse `library/catalog.json` (`codecs` array) and select one fast Markov oracle per (encoding, domain)
     if let Some(arr) = root.get("codecs").and_then(JsonVal::as_array) {
-        let mut grouped: BTreeMap<(String, String), ((usize, usize, usize, String), OracleManifestEntry)> =
-            BTreeMap::new();
+        let mut grouped: BTreeMap<
+            (String, String),
+            ((usize, usize, usize, String), OracleManifestEntry),
+        > = BTreeMap::new();
         for item in arr {
             let strategy = item
                 .get("strategy")
@@ -516,8 +521,12 @@ fn fetch_url_cached(url: &str, cache_path: &Path) -> Result<Vec<u8>, String> {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!("curl failed downloading '{url}' (exit {status})"));
     }
-    fs::rename(&tmp_path, cache_path)
-        .map_err(|e| format!("Failed finalizing cache file '{}': {e}", cache_path.display()))?;
+    fs::rename(&tmp_path, cache_path).map_err(|e| {
+        format!(
+            "Failed finalizing cache file '{}': {e}",
+            cache_path.display()
+        )
+    })?;
     fs::read(cache_path)
         .map_err(|e| format!("Failed reading downloaded '{}': {e}", cache_path.display()))
 }
@@ -559,7 +568,9 @@ fn load_resource_bytes(
             return fetch_url_cached(&full_url, &cache_path);
         }
     }
-    Err(format!("Oracle asset '{rel_or_url}' not found locally or remotely"))
+    Err(format!(
+        "Oracle asset '{rel_or_url}' not found locally or remotely"
+    ))
 }
 
 fn parse_bpe_merges_text(text: &str) -> Option<ByteBpeTokenizer> {
@@ -762,7 +773,9 @@ fn load_from_manifest(
         });
     }
     if loaded.is_empty() {
-        return Err("No compatible Markov initialization oracles could be loaded from manifest".to_string());
+        return Err(
+            "No compatible Markov initialization oracles could be loaded from manifest".to_string(),
+        );
     }
     Ok(loaded)
 }
@@ -818,7 +831,10 @@ fn load_from_ecdc_dir(dir: &Path, quiet: bool) -> Result<Vec<LoadedOracle>, Stri
         );
     }
     if loaded.is_empty() {
-        return Err(format!("No compatible .ecdc oracles found in '{}'", dir.display()));
+        return Err(format!(
+            "No compatible .ecdc oracles found in '{}'",
+            dir.display()
+        ));
     }
     Ok(loaded)
 }

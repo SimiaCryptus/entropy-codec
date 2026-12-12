@@ -17,3 +17,9 @@ description = "Compressive mapping between prefix-free codes using n-gram Markov
 lto = "thin"
 codegen-units = 1
 opt-level = 3
+
+[workspace.lints.clippy]
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+large_enum_variant = "allow"
