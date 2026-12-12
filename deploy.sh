@@ -144,7 +144,7 @@ resolve_distribution_id() {
     return
   fi
 
-  if command -v terraform >/dev/null 2>&1 && [[ -f terraform/terraform.tfstate ]]; then
+  if command -v terraform >/dev/null 2>&1 && [[ -d terraform/.terraform ]]; then
     local tf_id
     tf_id="$(terraform -chdir=terraform output -raw cloudfront_distribution_id 2>/dev/null || true)"
     if [[ -n "$tf_id" ]]; then
