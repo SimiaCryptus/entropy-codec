@@ -50,6 +50,7 @@ entropy-codec/
 │   ├── hutter-inspired-roadmap.md # Central phase-by-phase refactor roadmap inspired by Hutter Prize winners
 │   ├── research-methodology.md # Controlled ablation protocol, Tier-1/2 benchmark gates & agent note workflow
 │   ├── ecar-format.md          # Entropy-Coded Archive (.ecar) spec & enwik9 prep guide
+│   ├── line-tree.md            # Recursive line-tree clustering & block-level explorer guide
 │   ├── cli.md                  # `ecdc` CLI reference, LZ77, self-extracting (#!) & executable inputs
 │   ├── api.md                  # Rust library API, embedded HTTP server API & static WASM ABI
 │   ├── ffi.md                  # C-ABI reference & linking guide

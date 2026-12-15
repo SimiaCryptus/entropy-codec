@@ -1289,6 +1289,31 @@ impl CompiledCodec {
         }
     }
 
+    /// Returns the exact bit cost to encode the `EOS` sentinel in `state`.
+    /// Requires `Framing::EosDelimited`.
+    pub fn eos_surprisal(&self, state: u32) -> Result<f64, CodecError> {
+        if self.framing != Framing::EosDelimited {
+            return Err(CodecError::FramingMismatch);
+        }
+        match &self.backend {
+            CodecBackend::Prefix(states) => {
+                let cw = states[state as usize]
+                    .eos
+                    .ok_or(CodecError::FramingMismatch)?;
+                Ok(cw.len as f64)
+            }
+            CodecBackend::Arithmetic(states) => {
+                let st = &states[state as usize];
+                let (_, freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+                if freq == 0 {
+                    return Err(CodecError::FramingMismatch);
+                }
+                Ok((st.cdf_bits as f64) - crate::analysis::log2_f64(freq as f64))
+            }
+            CodecBackend::Neural(_) => Ok(0.0),
+        }
+    }
+
     /// Returns the integer bit length required to encode `sym` in `state` (rounded for arithmetic/range).
     pub fn symbol_bit_len(&self, state: u32, sym: u32) -> Result<(u8, u32), CodecError> {
         match &self.backend {

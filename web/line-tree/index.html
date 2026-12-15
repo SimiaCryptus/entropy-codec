@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Line-Tree Explorer — ecdc</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <a href="../" class="btn" title="Back to Entropy Codec Studio">&larr; Studio</a>
+      <div>
+        <h1>Line-Tree Explorer</h1>
+        <div class="subtitle">Block-Level Hierarchical Entropy-Codec Cluster Browser</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <input type="file" id="file-input" multiple hidden />
+      <button type="button" class="btn primary" id="btn-open-folder">Open Folder</button>
+      <button type="button" class="btn" id="btn-open-files">Open Files…</button>
+    </div>
+  </header>
+
+  <div id="status-banner" class="status-banner status-info" hidden></div>
+
+  <div class="dataset-bar">
+    <div id="dataset-meta">No dataset loaded. Open a folder or drop <code>.ltree.json</code> + <code>.ltidx</code> + source file.</div>
+    <div id="io-stats"></div>
+  </div>
+
+  <section id="empty-state" class="empty-state">
+    <div class="empty-card">
+      <h2>Browse Multi-Gigabyte Line Clusters at the Block Level</h2>
+      <p>
+        Open a dataset folder containing your source file, <code>.ltidx</code> line-position index,
+        <code>.ltree.json</code> tree definition, and optional <code>.ltmap</code> / <code>models/*.ecdc</code>.
+        Only visible lines are read on demand via <code>File.slice()</code> or HTTP <code>Range</code> requests.
+      </p>
+      <pre>ecdc line-tree build events.jsonl -o events.ltree.json --models-dir ./models
+ecdc line-tree serve --dir . --port 7879</pre>
+    </div>
+  </section>
+
+  <div id="workspace-grid" class="workspace-grid" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-toolbar">
+        <div class="toolbar-row">
+          <button type="button" class="btn active" id="btn-viz-tree">Tree</button>
+          <button type="button" class="btn" id="btn-viz-icicle">Icicle</button>
+          <span id="icicle-controls" hidden>
+            <select id="icicle-size-select" class="input" aria-label="Icicle sizing">
+              <option value="records">By Lines</option>
+              <option value="bytes">By Bytes</option>
+            </select>
+          </span>
+        </div>
+        <div class="toolbar-row">
+          <input type="search" id="tree-filter-input" class="input" placeholder="Filter clusters by word or #id…" />
+        </div>
+      </div>
+      <div id="tree-container" class="tree-container"></div>
+    </aside>
+
+    <main class="main-pane">
+      <section class="node-header">
+        <div class="node-title-row">
+          <h2 id="node-title">Node #0</h2>
+          <button type="button" class="btn" id="btn-export-subtree">Export Subtree…</button>
+        </div>
+        <div id="node-stats-row" class="node-stats-row"></div>
+        <div id="node-words-row" class="node-words-row"></div>
+      </section>
+
+      <div class="member-toolbar">
+        <div class="tab-group">
+          <button type="button" class="btn active" id="tab-all">All Members</button>
+          <button type="button" class="btn" id="tab-fields" hidden>Fields (JSONL)</button>
+          <button type="button" class="btn" id="tab-exemplars">Exemplars</button>
+          <button type="button" class="btn" id="tab-outliers">Outliers</button>
+        </div>
+        <div class="toolbar-row">
+          <input type="search" id="page-filter-input" class="input" placeholder="Filter current page…" />
+          <select id="view-format-select" class="input" aria-label="Record display mode">
+            <option value="auto">Auto (JSON / Raw)</option>
+            <option value="raw">Raw Line</option>
+            <option value="json">Pretty JSON</option>
+            <option value="surprisal">Surprisal Heatmap (WASM)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="member-list" class="member-list"></div>
+
+      <div id="fields-panel" class="fields-panel" hidden>
+        <div class="fields-toolbar">
+          <div id="fields-summary" class="fields-summary"></div>
+          <div class="toolbar-row">
+            <input type="search" id="fields-filter-input" class="input" placeholder="Filter fields or values…" />
+            <select id="fields-sort-select" class="input" aria-label="Sort fields">
+              <option value="presence">Sort: Presence</option>
+              <option value="distinct-asc">Sort: Fewest Distinct</option>
+              <option value="distinct-desc">Sort: Most Distinct</option>
+              <option value="name">Sort: Field Name</option>
+            </select>
+            <select id="fields-sample-select" class="input" aria-label="Sample size">
+              <option value="100">Sample: 100</option>
+              <option value="250" selected>Sample: 250</option>
+              <option value="1000">Sample: 1,000</option>
+            </select>
+          </div>
+        </div>
+        <div id="fields-table-wrap" class="fields-table-wrap"></div>
+      </div>
+
+      <div class="pagination-bar" id="pagination-bar">
+        <button type="button" class="btn" id="btn-prev-page">&larr; Previous</button>
+        <span id="page-info">Page 1 / 1</span>
+        <button type="button" class="btn" id="btn-next-page">Next &rarr;</button>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

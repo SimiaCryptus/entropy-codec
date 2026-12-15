@@ -27,6 +27,7 @@
         <button type="button" class="btn active" id="nav-home">Home</button>
         <a class="btn" id="btn-library" href="./library/">Codec Library</a>
         <a class="btn" id="btn-wiki" href="./wiki/">Wiki Explorer</a>
+        <a class="btn" id="btn-line-tree" href="./line-tree/">Line-Tree</a>
         <button type="button" class="btn" id="nav-workbench">Utility Workbench</button>
       </nav>
       <div class="workbench-actions" id="workbench-header-actions" hidden>
@@ -98,6 +99,23 @@
             </ul>
           </div>
           <span class="mode-card-cta">Open Wiki Explorer &rarr;</span>
+        </a>
+
+        <a class="mode-card featured" href="./line-tree/" id="card-line-tree">
+          <div>
+            <span class="mode-card-tag">Block-Level Cluster Browser</span>
+            <h3>Line-Tree Explorer</h3>
+            <p>
+              Browse hierarchically clustered JSONL and log datasets at the block level using
+              <code>.ltidx</code> line-position indexes and <code>.ltree.json</code> definitions.
+            </p>
+            <ul class="mode-card-features">
+              <li>Zero-copy <code>File.slice()</code> &amp; HTTP <code>Range</code> block reads</li>
+              <li>Interactive tree &amp; icicle hierarchy with discriminative vocabulary</li>
+              <li>Exemplars, outliers, JSON inspector &amp; WASM surprisal heatmaps</li>
+            </ul>
+          </div>
+          <span class="mode-card-cta">Open Line-Tree Explorer &rarr;</span>
         </a>
 
         <button type="button" class="mode-card" id="card-workbench">

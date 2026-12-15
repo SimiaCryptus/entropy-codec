@@ -1,3 +1,4 @@
+mod line_tree_cli;
 mod multi_cli;
 mod server;
 
@@ -53,6 +54,7 @@ USAGE:
   ecdc mix-decode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length <N>]
   ecdc mix-trace (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>]
   ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
+  ecdc line-tree <index|build|inspect|extract|serve> [OPTIONS]
 
 TRAIN OPTIONS:
   --order <N>                             Markov order (default: 1; use 0 or 1 for words)
@@ -132,6 +134,7 @@ fn is_known_subcommand(s: &str) -> bool {
             | "mix-decode"
             | "mix-trace"
             | "ui"
+            | "line-tree"
     )
 }
 
@@ -344,6 +347,7 @@ fn run() -> Result<(), String> {
         "mix-decode" => cmd_mix_decode(&args[1..]),
         "mix-trace" => cmd_mix_trace(&args[1..]),
         "ui" => cmd_ui(&args[1..]),
+        "line-tree" => line_tree_cli::cmd_line_tree(&args[1..]),
         other => {
             if std::path::Path::new(other).is_file() {
                 cmd_run_shebang_file(other, &args[1..])

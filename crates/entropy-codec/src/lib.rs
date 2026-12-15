@@ -28,6 +28,7 @@ pub mod error;
 pub mod format;
 pub mod histogram;
 pub mod interleaved;
+pub mod line_tree;
 pub mod lz77;
 pub mod mixture;
 pub mod model;
