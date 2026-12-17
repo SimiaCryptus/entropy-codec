@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "slug": "06-tree-classification-multicodec-and-ecar",
+  "title": "Episode 6: Tree Classification, Multi-Codec & .ecar Archives",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:48:30.104Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 71.44,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Tree Classification, Multi-Codec & Archive Packing",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree.",
+          "imageRelPath": "screenshots/01-01-tree-hierarchical.png",
+          "alt": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms.",
+          "imageRelPath": "screenshots/02-02-tree-flat-ranking.png",
+          "alt": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77.",
+          "imageRelPath": "screenshots/03-03-multicodec-interleave.png",
+          "alt": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding.",
+          "imageRelPath": "screenshots/04-04-ecar-packed.png",
+          "alt": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding."
+        }
+      ]
+    }
+  ]
+}

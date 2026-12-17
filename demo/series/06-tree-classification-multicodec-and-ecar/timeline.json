@@ -1,0 +1,737 @@
+{
+  "schemaVersion": 1,
+  "slug": "06-tree-classification-multicodec-and-ecar",
+  "title": "Episode 6: Tree Classification, Multi-Codec & .ecar Archives",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:48:30.102Z",
+  "clockOriginEpochMs": 1797522432992,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 71440,
+    "rawVideoDurationMs": 70920
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 0,
+      "endMs": 2516,
+      "durationMs": 2516,
+      "label": "Tree Classification, Multi-Codec & .ecar"
+    },
+    "gameplay": {
+      "startMs": 2516,
+      "endMs": 67109,
+      "durationMs": 64593,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 67109,
+      "endMs": 70986,
+      "durationMs": 3877,
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
+    },
+    "sections": [
+      {
+        "title": "Tree Classification, Multi-Codec & Archive Packing",
+        "status": "passed",
+        "startMs": 2516,
+        "endMs": 70988,
+        "durationMs": 68472
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Tree Classification, Multi-Codec & .ecar",
+      "startMs": 0,
+      "endMs": 2516,
+      "box": {
+        "x": 165.1,
+        "y": 274.5,
+        "width": 1109.7,
+        "height": 473.1,
+        "normX": 0.1147,
+        "normY": 0.2745,
+        "normWidth": 0.7706,
+        "normHeight": 0.4731
+      },
+      "data": {
+        "badge": "EPISODE 06 · CLASSIFY & PACK",
+        "title": "Tree Classification, Multi-Codec & .ecar",
+        "subtitle": "Top-down & flat cross-entropy routing, cross-codec PCA, cyclic .ecic interleaving, and .ecar archives.",
+        "commands": [
+          "ecar pack articles/ -o wiki-subset.ecar"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2516
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2828,
+      "endMs": 14588,
+      "durationMs": 11760,
+      "data": {
+        "cueIndex": 1,
+        "text": "In our final episode, we use compression itself as a zero-training classifier, optimize multi-regime interleaved codecs, and pack self-contained ECAR archives in WebAssembly.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "btn-node-seed-pos",
+      "startMs": 15795,
+      "endMs": 16202,
+      "point": {
+        "x": 1071.8,
+        "y": 130.5,
+        "normX": 0.7443,
+        "normY": 0.1305
+      },
+      "box": {
+        "x": 1006.4,
+        "y": 117,
+        "width": 130.7,
+        "height": 27,
+        "normX": 0.6989,
+        "normY": 0.117,
+        "normWidth": 0.0908,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-node-seed-pos",
+        "className": "btn small primary",
+        "text": "+ Seed Pos Basket"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 15071
+      },
+      "id": 3,
+      "durationMs": 407
+    },
+    {
+      "kind": "click",
+      "label": "nav-ws-bench",
+      "startMs": 16917,
+      "endMs": 17361,
+      "point": {
+        "x": 1284.2,
+        "y": 24,
+        "normX": 0.8918,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 1242.5,
+        "y": 10.5,
+        "width": 83.3,
+        "height": 27,
+        "normX": 0.8629,
+        "normY": 0.0105,
+        "normWidth": 0.0579,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "nav-ws-bench",
+        "className": "btn small",
+        "text": "Test Bench"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 16202
+      },
+      "id": 4,
+      "durationMs": 444
+    },
+    {
+      "kind": "click",
+      "label": "Classify (Tree & Lang)",
+      "startMs": 18055,
+      "endMs": 18466,
+      "point": {
+        "x": 1040.9,
+        "y": 245.5,
+        "normX": 0.7228,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 959,
+        "y": 231,
+        "width": 163.7,
+        "height": 29,
+        "normX": 0.666,
+        "normY": 0.231,
+        "normWidth": 0.1137,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Classify (Tree & Lang)"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17361
+      },
+      "id": 5,
+      "durationMs": 411
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 18466,
+      "endMs": 30866,
+      "durationMs": 12400,
+      "data": {
+        "cueIndex": 2,
+        "text": "In the Classify tab, pasting unseen astrophysics text and running Hierarchical Top-Down Tree Routing scores child codecs level by level, routing the passage straight to its matching Wikipedia topic leaf.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 6
+    },
+    {
+      "kind": "select",
+      "label": "b-cls-mode",
+      "startMs": 18466,
+      "endMs": 19612,
+      "point": {
+        "x": 875,
+        "y": 371.5,
+        "normX": 0.6076,
+        "normY": 0.3715
+      },
+      "box": {
+        "x": 349,
+        "y": 357,
+        "width": 1052,
+        "height": 29,
+        "normX": 0.2424,
+        "normY": 0.357,
+        "normWidth": 0.7306,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "select",
+        "id": "b-cls-mode",
+        "text": "Wiki Tree — Hierarchical Top-Down Routing (Fast) Wiki Tree — Flat Leaf Ranking ("
+      },
+      "data": {
+        "value": "tree-hier"
+      },
+      "id": 7,
+      "durationMs": 1146
+    },
+    {
+      "kind": "click",
+      "label": "b-cls-input",
+      "startMs": 20347,
+      "endMs": 20565,
+      "point": {
+        "x": 875,
+        "y": 442.5,
+        "normX": 0.6076,
+        "normY": 0.4425
+      },
+      "box": {
+        "x": 349,
+        "y": 396,
+        "width": 1052,
+        "height": 93,
+        "normX": 0.2424,
+        "normY": 0.396,
+        "normWidth": 0.7306,
+        "normHeight": 0.093
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "b-cls-input",
+        "text": "In quantum mechanics, the wave function describes the quantum state of an isolat"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19650
+      },
+      "id": 8,
+      "durationMs": 218
+    },
+    {
+      "kind": "type",
+      "label": "b-cls-input",
+      "startMs": 20565,
+      "endMs": 20913,
+      "point": {
+        "x": 875,
+        "y": 442.5,
+        "normX": 0.6076,
+        "normY": 0.4425
+      },
+      "box": {
+        "x": 349,
+        "y": 396,
+        "width": 1052,
+        "height": 93,
+        "normX": 0.2424,
+        "normY": 0.396,
+        "normWidth": 0.7306,
+        "normHeight": 0.093
+      },
+      "target": {
+        "tag": "textarea",
+        "id": "b-cls-input",
+        "text": "In quantum mechanics, the wave function describes the quantum state of an isolat"
+      },
+      "data": {
+        "text": "A supermassive black hole warps spacetime near its event horizon, powering relativistic jets and high-redshift quasar emission."
+      },
+      "id": 9,
+      "durationMs": 348
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-classify",
+      "startMs": 21632,
+      "endMs": 22108,
+      "point": {
+        "x": 402.3,
+        "y": 520,
+        "normX": 0.2794,
+        "normY": 0.52
+      },
+      "box": {
+        "x": 349,
+        "y": 504,
+        "width": 106.7,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.504,
+        "normWidth": 0.0741,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-classify",
+        "className": "btn primary",
+        "text": "Classify Text"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 20913
+      },
+      "id": 10,
+      "durationMs": 476
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-tree-hierarchical",
+      "startMs": 31353,
+      "endMs": 31525,
+      "data": {
+        "slug": "01-tree-hierarchical",
+        "narrative": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree.",
+        "imageRelPath": "screenshots/01-01-tree-hierarchical.png",
+        "index": 1
+      },
+      "id": 11,
+      "durationMs": 172
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 31525,
+      "endMs": 41285,
+      "durationMs": 9760,
+      "data": {
+        "cueIndex": 3,
+        "text": "Switching to Flat Leaf Ranking evaluates every leaf codec globally, rendering Winner versus Runner-Up bit-length histograms and letting us jump directly to the winning cluster.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
+    },
+    {
+      "kind": "select",
+      "label": "b-cls-mode",
+      "startMs": 31525,
+      "endMs": 32677,
+      "point": {
+        "x": 875,
+        "y": 371.5,
+        "normX": 0.6076,
+        "normY": 0.3715
+      },
+      "box": {
+        "x": 349,
+        "y": 357,
+        "width": 1052,
+        "height": 29,
+        "normX": 0.2424,
+        "normY": 0.357,
+        "normWidth": 0.7306,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "select",
+        "id": "b-cls-mode",
+        "text": "Wiki Tree — Hierarchical Top-Down Routing (Fast) Wiki Tree — Flat Leaf Ranking ("
+      },
+      "data": {
+        "value": "tree-flat"
+      },
+      "id": 13,
+      "durationMs": 1152
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-classify",
+      "startMs": 33385,
+      "endMs": 33816,
+      "point": {
+        "x": 402.3,
+        "y": 520,
+        "normX": 0.2794,
+        "normY": 0.52
+      },
+      "box": {
+        "x": 349,
+        "y": 504,
+        "width": 106.7,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.504,
+        "normWidth": 0.0741,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-classify",
+        "className": "btn primary",
+        "text": "Classify Text"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 32677
+      },
+      "id": 14,
+      "durationMs": 431
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-tree-flat-ranking",
+      "startMs": 41777,
+      "endMs": 41940,
+      "data": {
+        "slug": "02-tree-flat-ranking",
+        "narrative": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms.",
+        "imageRelPath": "screenshots/02-02-tree-flat-ranking.png",
+        "index": 2
+      },
+      "id": 15,
+      "durationMs": 163
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 41940,
+      "endMs": 53780,
+      "durationMs": 11840,
+      "data": {
+        "cueIndex": 4,
+        "text": "In the Multi-Codec tab, we load a bank of specialist models, run cross-codec streaming PCA to inspect regime dimensionality, and optimize cyclic interleaving with orthogonal LZ77.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
+    },
+    {
+      "kind": "click",
+      "label": "Multi-Codec (.ecic)",
+      "startMs": 42654,
+      "endMs": 43083,
+      "point": {
+        "x": 1200,
+        "y": 245.5,
+        "normX": 0.8333,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 1128.7,
+        "y": 231,
+        "width": 142.5,
+        "height": 29,
+        "normX": 0.7838,
+        "normY": 0.231,
+        "normWidth": 0.099,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Multi-Codec (.ecic)"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41940
+      },
+      "id": 17,
+      "durationMs": 429
+    },
+    {
+      "kind": "click",
+      "label": "b-mc-demo",
+      "startMs": 43811,
+      "endMs": 44268,
+      "point": {
+        "x": 649.2,
+        "y": 371.9,
+        "normX": 0.4509,
+        "normY": 0.3719
+      },
+      "box": {
+        "x": 575.8,
+        "y": 358.4,
+        "width": 146.8,
+        "height": 27,
+        "normX": 0.3999,
+        "normY": 0.3584,
+        "normWidth": 0.1019,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-mc-demo",
+        "className": "btn small",
+        "text": "3-Regime Demo Bank"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 43083
+      },
+      "id": 18,
+      "durationMs": 457
+    },
+    {
+      "kind": "click",
+      "label": "b-mc-opt",
+      "startMs": 45007,
+      "endMs": 45473,
+      "point": {
+        "x": 1088,
+        "y": 493.9,
+        "normX": 0.7556,
+        "normY": 0.4939
+      },
+      "box": {
+        "x": 1009.5,
+        "y": 480.4,
+        "width": 157,
+        "height": 27,
+        "normX": 0.7011,
+        "normY": 0.4804,
+        "normWidth": 0.109,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-mc-opt",
+        "className": "btn primary small",
+        "text": "Optimize Interleaving"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 44289
+      },
+      "id": 19,
+      "durationMs": 466
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-multicodec-interleave",
+      "startMs": 54279,
+      "endMs": 54444,
+      "data": {
+        "slug": "03-multicodec-interleave",
+        "narrative": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77.",
+        "imageRelPath": "screenshots/03-03-multicodec-interleave.png",
+        "index": 3
+      },
+      "id": 20,
+      "durationMs": 165
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 54444,
+      "endMs": 66444,
+      "durationMs": 12000,
+      "data": {
+        "cueIndex": 5,
+        "text": "Finally, the Archive tab lets us pack curated Wikipedia articles or local files into compact ECAR archives with entropy-coded filenames and zero 512-byte tar padding.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 21
+    },
+    {
+      "kind": "click",
+      "label": "Archive (.ecar)",
+      "startMs": 55185,
+      "endMs": 55621,
+      "point": {
+        "x": 1335.8,
+        "y": 245.5,
+        "normX": 0.9276,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 1277.3,
+        "y": 231,
+        "width": 117.1,
+        "height": 29,
+        "normX": 0.887,
+        "normY": 0.231,
+        "normWidth": 0.0813,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Archive (.ecar)"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 54444
+      },
+      "id": 22,
+      "durationMs": 436
+    },
+    {
+      "kind": "click",
+      "label": "b-ecar-add-basket",
+      "startMs": 56340,
+      "endMs": 56766,
+      "point": {
+        "x": 435.2,
+        "y": 491.9,
+        "normX": 0.3022,
+        "normY": 0.4919
+      },
+      "box": {
+        "x": 349,
+        "y": 478.4,
+        "width": 172.3,
+        "height": 27,
+        "normX": 0.2424,
+        "normY": 0.4784,
+        "normWidth": 0.1197,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-ecar-add-basket",
+        "className": "btn small",
+        "text": "Queue Pos Basket Articles"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 55621
+      },
+      "id": 23,
+      "durationMs": 426
+    },
+    {
+      "kind": "click",
+      "label": "b-ecar-pack",
+      "startMs": 57456,
+      "endMs": 57922,
+      "point": {
+        "x": 429.8,
+        "y": 526.9,
+        "normX": 0.2985,
+        "normY": 0.5269
+      },
+      "box": {
+        "x": 349,
+        "y": 513.4,
+        "width": 161.6,
+        "height": 27,
+        "normX": 0.2424,
+        "normY": 0.5134,
+        "normWidth": 0.1122,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-ecar-pack",
+        "className": "btn primary small",
+        "text": "Pack & Download .ecar"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 56783
+      },
+      "id": 24,
+      "durationMs": 466
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-ecar-packed",
+      "startMs": 66935,
+      "endMs": 67094,
+      "data": {
+        "slug": "04-ecar-packed",
+        "narrative": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding.",
+        "imageRelPath": "screenshots/04-04-ecar-packed.png",
+        "index": 4
+      },
+      "id": 25,
+      "durationMs": 159
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
+      "startMs": 67109,
+      "endMs": 70986,
+      "box": {
+        "x": 166.1,
+        "y": 228.5,
+        "width": 1107.8,
+        "height": 569.2,
+        "normX": 0.1154,
+        "normY": 0.2285,
+        "normWidth": 0.7693,
+        "normHeight": 0.5692
+      },
+      "data": {
+        "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.9,
+          "y": 369.8,
+          "width": 255.6,
+          "height": 282.4,
+          "normX": 0.6576,
+          "normY": 0.3698,
+          "normWidth": 0.1775,
+          "normHeight": 0.2824
+        }
+      },
+      "id": 26,
+      "durationMs": 3877
+    }
+  ]
+}

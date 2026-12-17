@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-article-surprisal-and-pareto",
+  "title": "Episode 3: Article Reader, Surprisal Heatmap & Pareto",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:44:06.055Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 69.6,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Article Decoding & Information-Theoretic Inspection",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry.",
+          "imageRelPath": "screenshots/01-01-rendered-article.png",
+          "alt": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry."
+        },
+        {
+          "kind": "screenshot",
+          "text": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec.",
+          "imageRelPath": "screenshots/02-02-surprisal-heatmap.png",
+          "alt": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon.",
+          "imageRelPath": "screenshots/03-03-pareto-plot.png",
+          "alt": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Overlaid token bit-length histogram comparing entropy coding strategies on the article.",
+          "imageRelPath": "screenshots/04-04-token-histogram.png",
+          "alt": "Overlaid token bit-length histogram comparing entropy coding strategies on the article."
+        }
+      ]
+    }
+  ]
+}

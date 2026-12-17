@@ -10,3 +10,6 @@ library
 *.tar
 *.ecar
 *.ecar.*
+
+e2e/.fixture-cache/
+wiki-tree-out

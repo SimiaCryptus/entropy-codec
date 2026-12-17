@@ -1,0 +1,708 @@
+{
+  "schemaVersion": 1,
+  "slug": "05-test-bench-coding-sort-and-generate",
+  "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:46:54.637Z",
+  "clockOriginEpochMs": 1797522345593,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 63760,
+    "rawVideoDurationMs": 63240
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 0,
+      "endMs": 2496,
+      "durationMs": 2496,
+      "label": "Encode, Sort-Preservation & Generate"
+    },
+    "gameplay": {
+      "startMs": 2496,
+      "endMs": 59517,
+      "durationMs": 57021,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 59517,
+      "endMs": 63390,
+      "durationMs": 3873,
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
+    },
+    "sections": [
+      {
+        "title": "Codec Test Bench — Coding, Sorting & Generation",
+        "status": "passed",
+        "startMs": 2496,
+        "endMs": 63392,
+        "durationMs": 60896
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Encode, Sort-Preservation & Generate",
+      "startMs": 0,
+      "endMs": 2496,
+      "box": {
+        "x": 165.1,
+        "y": 274.5,
+        "width": 1109.7,
+        "height": 473.1,
+        "normX": 0.1147,
+        "normY": 0.2745,
+        "normWidth": 0.7706,
+        "normHeight": 0.4731
+      },
+      "data": {
+        "badge": "EPISODE 05 · TEST BENCH",
+        "title": "Encode, Sort-Preservation & Generate",
+        "subtitle": "Round-trip Sorted Base64, lexicographical Wikipedia title sorting, throughput, and random-bitstream generation.",
+        "commands": [
+          "ecdc encode --codec node-1.ecdc -f sorted-base64"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2496
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2853,
+      "endMs": 12933,
+      "durationMs": 10080,
+      "data": {
+        "cueIndex": 1,
+        "text": "Every tool from the original Utility Workbench now lives inside the integrated Test Bench, bound directly to your active custom codec or any Wikipedia tree-node codec.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 13410,
+      "endMs": 24850,
+      "durationMs": 11440,
+      "data": {
+        "cueIndex": 2,
+        "text": "Let's load a tree-node codec into the Studio, pull text from an active Wikipedia article, and verify exact lossless round-trip encoding in both Hex and order-preserving Sorted Base64.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
+      "kind": "click",
+      "label": "▸ free, process 24 (50.0%) · 2.32",
+      "startMs": 14153,
+      "endMs": 14584,
+      "point": {
+        "x": 154.5,
+        "y": 224,
+        "normX": 0.1073,
+        "normY": 0.224
+      },
+      "box": {
+        "x": 6,
+        "y": 208,
+        "width": 297,
+        "height": 32,
+        "normX": 0.0042,
+        "normY": 0.208,
+        "normWidth": 0.2063,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "div",
+        "className": "tree-row",
+        "text": "▸ free, process 24 (50.0%) · 2.32"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 13435
+      },
+      "id": 4,
+      "durationMs": 431
+    },
+    {
+      "kind": "click",
+      "label": "btn-node-load-codec",
+      "startMs": 15279,
+      "endMs": 15685,
+      "point": {
+        "x": 1339.5,
+        "y": 130.5,
+        "normX": 0.9302,
+        "normY": 0.1305
+      },
+      "box": {
+        "x": 1277.9,
+        "y": 117,
+        "width": 123.1,
+        "height": 27,
+        "normX": 0.8875,
+        "normY": 0.117,
+        "normWidth": 0.0855,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-node-load-codec",
+        "className": "btn small",
+        "text": "Load Node Codec"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 14600
+      },
+      "id": 5,
+      "durationMs": 406
+    },
+    {
+      "kind": "click",
+      "label": "nav-ws-bench",
+      "startMs": 16382,
+      "endMs": 16829,
+      "point": {
+        "x": 1277.3,
+        "y": 24,
+        "normX": 0.887,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 1235.6,
+        "y": 10.5,
+        "width": 83.3,
+        "height": 27,
+        "normX": 0.858,
+        "normY": 0.0105,
+        "normWidth": 0.0579,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "nav-ws-bench",
+        "className": "btn small",
+        "text": "Test Bench"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 15704
+      },
+      "id": 6,
+      "durationMs": 447
+    },
+    {
+      "kind": "select",
+      "label": "b-enc-fmt",
+      "startMs": 16829,
+      "endMs": 17903,
+      "point": {
+        "x": 1315,
+        "y": 310.5,
+        "normX": 0.9132,
+        "normY": 0.3105
+      },
+      "box": {
+        "x": 1229,
+        "y": 296,
+        "width": 172,
+        "height": 29,
+        "normX": 0.8535,
+        "normY": 0.296,
+        "normWidth": 0.1194,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "select",
+        "id": "b-enc-fmt",
+        "className": "select",
+        "text": "Hex (2×) Sorted Base64 (1.33×)"
+      },
+      "data": {
+        "value": "sorted-base64"
+      },
+      "id": 7,
+      "durationMs": 1074
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-encode",
+      "startMs": 18594,
+      "endMs": 19021,
+      "point": {
+        "x": 393.5,
+        "y": 474,
+        "normX": 0.2733,
+        "normY": 0.474
+      },
+      "box": {
+        "x": 349,
+        "y": 458,
+        "width": 89,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.458,
+        "normWidth": 0.0618,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-encode",
+        "className": "btn primary",
+        "text": "Encode →"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 17904
+      },
+      "id": 8,
+      "durationMs": 427
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-roundtrip",
+      "startMs": 19699,
+      "endMs": 20095,
+      "point": {
+        "x": 512.3,
+        "y": 474,
+        "normX": 0.3557,
+        "normY": 0.474
+      },
+      "box": {
+        "x": 446,
+        "y": 458,
+        "width": 132.6,
+        "height": 32,
+        "normX": 0.3097,
+        "normY": 0.458,
+        "normWidth": 0.0921,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-roundtrip",
+        "className": "btn",
+        "text": "Verify Round-Trip"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 19021
+      },
+      "id": 9,
+      "durationMs": 396
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-hist",
+      "startMs": 20770,
+      "endMs": 21194,
+      "point": {
+        "x": 1189.5,
+        "y": 671.5,
+        "normX": 0.826,
+        "normY": 0.6715
+      },
+      "box": {
+        "x": 1122.5,
+        "y": 658,
+        "width": 134,
+        "height": 27,
+        "normX": 0.7795,
+        "normY": 0.658,
+        "normWidth": 0.0931,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-hist",
+        "className": "btn primary small",
+        "text": "Output Histogram"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 20095
+      },
+      "id": 10,
+      "durationMs": 424
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-encode-roundtrip-hist",
+      "startMs": 25338,
+      "endMs": 25496,
+      "data": {
+        "slug": "01-encode-roundtrip-hist",
+        "narrative": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.",
+        "imageRelPath": "screenshots/01-01-encode-roundtrip-hist.png",
+        "index": 1
+      },
+      "id": 11,
+      "durationMs": 158
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 25496,
+      "endMs": 39576,
+      "durationMs": 14080,
+      "data": {
+        "cueIndex": 3,
+        "text": "In the Sort-Preservation tab, we populate real Wikipedia article titles from our selected cluster. Because Range, Arithmetic, and Garsia-Wachs codes are order-preserving, the compressed bitstreams maintain exact alphabetical rank.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
+    },
+    {
+      "kind": "click",
+      "label": "Sort-Preservation",
+      "startMs": 26206,
+      "endMs": 26623,
+      "point": {
+        "x": 692.8,
+        "y": 245.5,
+        "normX": 0.4811,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 624.8,
+        "y": 231,
+        "width": 136,
+        "height": 29,
+        "normX": 0.4339,
+        "normY": 0.231,
+        "normWidth": 0.0945,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Sort-Preservation"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 25496
+      },
+      "id": 13,
+      "durationMs": 417
+    },
+    {
+      "kind": "click",
+      "label": "b-sort-fill-node",
+      "startMs": 27299,
+      "endMs": 27717,
+      "point": {
+        "x": 1278.3,
+        "y": 309.5,
+        "normX": 0.8877,
+        "normY": 0.3095
+      },
+      "box": {
+        "x": 1155.5,
+        "y": 296,
+        "width": 245.5,
+        "height": 27,
+        "normX": 0.8025,
+        "normY": 0.296,
+        "normWidth": 0.1705,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-sort-fill-node",
+        "className": "btn small",
+        "text": "Fill Wikipedia Titles from Current Node"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 26623
+      },
+      "id": 14,
+      "durationMs": 418
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-sort",
+      "startMs": 28379,
+      "endMs": 28796,
+      "point": {
+        "x": 456.4,
+        "y": 504,
+        "normX": 0.317,
+        "normY": 0.504
+      },
+      "box": {
+        "x": 349,
+        "y": 488,
+        "width": 214.9,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.488,
+        "normWidth": 0.1492,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-sort",
+        "className": "btn primary",
+        "text": "Verify Lexicographical Order"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 27717
+      },
+      "id": 15,
+      "durationMs": 417
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-sort-preservation",
+      "startMs": 40072,
+      "endMs": 40216,
+      "data": {
+        "slug": "02-sort-preservation",
+        "narrative": "Exact lexicographical sort-order verification across real Wikipedia article titles.",
+        "imageRelPath": "screenshots/02-02-sort-preservation.png",
+        "index": 2
+      },
+      "id": 16,
+      "durationMs": 144
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 40216,
+      "endMs": 47416,
+      "durationMs": 7200,
+      "data": {
+        "cueIndex": 4,
+        "text": "The Benchmark tab measures live encode and decode throughput in megabytes per second directly inside WebAssembly.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 17
+    },
+    {
+      "kind": "click",
+      "label": "Benchmark",
+      "startMs": 40921,
+      "endMs": 41340,
+      "point": {
+        "x": 815.5,
+        "y": 245.5,
+        "normX": 0.5663,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 766.8,
+        "y": 231,
+        "width": 97.4,
+        "height": 29,
+        "normX": 0.5325,
+        "normY": 0.231,
+        "normWidth": 0.0676,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 40216
+      },
+      "id": 18,
+      "durationMs": 419
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-bench",
+      "startMs": 42057,
+      "endMs": 42468,
+      "point": {
+        "x": 414.7,
+        "y": 518,
+        "normX": 0.288,
+        "normY": 0.518
+      },
+      "box": {
+        "x": 349,
+        "y": 502,
+        "width": 131.3,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.502,
+        "normWidth": 0.0912,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-bench",
+        "className": "btn primary",
+        "text": "Run Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41340
+      },
+      "id": 19,
+      "durationMs": 411
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-benchmark",
+      "startMs": 47907,
+      "endMs": 48058,
+      "data": {
+        "slug": "03-benchmark",
+        "narrative": "Live WebAssembly encode and decode throughput benchmark.",
+        "imageRelPath": "screenshots/03-03-benchmark.png",
+        "index": 3
+      },
+      "id": 20,
+      "durationMs": 151
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 48058,
+      "endMs": 58858,
+      "durationMs": 10800,
+      "data": {
+        "cueIndex": 5,
+        "text": "Finally, the Generate tab feeds a uniform random bitstream straight into our Markov decoder, sampling synthetic Wikipedia-style prose from the model's learned conditional distribution.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 21
+    },
+    {
+      "kind": "click",
+      "label": "Generate",
+      "startMs": 48771,
+      "endMs": 49185,
+      "point": {
+        "x": 911.6,
+        "y": 245.5,
+        "normX": 0.6331,
+        "normY": 0.2455
+      },
+      "box": {
+        "x": 870.2,
+        "y": 231,
+        "width": 82.8,
+        "height": 29,
+        "normX": 0.6043,
+        "normY": 0.231,
+        "normWidth": 0.0575,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Generate"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 48058
+      },
+      "id": 22,
+      "durationMs": 414
+    },
+    {
+      "kind": "click",
+      "label": "b-btn-gen",
+      "startMs": 49868,
+      "endMs": 50295,
+      "point": {
+        "x": 418.1,
+        "y": 466.9,
+        "normX": 0.2903,
+        "normY": 0.4669
+      },
+      "box": {
+        "x": 349,
+        "y": 450.9,
+        "width": 138.2,
+        "height": 32,
+        "normX": 0.2424,
+        "normY": 0.4509,
+        "normWidth": 0.096,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "button",
+        "id": "b-btn-gen",
+        "className": "btn primary",
+        "text": "Generate Output"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 49185
+      },
+      "id": 23,
+      "durationMs": 427
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-generate",
+      "startMs": 59351,
+      "endMs": 59505,
+      "data": {
+        "slug": "04-generate",
+        "narrative": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder.",
+        "imageRelPath": "screenshots/04-04-generate.png",
+        "index": 4
+      },
+      "id": 24,
+      "durationMs": 154
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
+      "startMs": 59517,
+      "endMs": 63390,
+      "box": {
+        "x": 168.4,
+        "y": 234.6,
+        "width": 1103.2,
+        "height": 566.8,
+        "normX": 0.1169,
+        "normY": 0.2346,
+        "normWidth": 0.7661,
+        "normHeight": 0.5668
+      },
+      "data": {
+        "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
+        }
+      },
+      "id": 25,
+      "durationMs": 3873
+    }
+  ]
+}

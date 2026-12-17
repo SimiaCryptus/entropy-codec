@@ -67,6 +67,9 @@ export class CustomCodecWorkshop {
     onOpenArticle,
     onBasketChanged,
     onCodecChanged,
+    onNegativeCodecChanged,
+    onOpenTestBench,
+    onSeedFromTreeNode,
     renderMarkdown,
     toast,
   }) {
@@ -77,6 +80,9 @@ export class CustomCodecWorkshop {
     this.onOpenArticle = onOpenArticle;
     this.onBasketChanged = onBasketChanged;
     this.onCodecChanged = onCodecChanged;
+    this.onNegativeCodecChanged = onNegativeCodecChanged;
+    this.onOpenTestBench = onOpenTestBench;
+    this.onSeedFromTreeNode = onSeedFromTreeNode;
     this.renderMarkdown = renderMarkdown || ((md) => `<p>${escHtml(md)}</p>`);
     this.toast = toast || (() => {});
 
@@ -109,6 +115,23 @@ export class CustomCodecWorkshop {
       order: 6,
       maxStates: 256,
       alphabet: 'bytes',
+      framing: 'eos_delimited',
+      lz77: false,
+      lz77Window: 32768,
+      lz77MinMatch: 4,
+      lz77MaxMatch: 258,
+      lz77MaxChain: 32,
+      lz77Lazy: true,
+      nnLayers: 2,
+      nnAttention: 1,
+      nnHeads: 2,
+      nnContext: 6,
+      nnEmbed: 16,
+      nnHidden: 48,
+      nnActivation: 'gelu',
+      nnEpochs: 6,
+      nnLr: 0.01,
+      nnBatch: 32,
       scanLimit: 50,
       matchRule: 'beats-archive', // 'beats-archive' | 'beats-negative' | 'beats-both' | 'ratio-1.6' | 'ratio-2.0' | 'top-half'
       titleFilter: '',
@@ -268,7 +291,10 @@ export class CustomCodecWorkshop {
                 <h3>1a. Positive Samples <span class="pill pill-green" style="margin-left:6px">Include</span></h3>
                 <span id="cc-basket-meta" class="muted">0 articles selected</span>
               </div>
-              <button class="btn small" id="cc-clear-basket" disabled>Clear</button>
+              <div style="display:flex;gap:6px">
+                <button class="btn small" id="cc-seed-node-pos" title="Seed positive basket with exemplars from the selected tree node">Seed from Tree Node</button>
+                <button class="btn small" id="cc-clear-basket" disabled>Clear</button>
+              </div>
             </div>
             <div id="cc-basket-empty" class="empty-hint">
               No positive articles yet. Click <strong>+ Basket</strong> on articles in the search bar, article header, or scan results to add seed articles.
@@ -282,7 +308,10 @@ export class CustomCodecWorkshop {
                 <h3>1b. Negative Samples <span class="pill pill-red" style="margin-left:6px">Exclude</span></h3>
                 <span id="cc-neg-basket-meta" class="muted">0 negative articles</span>
               </div>
-              <button class="btn small" id="cc-clear-neg-basket" disabled>Clear</button>
+              <div style="display:flex;gap:6px">
+                <button class="btn small btn-neg" id="cc-seed-node-neg" title="Seed negative basket from the selected node's sibling cluster">Seed Sibling Node</button>
+                <button class="btn small" id="cc-clear-neg-basket" disabled>Clear</button>
+              </div>
             </div>
             <div id="cc-neg-basket-empty" class="empty-hint">
               No negative examples yet. Send off-topic articles here via <strong>− Neg</strong> in the search bar, article header, or scan results to train a contrastive negative codec.
@@ -316,8 +345,10 @@ export class CustomCodecWorkshop {
                   <option value="range" selected>Range (fast, sort-preserving)</option>
                   <option value="arithmetic">Arithmetic (high ratio)</option>
                   <option value="garsia_wachs">Garsia-Wachs (alphabetic)</option>
+                  <option value="gilbert_moore">Gilbert-Moore (alphabetic)</option>
                   <option value="fuzzy_huffman">Fuzzy Huffman</option>
                   <option value="huffman">Canonical Huffman</option>
+                  <option value="neural">Neural Network (MLP + Attention)</option>
                 </select>
               </label>
               <label class="ctl-label">
@@ -347,12 +378,55 @@ export class CustomCodecWorkshop {
                   <option value="256" selected>256</option>
                   <option value="512">512</option>
                   <option value="1024">1024</option>
+                  <option value="2048">2048</option>
+                </select>
+              </label>
+              <label class="ctl-label">
+                Framing
+                <select id="cc-framing">
+                  <option value="eos_delimited" selected>EOS-Delimited</option>
+                  <option value="length_declared">Length-Declared</option>
+                </select>
+              </label>
+              <label class="ctl-label">
+                LZ77 Window
+                <select id="cc-lz77">
+                  <option value="off" selected>Disabled</option>
+                  <option value="on">Enabled (LZ77 + Entropy)</option>
                 </select>
               </label>
             </div>
 
+            <div id="cc-lz77-panel" class="trainer-row" hidden style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+              <label class="ctl-label">Window <input id="cc-lz77-win" type="number" min="64" max="65536" value="32768" /></label>
+              <label class="ctl-label">Min Match <input id="cc-lz77-min" type="number" min="2" max="16" value="4" /></label>
+              <label class="ctl-label">Max Match <input id="cc-lz77-max" type="number" min="4" max="4096" value="258" /></label>
+              <label class="ctl-label">Chain <input id="cc-lz77-chain" type="number" min="1" max="512" value="32" /></label>
+              <label class="ctl-label">Mode
+                <select id="cc-lz77-lazy"><option value="1" selected>Lazy</option><option value="0">Greedy</option></select>
+              </label>
+            </div>
+
+            <div id="cc-nn-panel" class="trainer-row" hidden style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+              <label class="ctl-label">Layers <select id="cc-nn-layers"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+              <label class="ctl-label">Attn <select id="cc-nn-attn"><option value="0">0</option><option value="1" selected>1</option></select></label>
+              <label class="ctl-label">Heads <select id="cc-nn-heads"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option></select></label>
+              <label class="ctl-label">Context <input id="cc-nn-ctx" type="number" min="1" max="16" value="6" /></label>
+              <label class="ctl-label">Hidden <input id="cc-nn-hid" type="number" min="8" max="128" step="8" value="48" /></label>
+              <label class="ctl-label">Epochs <input id="cc-nn-epochs" type="number" min="1" max="30" value="6" /></label>
+            </div>
+
+            <details style="margin-top:8px">
+              <summary class="muted" style="cursor:pointer;font-size:0.82rem">Or train directly on custom text / pasted corpus…</summary>
+              <textarea id="cc-custom-text" rows="4" placeholder="Paste any custom text corpus here to train without Wiki basket articles…" style="width:100%;margin-top:6px"></textarea>
+              <div class="btn-row" style="margin-top:6px">
+                <button class="btn small primary" id="cc-train-text-btn">Train on Custom Text</button>
+              </div>
+            </details>
+
             <div class="btn-row">
               <button class="btn primary" id="cc-train-btn" disabled>Train Custom Codec</button>
+              <button class="btn" id="cc-test-bench-btn" disabled>Open in Test Bench &rarr;</button>
               <button class="btn" id="cc-download-btn" disabled>Download .ecdc</button>
               <button class="btn" id="cc-discard-btn" disabled>Discard Pos</button>
             </div>
@@ -578,6 +652,38 @@ export class CustomCodecWorkshop {
       this.config.thermoDecay = Number(e.target.value) || 0.96;
     });
 
+    const syncExtraTrainerPanels = () => {
+      const strat = this._q('#cc-strategy')?.value || 'range';
+      const isNeural = strat === 'neural';
+      const nnPanel = this._q('#cc-nn-panel');
+      const lzPanel = this._q('#cc-lz77-panel');
+      const lzSel = this._q('#cc-lz77');
+      if (nnPanel) nnPanel.hidden = !isNeural;
+      if (lzSel) lzSel.disabled = isNeural;
+      if (lzPanel) lzPanel.hidden = isNeural || lzSel?.value !== 'on';
+    };
+    this._q('#cc-strategy')?.addEventListener('change', syncExtraTrainerPanels);
+    this._q('#cc-lz77')?.addEventListener('change', (e) => {
+      this.config.lz77 = e.target.value === 'on';
+      syncExtraTrainerPanels();
+    });
+    this._q('#cc-framing')?.addEventListener('change', (e) => {
+      this.config.framing = e.target.value;
+    });
+    this._q('#cc-seed-node-pos')?.addEventListener('click', () => {
+      this.onSeedFromTreeNode?.(false);
+    });
+    this._q('#cc-seed-node-neg')?.addEventListener('click', () => {
+      this.onSeedFromTreeNode?.(true);
+    });
+    this._q('#cc-test-bench-btn')?.addEventListener('click', () => {
+      this.onOpenTestBench?.();
+    });
+    this._q('#cc-train-text-btn')?.addEventListener('click', () => {
+      this.trainOnCustomText();
+    });
+    syncExtraTrainerPanels();
+
     this._q('#cc-clear-basket').addEventListener('click', () => {
       this.basket.clear();
       this.render();
@@ -644,6 +750,7 @@ export class CustomCodecWorkshop {
       this._recomputeMatches(false);
       this.render();
       this.onCodecChanged?.(this.customCodec);
+      this.onNegativeCodecChanged?.(null);
       this.toast('Discarded negative codec');
     });
 
@@ -1084,6 +1191,78 @@ export class CustomCodecWorkshop {
     return entry;
   }
 
+  _buildTrainOpts() {
+    const strategy = this._q('#cc-strategy')?.value || this.config.strategy;
+    const alphabet = this._q('#cc-alphabet')?.value || this.config.alphabet;
+    const order = Number(this._q('#cc-order')?.value) || this.config.order;
+    const maxStates = Number(this._q('#cc-states')?.value) || this.config.maxStates;
+    const framing = this._q('#cc-framing')?.value || this.config.framing || 'eos_delimited';
+    const opts = { order, max_states: maxStates, alphabet, strategy, framing };
+    if (strategy === 'neural') {
+      opts.neural = {
+        num_layers: Number(this._q('#cc-nn-layers')?.value) || 2,
+        attention_layers: Number(this._q('#cc-nn-attn')?.value) || 1,
+        num_heads: Number(this._q('#cc-nn-heads')?.value) || 2,
+        context_len: Number(this._q('#cc-nn-ctx')?.value) || 6,
+        embed_dim: 16,
+        hidden_dim: Number(this._q('#cc-nn-hid')?.value) || 48,
+        activation: 'gelu',
+        epochs: Number(this._q('#cc-nn-epochs')?.value) || 6,
+        learning_rate: 0.01,
+        batch_size: 32,
+        weight_decay: 1e-4,
+        seed: 42,
+      };
+    } else if (this._q('#cc-lz77')?.value === 'on') {
+      opts.lz77 = {
+        window_size: Number(this._q('#cc-lz77-win')?.value) || 32768,
+        min_match: Number(this._q('#cc-lz77-min')?.value) || 4,
+        max_match: Number(this._q('#cc-lz77-max')?.value) || 258,
+        max_chain: Number(this._q('#cc-lz77-chain')?.value) || 32,
+        lazy_match: this._q('#cc-lz77-lazy')?.value !== '0',
+      };
+    }
+    return opts;
+  }
+
+  async trainOnCustomText() {
+    const raw = (this._q('#cc-custom-text')?.value || '').trim();
+    if (!raw) return this.toast('Paste custom training text first.', 3000);
+    const corpusBytes = new TextEncoder().encode(raw);
+    const name = this._q('#cc-name').value.trim() || 'Custom Text Codec';
+    const opts = this._buildTrainOpts();
+    const t0 = performance.now();
+    try {
+      const info = await this.wasm.train(corpusBytes, opts);
+      const trainMs = performance.now() - t0;
+      const saved = await this.wasm.saveCodec(info.handle);
+      if (this.customCodec?.handle > 0) this.wasm.ecarFreeCodec(this.customCodec.handle);
+      this.generation++;
+      this.customCodec = {
+        id: 'custom-wiki-codec',
+        name,
+        shortName: `★ ${name}`,
+        handle: info.handle,
+        info,
+        ecdcBytes: saved,
+        ecdcBytesLen: saved.length,
+        strategy: opts.strategy,
+        encoding: opts.alphabet === 'tokens' ? 'bpe-tokens' : opts.alphabet,
+        depth: opts.order,
+        trainedOnPaths: new Set(),
+        trainedArticleCount: 0,
+        trainedBytes: corpusBytes.length,
+        trainMs,
+        generation: this.generation,
+      };
+      this.toast(`Trained "${name}" (v${this.generation}) on ${fmtBytes(corpusBytes.length)} custom text in ${trainMs.toFixed(0)} ms`);
+      this.render();
+      this.onCodecChanged?.(this.customCodec);
+    } catch (err) {
+      this.toast(`Training failed: ${err.message}`, 5000);
+    }
+  }
+
   async _trainCodecFromArticles(source, articles, { id, name, shortName }) {
     const chunks = [];
     for (const art of articles) {
@@ -1095,14 +1274,9 @@ export class CustomCodecWorkshop {
       throw new Error('Selected articles produced an empty training corpus');
     }
 
+    const opts = this._buildTrainOpts();
     const t0 = performance.now();
-    const info = await this.wasm.train(corpusBytes, {
-      order: this.config.order,
-      max_states: this.config.maxStates,
-      alphabet: this.config.alphabet,
-      strategy: this.config.strategy,
-      framing: 'eos_delimited',
-    });
+    const info = await this.wasm.train(corpusBytes, opts);
     const trainMs = performance.now() - t0;
 
     const saved = await this.wasm.saveCodec(info.handle);
@@ -1112,10 +1286,11 @@ export class CustomCodecWorkshop {
       shortName,
       handle: info.handle,
       info,
+      ecdcBytes: saved,
       ecdcBytesLen: saved.length,
-      strategy: this.config.strategy,
-      encoding: this.config.alphabet === 'tokens' ? 'bpe-tokens' : this.config.alphabet,
-      depth: this.config.order,
+      strategy: opts.strategy,
+      encoding: opts.alphabet === 'tokens' ? 'bpe-tokens' : opts.alphabet,
+      depth: opts.order,
       trainedOnPaths: new Set(articles.map((a) => a.path)),
       trainedArticleCount: articles.length,
       trainedBytes: corpusBytes.length,
@@ -1215,6 +1390,7 @@ export class CustomCodecWorkshop {
         `Trained negative codec (v${this.negativeGeneration}) on ${articles.length} article${articles.length === 1 ? '' : 's'} (${fmtBytes(trained.trainedBytes)}) in ${trained.trainMs.toFixed(0)} ms`
       );
     }
+    this.onNegativeCodecChanged?.(this.negativeCodec);
     return this.negativeCodec;
   }
 
@@ -1768,6 +1944,8 @@ export class CustomCodecWorkshop {
     const pill = this._q('#cc-status-pill');
     const summary = this._q('#cc-codec-summary');
     const dlBtn = this._q('#cc-download-btn');
+    const benchBtn = this._q('#cc-test-bench-btn');
+    if (benchBtn) benchBtn.disabled = !this.customCodec;
     const discBtn = this._q('#cc-discard-btn');
     const scanBtn = this._q('#cc-scan-btn');
     const trainBtn = this._q('#cc-train-btn');

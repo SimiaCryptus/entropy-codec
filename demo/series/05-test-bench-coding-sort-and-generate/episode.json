@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "slug": "05-test-bench-coding-sort-and-generate",
+  "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:46:54.639Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 63.76,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Codec Test Bench — Coding, Sorting & Generation",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.",
+          "imageRelPath": "screenshots/01-01-encode-roundtrip-hist.png",
+          "alt": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Exact lexicographical sort-order verification across real Wikipedia article titles.",
+          "imageRelPath": "screenshots/02-02-sort-preservation.png",
+          "alt": "Exact lexicographical sort-order verification across real Wikipedia article titles."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Live WebAssembly encode and decode throughput benchmark.",
+          "imageRelPath": "screenshots/03-03-benchmark.png",
+          "alt": "Live WebAssembly encode and decode throughput benchmark."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder.",
+          "imageRelPath": "screenshots/04-04-generate.png",
+          "alt": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder."
+        }
+      ]
+    }
+  ]
+}

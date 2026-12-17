@@ -209,8 +209,25 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
             Ok(bytes) => write_response(&mut stream, 200, "application/wasm", &bytes, &[]),
             Err(_) => write_response(&mut stream, 404, "text/plain", b"ecdc.wasm not found", &[]),
         },
+        ("GET", "/active-codec-store.js") => match std::fs::read("web/active-codec-store.js") {
+            Ok(bytes) => write_response(&mut stream, 200, "application/javascript; charset=utf-8", &bytes, &[]),
+            Err(_) => write_response(&mut stream, 404, "text/plain", b"not found", &[]),
+        },
+        ("GET", "/logger.js") => match std::fs::read("web/logger.js") {
+            Ok(bytes) => write_response(&mut stream, 200, "application/javascript; charset=utf-8", &bytes, &[]),
+            Err(_) => write_response(&mut stream, 404, "text/plain", b"not found", &[]),
+        },
         ("GET", p) if p == "/wiki" || p.starts_with("/wiki/") => {
             serve_static_dir(&mut stream, p, "/wiki", "web/wiki")
+        }
+        ("GET", p) if p == "/tree" || p.starts_with("/tree/") => {
+            serve_static_dir(&mut stream, p, "/tree", "web/tree")
+        }
+        ("GET", p) if p == "/bench" || p.starts_with("/bench/") => {
+            serve_static_dir(&mut stream, p, "/bench", "web/bench")
+        }
+        ("GET", p) if p == "/library" || p.starts_with("/library/") => {
+            serve_static_dir(&mut stream, p, "/library", "library")
         }
         ("GET", "/api/health") => {
             let st = state.lock().unwrap();

@@ -1,14 +1,28 @@
-// Offline-shell Service Worker for Entropy Codec Studio PWA
-const CACHE_NAME = 'ecdc-studio-v1';
+// Offline-shell Service Worker for Unified Entropy Codec Studio PWA
+const CACHE_NAME = 'ecdc-studio-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './active-codec-store.js',
   './backend.js',
   './wasm-bridge.js',
   './logger.js',
   './ecdc.wasm',
+  './tree/wiki-tree-store.js',
+  './tree/tree-viz.js',
+  './tree/embeddings-view.js',
+  './bench/bench-controller.js',
+  './wiki/wiki.css',
+  './wiki/tar-reader.js',
+  './wiki/sfx-decoder.js',
+  './wiki/wikitext.js',
+  './wiki/codec-library.js',
+  './wiki/article-surprisal.js',
+  './wiki/article-pareto.js',
+  './wiki/article-histogram.js',
+  './wiki/custom-codec.js',
   './manifest.webmanifest',
   './favicon.svg',
   './favicon-32.png',
@@ -38,7 +52,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  // Never intercept HTTP Range requests or native server /api/ endpoints
   if (event.request.headers.has('range')) return;
   const url = new URL(event.request.url);
   if (url.pathname.startsWith('/api/')) return;

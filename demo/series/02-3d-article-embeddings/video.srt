@@ -1,0 +1,20 @@
+1
+00:00:02,808 --> 00:00:12,168
+Every Wikipedia article can be embedded into a geometric space by measuring its compression rate, in bits per byte, under every leaf codec in the entropy tree.
+
+2
+00:00:12,639 --> 00:00:28,399
+Opening the 3D Embeddings tab streams sampled rows from the binary LTEMB matrix via HTTP Range requests, computes a 3D PCA projection in the browser, and reports a live 5-fold cross-validation split-predictability score.
+
+3
+00:00:29,078 --> 00:00:40,358
+We can color points by child splits, leaf clusters, or raw BPB entropy, and switch between row-centered and z-score normalization to highlight relative codec specialization.
+
+4
+00:00:41,053 --> 00:00:52,573
+Switching to streaming 3D t-SNE unfolds nonlinear neighborhood structure live on the WebGL canvas, while codec loading vectors show which specialist models pull each cluster apart.
+
+5
+00:00:53,237 --> 00:01:04,117
+Hovering or clicking any article point opens an inline inspector with its top matching codecs, letting us jump straight into reading the Wikipedia article or seeding a custom codec basket.
+

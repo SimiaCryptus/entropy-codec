@@ -1,0 +1,570 @@
+{
+  "schemaVersion": 1,
+  "slug": "02-3d-article-embeddings",
+  "title": "Episode 2: 3D BPB Article Embeddings (PCA & t-SNE)",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:42:31.358Z",
+  "clockOriginEpochMs": 1797522076617,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 69000,
+    "rawVideoDurationMs": 68480
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 0,
+      "endMs": 2511,
+      "durationMs": 2511,
+      "label": "3D BPB Article Embeddings"
+    },
+    "gameplay": {
+      "startMs": 2511,
+      "endMs": 64770,
+      "durationMs": 62259,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 64770,
+      "endMs": 68642,
+      "durationMs": 3872,
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
+    },
+    "sections": [
+      {
+        "title": "3D BPB Embedding Projection",
+        "status": "passed",
+        "startMs": 2511,
+        "endMs": 68644,
+        "durationMs": 66133
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "3D BPB Article Embeddings",
+      "startMs": 0,
+      "endMs": 2511,
+      "box": {
+        "x": 165.1,
+        "y": 305.5,
+        "width": 1109.7,
+        "height": 410.9,
+        "normX": 0.1147,
+        "normY": 0.3055,
+        "normWidth": 0.7706,
+        "normHeight": 0.4109
+      },
+      "data": {
+        "badge": "EPISODE 02 · 3D EMBEDDINGS",
+        "title": "3D BPB Article Embeddings",
+        "subtitle": "Range-sliced .ltemb matrices, Jacobi 3D PCA, streaming t-SNE, and live 5-fold CV probes.",
+        "commands": [
+          "ecdc line-tree embed wiki.txt --codec-dir collections/leaves -o leaves.ltemb"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2511
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2808,
+      "endMs": 12168,
+      "durationMs": 9360,
+      "data": {
+        "cueIndex": 1,
+        "text": "Every Wikipedia article can be embedded into a geometric space by measuring its compression rate, in bits per byte, under every leaf codec in the entropy tree.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 12639,
+      "endMs": 28399,
+      "durationMs": 15760,
+      "data": {
+        "cueIndex": 2,
+        "text": "Opening the 3D Embeddings tab streams sampled rows from the binary LTEMB matrix via HTTP Range requests, computes a 3D PCA projection in the browser, and reports a live 5-fold cross-validation split-predictability score.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 3
+    },
+    {
+      "kind": "click",
+      "label": "3D Embeddings (PCA / t-SNE)",
+      "startMs": 13375,
+      "endMs": 13819,
+      "point": {
+        "x": 697.6,
+        "y": 271.5,
+        "normX": 0.4844,
+        "normY": 0.2715
+      },
+      "box": {
+        "x": 592,
+        "y": 257,
+        "width": 211.3,
+        "height": 29,
+        "normX": 0.4111,
+        "normY": 0.257,
+        "normWidth": 0.1467,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "3D Embeddings (PCA / t-SNE)"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 12639
+      },
+      "id": 4,
+      "durationMs": 444
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-3d-pca",
+      "startMs": 28882,
+      "endMs": 29078,
+      "data": {
+        "slug": "01-3d-pca",
+        "narrative": "3D PCA projection of Wikipedia BPB embeddings with codec loading vectors and 5-fold CV probe.",
+        "imageRelPath": "screenshots/01-01-3d-pca.png",
+        "index": 1
+      },
+      "id": 5,
+      "durationMs": 196
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 29078,
+      "endMs": 40358,
+      "durationMs": 11280,
+      "data": {
+        "cueIndex": 3,
+        "text": "We can color points by child splits, leaf clusters, or raw BPB entropy, and switch between row-centered and z-score normalization to highlight relative codec specialization.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 6
+    },
+    {
+      "kind": "select",
+      "label": "emb-color-select",
+      "startMs": 29078,
+      "endMs": 30311,
+      "point": {
+        "x": 600.5,
+        "y": 358.5,
+        "normX": 0.417,
+        "normY": 0.3585
+      },
+      "box": {
+        "x": 527,
+        "y": 345.5,
+        "width": 147,
+        "height": 26,
+        "normX": 0.366,
+        "normY": 0.3455,
+        "normWidth": 0.1021,
+        "normHeight": 0.026
+      },
+      "target": {
+        "tag": "select",
+        "id": "emb-color-select",
+        "className": "select small",
+        "text": "Color: Child Splits Color: Leaf Cluster Color: BPB Entropy"
+      },
+      "data": {
+        "value": "leaf"
+      },
+      "id": 7,
+      "durationMs": 1233
+    },
+    {
+      "kind": "select",
+      "label": "emb-preprocess-select",
+      "startMs": 30311,
+      "endMs": 31502,
+      "point": {
+        "x": 736,
+        "y": 323,
+        "normX": 0.5111,
+        "normY": 0.323
+      },
+      "box": {
+        "x": 676.5,
+        "y": 310,
+        "width": 119,
+        "height": 26,
+        "normX": 0.4698,
+        "normY": 0.31,
+        "normWidth": 0.0826,
+        "normHeight": 0.026
+      },
+      "target": {
+        "tag": "select",
+        "id": "emb-preprocess-select",
+        "className": "select small",
+        "text": "Row-Centered Z-Score Raw BPB"
+      },
+      "data": {
+        "value": "zscore"
+      },
+      "id": 8,
+      "durationMs": 1191
+    },
+    {
+      "kind": "select",
+      "label": "emb-color-select",
+      "startMs": 31502,
+      "endMs": 32690,
+      "point": {
+        "x": 600.5,
+        "y": 358.5,
+        "normX": 0.417,
+        "normY": 0.3585
+      },
+      "box": {
+        "x": 527,
+        "y": 345.5,
+        "width": 147,
+        "height": 26,
+        "normX": 0.366,
+        "normY": 0.3455,
+        "normWidth": 0.1021,
+        "normHeight": 0.026
+      },
+      "target": {
+        "tag": "select",
+        "id": "emb-color-select",
+        "className": "select small",
+        "text": "Color: Child Splits Color: Leaf Cluster Color: BPB Entropy"
+      },
+      "data": {
+        "value": "bpb"
+      },
+      "id": 9,
+      "durationMs": 1188
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-bpb-coloring",
+      "startMs": 40846,
+      "endMs": 41053,
+      "data": {
+        "slug": "02-bpb-coloring",
+        "narrative": "3D PCA colored by per-article BPB entropy under z-score preprocessing.",
+        "imageRelPath": "screenshots/02-02-bpb-coloring.png",
+        "index": 2
+      },
+      "id": 10,
+      "durationMs": 207
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 41053,
+      "endMs": 52573,
+      "durationMs": 11520,
+      "data": {
+        "cueIndex": 4,
+        "text": "Switching to streaming 3D t-SNE unfolds nonlinear neighborhood structure live on the WebGL canvas, while codec loading vectors show which specialist models pull each cluster apart.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 11
+    },
+    {
+      "kind": "select",
+      "label": "emb-color-select",
+      "startMs": 41053,
+      "endMs": 42258,
+      "point": {
+        "x": 600.5,
+        "y": 358.5,
+        "normX": 0.417,
+        "normY": 0.3585
+      },
+      "box": {
+        "x": 527,
+        "y": 345.5,
+        "width": 147,
+        "height": 26,
+        "normX": 0.366,
+        "normY": 0.3455,
+        "normWidth": 0.1021,
+        "normHeight": 0.026
+      },
+      "target": {
+        "tag": "select",
+        "id": "emb-color-select",
+        "className": "select small",
+        "text": "Color: Child Splits Color: Leaf Cluster Color: BPB Entropy"
+      },
+      "data": {
+        "value": "leaf"
+      },
+      "id": 12,
+      "durationMs": 1205
+    },
+    {
+      "kind": "click",
+      "label": "btn-emb-tsne",
+      "startMs": 43016,
+      "endMs": 43465,
+      "point": {
+        "x": 640.6,
+        "y": 323,
+        "normX": 0.4448,
+        "normY": 0.323
+      },
+      "box": {
+        "x": 613.6,
+        "y": 312,
+        "width": 54,
+        "height": 22,
+        "normX": 0.4261,
+        "normY": 0.312,
+        "normWidth": 0.0375,
+        "normHeight": 0.022
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-emb-tsne",
+        "className": "seg-btn",
+        "text": "t-SNE"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 42258
+      },
+      "id": 13,
+      "durationMs": 449
+    },
+    {
+      "kind": "click",
+      "label": "btn-emb-rotate",
+      "startMs": 44365,
+      "endMs": 44800,
+      "point": {
+        "x": 974.3,
+        "y": 358.5,
+        "normX": 0.6766,
+        "normY": 0.3585
+      },
+      "box": {
+        "x": 929.3,
+        "y": 345,
+        "width": 90.1,
+        "height": 27,
+        "normX": 0.6453,
+        "normY": 0.345,
+        "normWidth": 0.0625,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-emb-rotate",
+        "className": "btn small",
+        "text": "Auto-Rotate"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 43491
+      },
+      "id": 14,
+      "durationMs": 435
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-3d-tsne",
+      "startMs": 53059,
+      "endMs": 53237,
+      "data": {
+        "slug": "03-3d-tsne",
+        "narrative": "Live streaming 3D t-SNE layout separating Wikipedia topic clusters.",
+        "imageRelPath": "screenshots/03-03-3d-tsne.png",
+        "index": 3
+      },
+      "id": 15,
+      "durationMs": 178
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 53237,
+      "endMs": 64117,
+      "durationMs": 10880,
+      "data": {
+        "cueIndex": 5,
+        "text": "Hovering or clicking any article point opens an inline inspector with its top matching codecs, letting us jump straight into reading the Wikipedia article or seeding a custom codec basket.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
+    },
+    {
+      "kind": "click",
+      "label": "btn-emb-rotate",
+      "startMs": 54003,
+      "endMs": 54452,
+      "point": {
+        "x": 977.1,
+        "y": 358.5,
+        "normX": 0.6785,
+        "normY": 0.3585
+      },
+      "box": {
+        "x": 929.3,
+        "y": 345,
+        "width": 95.6,
+        "height": 27,
+        "normX": 0.6453,
+        "normY": 0.345,
+        "normWidth": 0.0664,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-emb-rotate",
+        "className": "btn small primary",
+        "text": "Auto-Rotate"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 53238
+      },
+      "id": 17,
+      "durationMs": 449
+    },
+    {
+      "kind": "click",
+      "label": "Articles",
+      "startMs": 55238,
+      "endMs": 55739,
+      "point": {
+        "x": 369,
+        "y": 271.5,
+        "normX": 0.2563,
+        "normY": 0.2715
+      },
+      "box": {
+        "x": 332,
+        "y": 257,
+        "width": 74.1,
+        "height": 29,
+        "normX": 0.2306,
+        "normY": 0.257,
+        "normWidth": 0.0515,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Articles"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 54452
+      },
+      "id": 18,
+      "durationMs": 501
+    },
+    {
+      "kind": "click",
+      "label": "Arithmetic coding",
+      "startMs": 56470,
+      "endMs": 56911,
+      "point": {
+        "x": 411.1,
+        "y": 317,
+        "normX": 0.2855,
+        "normY": 0.317
+      },
+      "box": {
+        "x": 345,
+        "y": 307,
+        "width": 132.3,
+        "height": 20,
+        "normX": 0.2396,
+        "normY": 0.307,
+        "normWidth": 0.0919,
+        "normHeight": 0.02
+      },
+      "target": {
+        "tag": "a",
+        "className": "exp-art-title",
+        "text": "Arithmetic coding"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 55739
+      },
+      "id": 19,
+      "durationMs": 441
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-opened-article",
+      "startMs": 64605,
+      "endMs": 64756,
+      "data": {
+        "slug": "04-opened-article",
+        "narrative": "Seamless navigation from the cluster and embedding explorer into the decoded Wikipedia article.",
+        "imageRelPath": "screenshots/04-04-opened-article.png",
+        "index": 4
+      },
+      "id": 20,
+      "durationMs": 151
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
+      "startMs": 64770,
+      "endMs": 68642,
+      "box": {
+        "x": 167.2,
+        "y": 231.4,
+        "width": 1105.6,
+        "height": 568.1,
+        "normX": 0.1161,
+        "normY": 0.2314,
+        "normWidth": 0.7678,
+        "normHeight": 0.5681
+      },
+      "data": {
+        "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 946,
+          "y": 374.8,
+          "width": 254.7,
+          "height": 281.3,
+          "normX": 0.657,
+          "normY": 0.3748,
+          "normWidth": 0.1769,
+          "normHeight": 0.2813
+        }
+      },
+      "id": 21,
+      "durationMs": 3872
+    }
+  ]
+}

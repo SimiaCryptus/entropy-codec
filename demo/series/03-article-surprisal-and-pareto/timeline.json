@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "slug": "03-article-surprisal-and-pareto",
+  "title": "Episode 3: Article Reader, Surprisal Heatmap & Pareto",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:44:06.053Z",
+  "clockOriginEpochMs": 1797522170783,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 69600,
+    "rawVideoDurationMs": 69080
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 0,
+      "endMs": 2506,
+      "durationMs": 2506,
+      "label": "Surprisal Heatmap & Pareto Analysis"
+    },
+    "gameplay": {
+      "startMs": 2506,
+      "endMs": 65352,
+      "durationMs": 62846,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 65352,
+      "endMs": 69237,
+      "durationMs": 3885,
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
+    },
+    "sections": [
+      {
+        "title": "Article Decoding & Information-Theoretic Inspection",
+        "status": "passed",
+        "startMs": 2506,
+        "endMs": 69240,
+        "durationMs": 66734
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Surprisal Heatmap & Pareto Analysis",
+      "startMs": 0,
+      "endMs": 2506,
+      "box": {
+        "x": 165.1,
+        "y": 305.5,
+        "width": 1109.7,
+        "height": 410.9,
+        "normX": 0.1147,
+        "normY": 0.3055,
+        "normWidth": 0.7706,
+        "normHeight": 0.4109
+      },
+      "data": {
+        "badge": "EPISODE 03 · ARTICLE READER",
+        "title": "Surprisal Heatmap & Pareto Analysis",
+        "subtitle": "WASM .sfx decoding, tree breadcrumbs, per-symbol surprisal shading, and live codec benchmarks.",
+        "commands": [
+          "ecdc analyze --codec model.ecdc article.txt --surprisal"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2506
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 2777,
+      "endMs": 15737,
+      "durationMs": 12960,
+      "data": {
+        "cueIndex": 1,
+        "text": "Every Wikipedia article in the archive is stored as a compact self-extracting stream decoded on demand inside WebAssembly. Let's open Claude Shannon and inspect it under an information-theoretic microscope.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "click",
+      "label": "search-input",
+      "startMs": 3573,
+      "endMs": 3765,
+      "point": {
+        "x": 710,
+        "y": 24,
+        "normX": 0.493,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 450,
+        "y": 8,
+        "width": 520,
+        "height": 32,
+        "normX": 0.3125,
+        "normY": 0.008,
+        "normWidth": 0.3611,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 2858
+      },
+      "id": 3,
+      "durationMs": 192
+    },
+    {
+      "kind": "type",
+      "label": "search-input",
+      "startMs": 3765,
+      "endMs": 4621,
+      "point": {
+        "x": 710,
+        "y": 24,
+        "normX": 0.493,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 450,
+        "y": 8,
+        "width": 520,
+        "height": 32,
+        "normX": 0.3125,
+        "normY": 0.008,
+        "normWidth": 0.3611,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "text": "Claude Shannon"
+      },
+      "id": 4,
+      "durationMs": 856
+    },
+    {
+      "kind": "click",
+      "label": "Claude Shannon #7 · Compression, Information, Markov",
+      "startMs": 5350,
+      "endMs": 5792,
+      "point": {
+        "x": 710,
+        "y": 63.5,
+        "normX": 0.493,
+        "normY": 0.0635
+      },
+      "box": {
+        "x": 451,
+        "y": 45,
+        "width": 518,
+        "height": 37,
+        "normX": 0.3132,
+        "normY": 0.045,
+        "normWidth": 0.3597,
+        "normHeight": 0.037
+      },
+      "target": {
+        "tag": "div",
+        "className": "search-item",
+        "text": "Claude Shannon #7 · Compression, Information, Markov"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 4638
+      },
+      "id": 5,
+      "durationMs": 442
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 16210,
+      "endMs": 26930,
+      "durationMs": 10720,
+      "data": {
+        "cueIndex": 2,
+        "text": "The Article Reader renders wikitext, infoboxes, categories, and internal wikilinks, while the breadcrumb bar at the top links straight back to the article's home cluster in the entropy tree.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 6
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-rendered-article",
+      "startMs": 27417,
+      "endMs": 27574,
+      "data": {
+        "slug": "01-rendered-article",
+        "narrative": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry.",
+        "imageRelPath": "screenshots/01-01-rendered-article.png",
+        "index": 1
+      },
+      "id": 7,
+      "durationMs": 157
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 27574,
+      "endMs": 40854,
+      "durationMs": 13280,
+      "data": {
+        "cueIndex": 3,
+        "text": "Opening the new Surprisal tab computes exact per-symbol bit costs in WebAssembly. Predictable English phrases glow cool emerald, while rare proper nouns and wikitext markup spike into amber and red.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 8
+    },
+    {
+      "kind": "click",
+      "label": "btn-view-surprisal",
+      "startMs": 28287,
+      "endMs": 28805,
+      "point": {
+        "x": 544.6,
+        "y": 209.5,
+        "normX": 0.3782,
+        "normY": 0.2095
+      },
+      "box": {
+        "x": 508.6,
+        "y": 196,
+        "width": 71.9,
+        "height": 27,
+        "normX": 0.3532,
+        "normY": 0.196,
+        "normWidth": 0.0499,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-view-surprisal",
+        "className": "btn small",
+        "role": "tab",
+        "text": "Surprisal"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 27575
+      },
+      "id": 9,
+      "durationMs": 518
+    },
+    {
+      "kind": "select",
+      "label": "as-codec-select",
+      "startMs": 28856,
+      "endMs": 30084,
+      "point": {
+        "x": 489,
+        "y": 270.5,
+        "normX": 0.3396,
+        "normY": 0.2705
+      },
+      "box": {
+        "x": 376,
+        "y": 256,
+        "width": 226,
+        "height": 29,
+        "normX": 0.2611,
+        "normY": 0.256,
+        "normWidth": 0.1569,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "select",
+        "id": "as-codec-select",
+        "className": "select",
+        "text": "Auto (Active → Leaf → Archive) Active Studio Codec Article's Tree Leaf Codec Arc"
+      },
+      "data": {
+        "value": "leaf"
+      },
+      "id": 10,
+      "durationMs": 1228
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-surprisal-heatmap",
+      "startMs": 41371,
+      "endMs": 41564,
+      "data": {
+        "slug": "02-surprisal-heatmap",
+        "narrative": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec.",
+        "imageRelPath": "screenshots/02-02-surprisal-heatmap.png",
+        "index": 2
+      },
+      "id": 11,
+      "durationMs": 193
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 41564,
+      "endMs": 52364,
+      "durationMs": 10800,
+      "data": {
+        "cueIndex": 4,
+        "text": "The Pareto Plot benchmarks prebuilt library codecs alongside the archive codec directly on this article, mapping the trade-off between compression ratio, throughput, and model size.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 12
+    },
+    {
+      "kind": "click",
+      "label": "btn-view-pareto",
+      "startMs": 42314,
+      "endMs": 42785,
+      "point": {
+        "x": 628.8,
+        "y": 209.5,
+        "normX": 0.4367,
+        "normY": 0.2095
+      },
+      "box": {
+        "x": 586.5,
+        "y": 196,
+        "width": 84.6,
+        "height": 27,
+        "normX": 0.4073,
+        "normY": 0.196,
+        "normWidth": 0.0587,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-view-pareto",
+        "className": "btn small",
+        "role": "tab",
+        "text": "Pareto Plot"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41565
+      },
+      "id": 13,
+      "durationMs": 471
+    },
+    {
+      "kind": "click",
+      "label": "ap-run-btn",
+      "startMs": 43602,
+      "endMs": 44077,
+      "point": {
+        "x": 881.4,
+        "y": 404.5,
+        "normX": 0.612,
+        "normY": 0.4045
+      },
+      "box": {
+        "x": 821.6,
+        "y": 391,
+        "width": 119.6,
+        "height": 27,
+        "normX": 0.5705,
+        "normY": 0.391,
+        "normWidth": 0.083,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "ap-run-btn",
+        "className": "btn primary small",
+        "text": "Run Benchmark"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 42831
+      },
+      "id": 14,
+      "durationMs": 475
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-pareto-plot",
+      "startMs": 52879,
+      "endMs": 53050,
+      "data": {
+        "slug": "03-pareto-plot",
+        "narrative": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon.",
+        "imageRelPath": "screenshots/03-03-pareto-plot.png",
+        "index": 3
+      },
+      "id": 15,
+      "durationMs": 171
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 53051,
+      "endMs": 64651,
+      "durationMs": 11600,
+      "data": {
+        "cueIndex": 5,
+        "text": "Finally, the Token Histogram overlays encoded bit-length distributions across strategies, showing how arithmetic and range coders concentrate probability mass below integer Huffman bounds.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
+    },
+    {
+      "kind": "click",
+      "label": "btn-view-histogram",
+      "startMs": 53803,
+      "endMs": 54273,
+      "point": {
+        "x": 718,
+        "y": 209.5,
+        "normX": 0.4986,
+        "normY": 0.2095
+      },
+      "box": {
+        "x": 677.1,
+        "y": 196,
+        "width": 81.7,
+        "height": 27,
+        "normX": 0.4702,
+        "normY": 0.196,
+        "normWidth": 0.0567,
+        "normHeight": 0.027
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-view-histogram",
+        "className": "btn small",
+        "role": "tab",
+        "text": "Histogram"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 53051
+      },
+      "id": 17,
+      "durationMs": 470
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-token-histogram",
+      "startMs": 65162,
+      "endMs": 65331,
+      "data": {
+        "slug": "04-token-histogram",
+        "narrative": "Overlaid token bit-length histogram comparing entropy coding strategies on the article.",
+        "imageRelPath": "screenshots/04-04-token-histogram.png",
+        "index": 4
+      },
+      "id": 18,
+      "durationMs": 169
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
+      "startMs": 65352,
+      "endMs": 69237,
+      "box": {
+        "x": 166.1,
+        "y": 228.5,
+        "width": 1107.7,
+        "height": 569.2,
+        "normX": 0.1154,
+        "normY": 0.2285,
+        "normWidth": 0.7693,
+        "normHeight": 0.5692
+      },
+      "data": {
+        "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.9,
+          "y": 369.8,
+          "width": 255.6,
+          "height": 282.4,
+          "normX": 0.6576,
+          "normY": 0.3698,
+          "normWidth": 0.1775,
+          "normHeight": 0.2824
+        }
+      },
+      "id": 19,
+      "durationMs": 3885
+    }
+  ]
+}

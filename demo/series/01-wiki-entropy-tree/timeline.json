@@ -1,0 +1,548 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-wiki-entropy-tree",
+  "title": "Episode 1: Unsupervised Wikipedia Entropy Tree",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:40:57.361Z",
+  "clockOriginEpochMs": 1797521984816,
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "durationMs": 66240,
+    "rawVideoDurationMs": 65720
+  },
+  "segments": {
+    "introSplash": {
+      "startMs": 0,
+      "endMs": 2517,
+      "durationMs": 2517,
+      "label": "Unsupervised Wikipedia Entropy Tree"
+    },
+    "gameplay": {
+      "startMs": 2517,
+      "endMs": 62702,
+      "durationMs": 60185,
+      "label": "gameplay"
+    },
+    "outroSplash": {
+      "startMs": 62702,
+      "endMs": 66585,
+      "durationMs": 3883,
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
+    },
+    "sections": [
+      {
+        "title": "Wikipedia Entropy Tree & Icicle Explorer",
+        "status": "passed",
+        "startMs": 2518,
+        "endMs": 66587,
+        "durationMs": 64069
+      }
+    ]
+  },
+  "events": [
+    {
+      "kind": "splash_intro",
+      "label": "Unsupervised Wikipedia Entropy Tree",
+      "startMs": 0,
+      "endMs": 2517,
+      "box": {
+        "x": 168.4,
+        "y": 282.8,
+        "width": 1103.2,
+        "height": 470.3,
+        "normX": 0.1169,
+        "normY": 0.2828,
+        "normWidth": 0.7661,
+        "normHeight": 0.4703
+      },
+      "data": {
+        "badge": "EPISODE 01 · EXPLORER",
+        "title": "Unsupervised Wikipedia Entropy Tree",
+        "subtitle": "Hierarchical PPM Markov clustering, Icicle partition charts, and discriminative vocabulary.",
+        "commands": [
+          "ecdc line-tree build wiki.txt --models-dir models/"
+        ],
+        "theme": "system"
+      },
+      "id": 1,
+      "durationMs": 2517
+    },
+    {
+      "kind": "narration",
+      "label": "cue-1",
+      "startMs": 3035,
+      "endMs": 15115,
+      "durationMs": 12080,
+      "data": {
+        "cueIndex": 1,
+        "text": "Welcome to the unified Entropy Codec Studio. Instead of hand-labeled categories, Wikipedia articles are organized automatically into an entropy tree using variable-order Markov compression models.",
+        "mode": "say",
+        "provider": "elevenlabs"
+      },
+      "id": 2
+    },
+    {
+      "kind": "screenshot",
+      "label": "01-studio-root",
+      "startMs": 15619,
+      "endMs": 15783,
+      "data": {
+        "slug": "01-studio-root",
+        "narrative": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.",
+        "imageRelPath": "screenshots/01-01-studio-root.png",
+        "index": 1
+      },
+      "id": 3,
+      "durationMs": 164
+    },
+    {
+      "kind": "narration",
+      "label": "cue-2",
+      "startMs": 15783,
+      "endMs": 29623,
+      "durationMs": 13840,
+      "data": {
+        "cueIndex": 2,
+        "text": "On the left, each branch and leaf represents a learned PPM Markov codec. Selecting a cluster reveals its discriminative vocabulary, average bits per byte, and member articles without loading raw wikitext into memory.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 4
+    },
+    {
+      "kind": "click",
+      "label": "▸ gravity, Ancient 24 (50.0%) · 2.41",
+      "startMs": 16529,
+      "endMs": 16954,
+      "point": {
+        "x": 154.5,
+        "y": 256,
+        "normX": 0.1073,
+        "normY": 0.256
+      },
+      "box": {
+        "x": 6,
+        "y": 240,
+        "width": 297,
+        "height": 32,
+        "normX": 0.0042,
+        "normY": 0.24,
+        "normWidth": 0.2063,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "div",
+        "className": "tree-row",
+        "text": "▸ gravity, Ancient 24 (50.0%) · 2.41"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 15800
+      },
+      "id": 5,
+      "durationMs": 425
+    },
+    {
+      "kind": "screenshot",
+      "label": "02-cluster-selected",
+      "startMs": 30109,
+      "endMs": 30288,
+      "data": {
+        "slug": "02-cluster-selected",
+        "narrative": "Selected cluster showing discriminative word chips, stats, and member articles.",
+        "imageRelPath": "screenshots/02-02-cluster-selected.png",
+        "index": 2
+      },
+      "id": 6,
+      "durationMs": 179
+    },
+    {
+      "kind": "narration",
+      "label": "cue-3",
+      "startMs": 30288,
+      "endMs": 40768,
+      "durationMs": 10480,
+      "data": {
+        "cueIndex": 3,
+        "text": "Switching to the Icicle chart shows the entire hierarchy at a glance, sized by article count or byte volume and colored from low-entropy emerald to high-entropy amber.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 7
+    },
+    {
+      "kind": "click",
+      "label": "btn-viz-icicle",
+      "startMs": 30990,
+      "endMs": 31417,
+      "point": {
+        "x": 84.3,
+        "y": 110,
+        "normX": 0.0585,
+        "normY": 0.11
+      },
+      "box": {
+        "x": 58.7,
+        "y": 99,
+        "width": 51.2,
+        "height": 22,
+        "normX": 0.0407,
+        "normY": 0.099,
+        "normWidth": 0.0356,
+        "normHeight": 0.022
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-viz-icicle",
+        "className": "seg-btn",
+        "text": "Icicle"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 30288
+      },
+      "id": 8,
+      "durationMs": 427
+    },
+    {
+      "kind": "select",
+      "label": "icicle-size-select",
+      "startMs": 31434,
+      "endMs": 32571,
+      "point": {
+        "x": 167.4,
+        "y": 110,
+        "normX": 0.1162,
+        "normY": 0.11
+      },
+      "box": {
+        "x": 118.9,
+        "y": 97,
+        "width": 97,
+        "height": 26,
+        "normX": 0.0825,
+        "normY": 0.097,
+        "normWidth": 0.0674,
+        "normHeight": 0.026
+      },
+      "target": {
+        "tag": "select",
+        "id": "icicle-size-select",
+        "className": "select small",
+        "ariaLabel": "Icicle sizing",
+        "text": "By Articles By Bytes"
+      },
+      "data": {
+        "value": "bytes"
+      },
+      "id": 9,
+      "durationMs": 1137
+    },
+    {
+      "kind": "screenshot",
+      "label": "03-icicle-view",
+      "startMs": 41262,
+      "endMs": 41425,
+      "data": {
+        "slug": "03-icicle-view",
+        "narrative": "Interactive Icicle partition chart sized by byte volume and colored by BPB.",
+        "imageRelPath": "screenshots/03-03-icicle-view.png",
+        "index": 3
+      },
+      "id": 10,
+      "durationMs": 163
+    },
+    {
+      "kind": "narration",
+      "label": "cue-4",
+      "startMs": 41425,
+      "endMs": 51825,
+      "durationMs": 10400,
+      "data": {
+        "cueIndex": 4,
+        "text": "Inside any cluster, we can inspect prototypical exemplars with the lowest bits per byte, or switch to outliers to spot unusual articles that surprise the cluster's model.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 11
+    },
+    {
+      "kind": "click",
+      "label": "btn-viz-tree",
+      "startMs": 42122,
+      "endMs": 42525,
+      "point": {
+        "x": 35.8,
+        "y": 110,
+        "normX": 0.0249,
+        "normY": 0.11
+      },
+      "box": {
+        "x": 13,
+        "y": 99,
+        "width": 45.7,
+        "height": 22,
+        "normX": 0.009,
+        "normY": 0.099,
+        "normWidth": 0.0317,
+        "normHeight": 0.022
+      },
+      "target": {
+        "tag": "button",
+        "id": "btn-viz-tree",
+        "className": "seg-btn",
+        "text": "Tree"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 41425
+      },
+      "id": 12,
+      "durationMs": 403
+    },
+    {
+      "kind": "click",
+      "label": "Exemplars",
+      "startMs": 43229,
+      "endMs": 43654,
+      "point": {
+        "x": 458.3,
+        "y": 271.5,
+        "normX": 0.3182,
+        "normY": 0.2715
+      },
+      "box": {
+        "x": 412.1,
+        "y": 257,
+        "width": 92.3,
+        "height": 29,
+        "normX": 0.2862,
+        "normY": 0.257,
+        "normWidth": 0.0641,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Exemplars"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 42525
+      },
+      "id": 13,
+      "durationMs": 425
+    },
+    {
+      "kind": "click",
+      "label": "Outliers",
+      "startMs": 44324,
+      "endMs": 44760,
+      "point": {
+        "x": 548.2,
+        "y": 271.5,
+        "normX": 0.3807,
+        "normY": 0.2715
+      },
+      "box": {
+        "x": 510.4,
+        "y": 257,
+        "width": 75.5,
+        "height": 29,
+        "normX": 0.3545,
+        "normY": 0.257,
+        "normWidth": 0.0525,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Outliers"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 43670
+      },
+      "id": 14,
+      "durationMs": 436
+    },
+    {
+      "kind": "screenshot",
+      "label": "04-outliers",
+      "startMs": 52307,
+      "endMs": 52460,
+      "data": {
+        "slug": "04-outliers",
+        "narrative": "Inspecting highest-BPB outlier articles inside the selected cluster.",
+        "imageRelPath": "screenshots/04-04-outliers.png",
+        "index": 4
+      },
+      "id": 15,
+      "durationMs": 153
+    },
+    {
+      "kind": "narration",
+      "label": "cue-5",
+      "startMs": 52460,
+      "endMs": 62060,
+      "durationMs": 9600,
+      "data": {
+        "cueIndex": 5,
+        "text": "Global search indexes every title and redirect, tagging each hit with its home leaf cluster so you can jump straight to either the article or its neighborhood in the tree.",
+        "mode": "speakDuring",
+        "provider": "elevenlabs"
+      },
+      "id": 16
+    },
+    {
+      "kind": "click",
+      "label": "Articles",
+      "startMs": 53117,
+      "endMs": 53528,
+      "point": {
+        "x": 369,
+        "y": 271.5,
+        "normX": 0.2563,
+        "normY": 0.2715
+      },
+      "box": {
+        "x": 332,
+        "y": 257,
+        "width": 74.1,
+        "height": 29,
+        "normX": 0.2306,
+        "normY": 0.257,
+        "normWidth": 0.0515,
+        "normHeight": 0.029
+      },
+      "target": {
+        "tag": "button",
+        "className": "subtab-btn",
+        "text": "Articles"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 52460
+      },
+      "id": 17,
+      "durationMs": 411
+    },
+    {
+      "kind": "click",
+      "label": "search-input",
+      "startMs": 54208,
+      "endMs": 54410,
+      "point": {
+        "x": 710,
+        "y": 24,
+        "normX": 0.493,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 450,
+        "y": 8,
+        "width": 520,
+        "height": 32,
+        "normX": 0.3125,
+        "normY": 0.008,
+        "normWidth": 0.3611,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "button": "left",
+        "glideStartMs": 53557
+      },
+      "id": 18,
+      "durationMs": 202
+    },
+    {
+      "kind": "type",
+      "label": "search-input",
+      "startMs": 54410,
+      "endMs": 55020,
+      "point": {
+        "x": 710,
+        "y": 24,
+        "normX": 0.493,
+        "normY": 0.024
+      },
+      "box": {
+        "x": 450,
+        "y": 8,
+        "width": 520,
+        "height": 32,
+        "normX": 0.3125,
+        "normY": 0.008,
+        "normWidth": 0.3611,
+        "normHeight": 0.032
+      },
+      "target": {
+        "tag": "input",
+        "id": "search-input"
+      },
+      "data": {
+        "text": "Shannon"
+      },
+      "id": 19,
+      "durationMs": 610
+    },
+    {
+      "kind": "screenshot",
+      "label": "05-search-cluster-badge",
+      "startMs": 62533,
+      "endMs": 62680,
+      "data": {
+        "slug": "05-search-cluster-badge",
+        "narrative": "Global article search showing matching Wikipedia titles with their leaf cluster badges.",
+        "imageRelPath": "screenshots/05-05-search-cluster-badge.png",
+        "index": 5
+      },
+      "id": 20,
+      "durationMs": 147
+    },
+    {
+      "kind": "splash_outro",
+      "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
+      "startMs": 62702,
+      "endMs": 66585,
+      "box": {
+        "x": 167.2,
+        "y": 231.4,
+        "width": 1105.6,
+        "height": 568.1,
+        "normX": 0.1161,
+        "normY": 0.2314,
+        "normWidth": 0.7678,
+        "normHeight": 0.5681
+      },
+      "data": {
+        "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
+        "repoUrl": "https://github.com/acharneski/entropy-codec",
+        "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
+        "theme": "system",
+        "qrBox": {
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
+        }
+      },
+      "id": 21,
+      "durationMs": 3883
+    }
+  ]
+}

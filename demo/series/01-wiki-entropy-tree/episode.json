@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "slug": "01-wiki-entropy-tree",
+  "title": "Episode 1: Unsupervised Wikipedia Entropy Tree",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:40:57.363Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 5
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 66.24,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Wikipedia Entropy Tree & Icicle Explorer",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.",
+          "imageRelPath": "screenshots/01-01-studio-root.png",
+          "alt": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Selected cluster showing discriminative word chips, stats, and member articles.",
+          "imageRelPath": "screenshots/02-02-cluster-selected.png",
+          "alt": "Selected cluster showing discriminative word chips, stats, and member articles."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Interactive Icicle partition chart sized by byte volume and colored by BPB.",
+          "imageRelPath": "screenshots/03-03-icicle-view.png",
+          "alt": "Interactive Icicle partition chart sized by byte volume and colored by BPB."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Inspecting highest-BPB outlier articles inside the selected cluster.",
+          "imageRelPath": "screenshots/04-04-outliers.png",
+          "alt": "Inspecting highest-BPB outlier articles inside the selected cluster."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Global article search showing matching Wikipedia titles with their leaf cluster badges.",
+          "imageRelPath": "screenshots/05-05-search-cluster-badge.png",
+          "alt": "Global article search showing matching Wikipedia titles with their leaf cluster badges."
+        }
+      ]
+    }
+  ]
+}

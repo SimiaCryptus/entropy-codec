@@ -2,6 +2,7 @@
 // for cross-product analysis of Wikipedia articles × prebuilt codecs.
 
 const CATALOG_CANDIDATES = [
+  { base: './library', url: './library/catalog.json' },
   { base: '../library', url: '../library/catalog.json' },
   { base: '../../library', url: '../../library/catalog.json' },
 ];

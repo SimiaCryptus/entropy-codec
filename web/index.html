@@ -4,859 +4,312 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0b0f17" />
-  <title>ecdc — Entropy Codec Studio</title>
+  <title>ecdc — Wikipedia Entropy Codec Studio</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./wiki/wiki.css" />
   <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar studio-topbar">
     <div class="brand">
-      <img src="./favicon.svg" alt="" width="28" height="28" class="brand-icon" />
-      <div>
-        <h1><a href="./" id="brand-home-link" style="color:inherit;text-decoration:none">ecdc &middot; Entropy Codec Studio</a></h1>
-        <div class="subtitle">Compressive Markov Prefix-Free Code Mapping</div>
-      </div>
-      <span id="backend-badge" class="badge">Connecting…</span>
-      <a class="portal-link" href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer" aria-label="All Cognotik Tools">Cognotik Tools &#8599;</a>
+      <button type="button" class="btn small" id="btn-toggle-sidebar" title="Toggle Tree Sidebar">&#9776;</button>
+      <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
+      <h1><a href="#view=explorer" style="color:inherit;text-decoration:none">ecdc &middot; Studio</a></h1>
+      <span id="backend-badge" class="badge">Loading…</span>
+      <span id="source-badge" class="badge source-badge" hidden></span>
     </div>
-    <div class="header-actions">
-      <nav class="mode-nav" aria-label="Application modes">
-        <button type="button" class="btn active" id="nav-home">Home</button>
-        <a class="btn" id="btn-library" href="./library/">Codec Library</a>
-        <a class="btn" id="btn-wiki" href="./wiki/">Wiki Explorer</a>
-        <a class="btn" id="btn-line-tree" href="./line-tree/">Line-Tree</a>
-        <button type="button" class="btn" id="nav-workbench">Utility Workbench</button>
-      </nav>
-      <div class="workbench-actions" id="workbench-header-actions" hidden>
-        <select id="prebuilt-codec-select" class="btn" hidden aria-label="Load prebuilt codec">
-          <option value="">Prebuilt Codecs…</option>
-        </select>
-        <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
-        <button class="btn" id="btn-import-ecdc">Import .ecdc</button>
-        <button class="btn" id="btn-export-ecdc" disabled>Export .ecdc</button>
-        <button class="btn" id="btn-export-bpe" hidden>Export .bpe</button>
-      </div>
-      <div class="utility-actions">
-        <details class="docs-menu" id="docs-menu">
-          <summary class="btn" aria-label="Documentation and demos">Docs &#9662;</summary>
-          <div class="docs-dropdown" role="menu">
-            <a role="menuitem" href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Narrated Demo Series &#8599;</a>
-            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/model.md" target="_blank" rel="noopener noreferrer">Model &amp; Algorithms &#8599;</a>
-            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/format.md" target="_blank" rel="noopener noreferrer">File Formats (.ecdc / .ecar) &#8599;</a>
-            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/embedding.md" target="_blank" rel="noopener noreferrer">Embedding (WASM / C / Rust) &#8599;</a>
-            <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/cli.md" target="_blank" rel="noopener noreferrer">CLI Reference &#8599;</a>
-          </div>
-        </details>
-        <button type="button" class="btn" id="btn-install-pwa" hidden>Install App</button>
-        <button type="button" class="btn" id="btn-about" aria-haspopup="dialog" title="About &amp; Diagnostics">About</button>
-      </div>
+
+    <div class="search-wrap">
+      <input id="search-input" type="search" placeholder="Search 157k Wikipedia articles (press /)…" autocomplete="off" disabled />
+      <div id="search-results" class="search-dropdown" hidden></div>
+    </div>
+
+    <nav class="workspace-nav" aria-label="Studio workspaces">
+      <button type="button" class="btn small active" data-ws="explorer" id="nav-ws-explorer">Explorer</button>
+      <button type="button" class="btn small" data-ws="article" id="nav-ws-article">Article</button>
+      <button type="button" class="btn small" data-ws="lab" id="nav-ws-lab">Codec Lab <span id="topbar-basket-badge" class="mini-badge">0</span></button>
+      <button type="button" class="btn small" data-ws="bench" id="nav-ws-bench">Test Bench</button>
+    </nav>
+
+    <div class="codec-pill-bar">
+      <span id="active-codec-pill" class="badge" title="Currently active studio codec">No codec</span>
+      <select id="prebuilt-codec-select" class="select small" hidden aria-label="Load prebuilt codec from library">
+        <option value="">Library…</option>
+      </select>
+      <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
+      <button type="button" class="btn small" id="btn-import-ecdc" title="Import .ecdc model">Import</button>
+      <button type="button" class="btn small" id="btn-export-ecdc" disabled title="Export active .ecdc">Export</button>
+      <button type="button" class="btn small" id="btn-random" disabled title="Open random Wikipedia article">Random</button>
+      <button type="button" class="btn small" id="btn-source-modal" title="Switch Wikipedia archive or tree source">Source…</button>
+      <details class="docs-menu" id="docs-menu">
+        <summary class="btn small" aria-label="More links">More &#9662;</summary>
+        <div class="docs-dropdown" role="menu">
+          <a role="menuitem" href="./library/">Prebuilt Codec Library</a>
+          <a role="menuitem" href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Narrated Demo Series &#8599;</a>
+          <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/model.md" target="_blank" rel="noopener noreferrer">Model &amp; Algorithms &#8599;</a>
+          <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/line-tree.md" target="_blank" rel="noopener noreferrer">Line-Tree Spec &#8599;</a>
+          <a role="menuitem" href="https://github.com/acharneski/entropy-codec/blob/main/docs/cli.md" target="_blank" rel="noopener noreferrer">CLI Reference &#8599;</a>
+          <a role="menuitem" href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer">Cognotik Tools &#8599;</a>
+        </div>
+      </details>
+      <button type="button" class="btn small" id="btn-install-pwa" hidden>Install</button>
+      <button type="button" class="btn small" id="btn-about" title="About &amp; Diagnostics">About</button>
     </div>
   </header>
 
-  <main>
-    <section id="mode-selector" class="mode-selector" aria-label="Select application mode">
-      <div class="landing-hero">
-        <h2>Choose Your Workspace</h2>
-        <p>
-          Explore prebuilt Markov and neural entropy codecs, browse compressed Wikipedia archives directly in WebAssembly,
-          or open the interactive utility workbench to train and analyze custom codecs.
-        </p>
-      </div>
+  <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
+  <input type="file" id="tree-folder-input" webkitdirectory multiple hidden />
+  <input type="file" id="ltemb-file-input" accept=".ltemb" hidden />
 
-      <div class="mode-cards">
-        <a class="mode-card featured" href="./library/" id="card-library">
-          <div>
-            <span class="mode-card-tag">Catalog &amp; Benchmarks</span>
-            <h3>Codec Library</h3>
-            <p>
-              Browse prebuilt Markov and neural <code>.ecdc</code> models with interactive Pareto frontiers and
-              cross-entropy evaluation matrices.
-            </p>
-            <ul class="mode-card-features">
-              <li>Filterable model catalog across languages, code &amp; data</li>
-              <li>Interactive Pareto front &amp; cross-entropy reports</li>
-              <li>One-click load into the workbench or download <code>.ecdc</code></li>
-            </ul>
+  <div id="progress-bar-wrap" class="studio-progress" hidden>
+    <span id="progress-label">Loading Wikipedia archive &amp; entropy tree…</span>
+    <div class="progress-bar"><div id="progress-fill"></div></div>
+  </div>
+
+  <div class="studio-shell" id="studio-shell">
+    <!-- Persistent Left Sidebar: Wiki Entropy Tree -->
+    <aside class="studio-sidebar" id="studio-sidebar">
+      <div class="sidebar-toolbar">
+        <div class="toolbar-row">
+          <div class="segmented" role="group" aria-label="Hierarchy view">
+            <button type="button" class="seg-btn active" id="btn-viz-tree">Tree</button>
+            <button type="button" class="seg-btn" id="btn-viz-icicle">Icicle</button>
           </div>
-          <span class="mode-card-cta">Open Codec Library &rarr;</span>
-        </a>
-
-        <a class="mode-card featured" href="./wiki/" id="card-wiki">
-          <div>
-            <span class="mode-card-tag">WebAssembly Archive Reader</span>
-            <h3>Wiki Explorer</h3>
-            <p>
-              Browse compressed Wikipedia <code>.ecar</code> and <code>.ecdc.tar</code> archives in-browser,
-              compare codecs per article, and train custom contrastive codecs.
-            </p>
-            <ul class="mode-card-features">
-              <li>Zero-copy local archive &amp; static URL streaming</li>
-              <li>Per-article Pareto plots &amp; token bit-length histograms</li>
-              <li>Custom Codec Workshop with streaming benefit scanner</li>
-            </ul>
-          </div>
-          <span class="mode-card-cta">Open Wiki Explorer &rarr;</span>
-        </a>
-
-        <a class="mode-card featured" href="./line-tree/" id="card-line-tree">
-          <div>
-            <span class="mode-card-tag">Static Cluster &amp; 3D Embedding Browser</span>
-            <h3>Line-Tree Explorer</h3>
-            <p>
-              Explore hierarchically clustered datasets with per-leaf JSONL bundles, interactive
-              JSONL field profiling, and 3D PCA / t-SNE BPB embedding projections.
-            </p>
-            <ul class="mode-card-features">
-              <li>3 built-in datasets: Cloud Logs (JSONL), Multilingual Prose, Polyglot Stream</li>
-              <li>Interactive tree &amp; icicle hierarchy with discriminative vocabulary</li>
-              <li>3D BPB embeddings with live 5-fold CV split-predictability probes</li>
-            </ul>
-          </div>
-          <span class="mode-card-cta">Open Line-Tree Explorer &rarr;</span>
-        </a>
-
-        <button type="button" class="mode-card" id="card-workbench">
-          <div>
-            <span class="mode-card-tag">Interactive Lab</span>
-            <h3>Utility Workbench</h3>
-            <p>
-              Train Markov, neural, and LZ77 entropy codecs from custom corpora, inspect surprisal heatmaps,
-              verify sort-preservation, and pack <code>.ecar</code> archives.
-            </p>
-            <ul class="mode-card-features">
-              <li>Train &amp; inspect codecs (Garsia-Wachs, Arithmetic, Range, Neural)</li>
-              <li>Encode/decode round-trip, entropy analysis &amp; benchmarks</li>
-              <li>Language classification lab &amp; <code>.ecar</code> archive packer</li>
-            </ul>
-          </div>
-          <span class="mode-card-cta">Open Utility Workbench &rarr;</span>
-        </button>
-      </div>
-    </section>
-
-    <div id="workbench-view" hidden>
-    <div id="codec-status" class="status-bar">
-      <span>No active codec loaded yet. Train a model below or import a <strong>.ecdc</strong> file.</span>
-    </div>
-
-    <nav class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="train">1. Train &amp; Inspect</button>
-      <button class="tab-btn" data-tab="codec">2. Encode / Decode</button>
-      <button class="tab-btn" data-tab="analyze">3. Entropy &amp; Surprisal</button>
-      <button class="tab-btn" data-tab="sort">4. Sort-Preservation</button>
-      <button class="tab-btn" data-tab="bench">5. Benchmark</button>
-      <button class="tab-btn" data-tab="generate">6. Generate</button>
-      <button class="tab-btn" data-tab="classify">7. Language Lab</button>
-      <button class="tab-btn" data-tab="archive">8. Archive (.ecar)</button>
-      <button class="tab-btn" data-tab="multicodec">9. Multi-Codec Lab</button>
-    </nav>
-
-    <!-- Tab 1: Train & Inspect -->
-    <section id="tab-train" class="panel active">
-      <div class="card">
-        <h2>
-          <span>Model Configuration</span>
-          <span class="btn-row" style="margin:0">
-            <button class="btn" data-preset="english">Preset: English</button>
-            <button class="btn" data-preset="json">Preset: JSON</button>
-            <button class="btn" data-preset="utf8">Preset: Multilingual UTF-8</button>
+          <span id="icicle-controls" hidden>
+            <select id="icicle-size-select" class="select small" aria-label="Icicle sizing">
+              <option value="records">By Articles</option>
+              <option value="bytes">By Bytes</option>
+            </select>
           </span>
-        </h2>
+        </div>
+        <div class="toolbar-row">
+          <input type="search" id="tree-filter-input" class="input" placeholder="Filter clusters by word or #id…" />
+        </div>
+      </div>
+      <div id="tree-container" class="tree-container">
+        <div class="empty-hint" style="margin:12px">Loading Wikipedia entropy tree…</div>
+      </div>
+    </aside>
 
-        <div class="form-grid">
-          <label>
-            Markov Order (k)
-            <input id="opt-order" type="number" min="0" max="8" value="2" />
-          </label>
-          <label>
-            Max States
-            <input id="opt-max-states" type="number" min="1" max="8192" value="256" />
-          </label>
-          <label>
-            Alphabet
-            <select id="opt-alphabet">
-              <option value="bytes" selected>Bytes (0..255)</option>
-              <option value="utf8">UTF-8 (Unicode)</option>
-              <option value="tokens">LLM Byte-BPE (512 vocab)</option>
-              <option value="words">Words (Prefix-Free Dictionary)</option>
-            </select>
-          </label>
-          <label>
-            Coding Strategy
-            <select id="opt-strategy">
-              <option value="garsia_wachs" selected>Garsia-Wachs (Sort-Preserving)</option>
-              <option value="fuzzy_huffman">Fuzzy Huffman (Randomized Polarity)</option>
-              <option value="huffman">Canonical Huffman (Optimal Prefix)</option>
-              <option value="gilbert_moore">Gilbert-Moore (Sort-Preserving)</option>
-              <option value="arithmetic">Arithmetic Coder (Sort-Preserving, Fractional)</option>
-              <option value="range">Range Coder (Fast, Sort-Preserving)</option>
-              <option value="neural">Neural Network (1–3 Layers, 0–1 Attention + Arithmetic)</option>
-            </select>
-          </label>
-          <label>
-            Framing
-            <select id="opt-framing">
-              <option value="eos_delimited" selected>EOS-Delimited (Self-Framing)</option>
-              <option value="length_declared">Length-Declared (No EOS)</option>
-            </select>
-          </label>
-          <label>
-            LZ77 Sliding Window
-            <select id="opt-lz77">
-              <option value="off" selected>Disabled (Pure Entropy)</option>
-              <option value="on">Enabled (LZ77 + Entropy)</option>
-            </select>
-          </label>
+    <!-- Main Content Area (4 Workspaces) -->
+    <main class="studio-main" id="drop-zone">
+
+      <!-- Workspace 1: Explorer (Cluster Browser + 3D Embeddings) -->
+      <section id="ws-explorer" class="workspace-view active">
+        <div class="node-header-card">
+          <div class="node-title-row">
+            <div>
+              <div id="node-breadcrumb" class="breadcrumb-row"></div>
+              <h2 id="node-title" style="margin:4px 0 0">All Wikipedia (#0)</h2>
+            </div>
+            <div class="node-actions">
+              <button type="button" class="btn small primary" id="btn-node-seed-pos" disabled>+ Seed Pos Basket</button>
+              <button type="button" class="btn small btn-neg" id="btn-node-seed-neg" disabled>&minus; Seed Neg Basket</button>
+              <button type="button" class="btn small" id="btn-node-load-codec" disabled>Load Node Codec</button>
+            </div>
+          </div>
+          <div id="node-stats-row" class="node-stats-row"></div>
+          <div id="node-words-row" class="node-words-row"></div>
         </div>
 
-        <div id="lz77-config-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border, #2a2f3a)">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-            <span style="font-size:0.84rem;font-weight:600;color:var(--accent, #7aa2f7)">
-              LZ77 Sliding Window Configuration (Sub-Byte Integrated Backreferences)
-            </span>
-            <span class="btn-row" style="margin:0">
-              <button class="btn" type="button" data-lz77-preset="small">Small Window (4 KiB)</button>
-              <button class="btn" type="button" data-lz77-preset="default">Balanced (32 KiB)</button>
-              <button class="btn" type="button" data-lz77-preset="fast">Fast Greedy (16 KiB)</button>
-              <button class="btn" type="button" data-lz77-preset="max">Max Ratio (64 KiB)</button>
-            </span>
+        <div class="member-toolbar">
+          <nav class="subtab-bar" role="tablist" aria-label="Cluster views">
+            <button type="button" class="subtab-btn active" data-exp-tab="articles">Articles</button>
+            <button type="button" class="subtab-btn" data-exp-tab="exemplars">Exemplars</button>
+            <button type="button" class="subtab-btn" data-exp-tab="outliers">Outliers</button>
+            <button type="button" class="subtab-btn" data-exp-tab="embeddings">3D Embeddings (PCA / t-SNE)</button>
+          </nav>
+          <div class="toolbar-row" id="exp-filter-wrap">
+            <input type="search" id="exp-page-filter" class="input" placeholder="Filter current page titles…" />
           </div>
-          <div class="form-grid">
-            <label>
-              Window Size (symbols)
-              <input id="opt-lz77-window" type="number" min="64" max="65536" step="64" value="32768" />
-            </label>
-            <label>
-              Min Match (symbols)
-              <input id="opt-lz77-min-match" type="number" min="2" max="16" value="4" />
-            </label>
-            <label>
-              Max Match (symbols)
-              <input id="opt-lz77-max-match" type="number" min="4" max="4096" value="258" />
-            </label>
-            <label>
-              Hash Chain Depth
-              <input id="opt-lz77-max-chain" type="number" min="1" max="512" value="32" />
-            </label>
-            <label>
-              Match Mode
-              <select id="opt-lz77-lazy">
-                <option value="1" selected>Lazy Matching (Higher Ratio)</option>
-                <option value="0">Greedy (Faster)</option>
+        </div>
+
+        <div id="exp-article-list" class="exp-article-list"></div>
+
+        <div id="exp-embeddings-panel" class="embeddings-panel" hidden>
+          <div class="sub-toolbar emb-toolbar">
+            <div class="toolbar-row">
+              <select id="emb-source-select" class="select small" aria-label="Embedding matrix">
+                <option value="">No .ltemb loaded</option>
               </select>
-            </label>
-          </div>
-        </div>
-
-        <div id="neural-config-panel" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border, #2a2f3a)">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-            <span style="font-size:0.84rem;font-weight:600;color:var(--accent, #7aa2f7)">
-              Neural Network Configuration (Autoregressive Arithmetic Coder)
-            </span>
-            <span class="btn-row" style="margin:0">
-              <button class="btn" type="button" data-nn-preset="tiny-mlp">Tiny MLP (1L)</button>
-              <button class="btn" type="button" data-nn-preset="fast-mlp">Fast MLP (2L)</button>
-              <button class="btn" type="button" data-nn-preset="small-attention">Small Attn (2L+1A)</button>
-              <button class="btn" type="button" data-nn-preset="deep-attention">Deep Attn (3L+1A)</button>
-            </span>
-          </div>
-          <div class="form-grid">
-            <label>
-              MLP Layers (1–3)
-              <select id="opt-nn-layers">
-                <option value="1">1 Layer</option>
-                <option value="2" selected>2 Layers (Residual)</option>
-                <option value="3">3 Layers (Residual)</option>
+              <button type="button" class="btn small" id="btn-load-ltemb">Load .ltemb…</button>
+              <div class="segmented" role="group" aria-label="Projection method">
+                <button type="button" class="seg-btn active" id="btn-emb-pca">PCA</button>
+                <button type="button" class="seg-btn" id="btn-emb-tsne">t-SNE</button>
+              </div>
+              <select id="emb-preprocess-select" class="select small">
+                <option value="row-centered" selected>Row-Centered</option>
+                <option value="zscore">Z-Score</option>
+                <option value="raw">Raw BPB</option>
               </select>
-            </label>
-            <label>
-              Attention Layers (0–1)
-              <select id="opt-nn-attention">
-                <option value="0">0 (MLP Only)</option>
-                <option value="1" selected>1 (Self-Attention)</option>
+            </div>
+            <div class="toolbar-row">
+              <select id="emb-scope-select" class="select small">
+                <option value="subtree" selected>Scope: Selected Subtree</option>
+                <option value="all">Scope: Whole Wikipedia</option>
               </select>
-            </label>
-            <label>
-              Attention Heads
-              <select id="opt-nn-heads">
-                <option value="1">1 Head</option>
-                <option value="2" selected>2 Heads</option>
-                <option value="4">4 Heads</option>
-                <option value="8">8 Heads</option>
+              <select id="emb-color-select" class="select small">
+                <option value="children" selected>Color: Child Splits</option>
+                <option value="leaf">Color: Leaf Cluster</option>
+                <option value="bpb">Color: BPB Entropy</option>
               </select>
-            </label>
-            <label>
-              Context Window
-              <input id="opt-nn-context" type="number" min="1" max="16" value="6" />
-            </label>
-            <label>
-              Embedding Dim
-              <select id="opt-nn-embed">
-                <option value="8">8</option>
-                <option value="16" selected>16</option>
-                <option value="32">32</option>
-                <option value="64">64</option>
+              <select id="emb-sample-select" class="select small">
+                <option value="300">300 pts</option>
+                <option value="600" selected>600 pts</option>
+                <option value="1200">1,200 pts</option>
+                <option value="2000">2,000 pts</option>
               </select>
-            </label>
-            <label>
-              Hidden Width
-              <input id="opt-nn-hidden" type="number" min="8" max="256" step="8" value="48" />
-            </label>
-            <label>
-              Activation
-              <select id="opt-nn-activation">
-                <option value="gelu" selected>GELU</option>
-                <option value="relu">ReLU</option>
-                <option value="tanh">Tanh</option>
-                <option value="silu">SiLU (Swish)</option>
+              <select id="emb-pca-axes" class="select small">
+                <option value="0,1,2" selected>PC1 · PC2 · PC3</option>
+                <option value="0,1,3">PC1 · PC2 · PC4</option>
+                <option value="1,2,3">PC2 · PC3 · PC4</option>
               </select>
-            </label>
-            <label>
-              Epochs
-              <input id="opt-nn-epochs" type="number" min="1" max="100" value="6" />
-            </label>
-            <label>
-              Learning Rate
-              <input id="opt-nn-lr" type="number" min="0.0001" max="1" step="0.001" value="0.01" />
-            </label>
-            <label>
-              Batch Size
-              <input id="opt-nn-batch" type="number" min="1" max="256" value="32" />
-            </label>
-            <label>
-              Weight Decay
-              <input id="opt-nn-wd" type="number" min="0" max="1" step="0.0001" value="0.0001" />
-            </label>
-            <label>
-              PRNG Seed
-              <input id="opt-nn-seed" type="number" min="0" max="4294967295" value="42" />
-            </label>
-          </div>
-        </div>
-
-        <label>
-          Training Corpus
-          <textarea id="train-corpus"></textarea>
-        </label>
-
-        <div class="btn-row">
-          <button class="btn primary" id="btn-train">Train &amp; Compile Codec</button>
-          <input type="file" id="corpus-file-input" hidden />
-          <button class="btn" id="btn-load-corpus-file">Load Corpus File…</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Compiled Codec Inspection</h2>
-        <div id="inspect-metrics" class="metrics-grid"></div>
-      </div>
-    </section>
-
-    <!-- Tab 2: Encode / Decode -->
-    <section id="tab-codec" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Plaintext Input</h2>
-          <textarea id="codec-plaintext">The quick brown fox jumps over the lazy dog.</textarea>
-          <div class="btn-row">
-            <button class="btn primary" id="btn-encode">Encode &rarr;</button>
-            <button class="btn" id="btn-roundtrip">Verify Round-Trip</button>
-          </div>
-        </div>
-        <div class="card">
-          <h2>
-            <span>Encoded Bitstream</span>
-            <select id="encoded-format" aria-label="Encoded output format" style="font-size:0.78rem">
-              <option value="hex" selected>Hex (2×)</option>
-              <option value="sorted-base64">Sorted Base64 (1.33×)</option>
-            </select>
-          </h2>
-          <div id="encode-summary" class="metrics-grid"></div>
-          <div id="encoded-hex" class="hex-box">—</div>
-          <div class="btn-row">
-            <button class="btn primary" id="btn-decode">&larr; Decode Back</button>
-          </div>
-          <div id="decoded-output" class="hex-box" style="margin-top:10px;color:var(--green)">—</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>
-          <span>Encoded Token Bit-Length Histogram</span>
-          <span class="btn-row" style="margin:0">
-            <select id="histogram-format" aria-label="Histogram format">
-              <option value="svg" selected>SVG Chart</option>
-              <option value="txt">TXT Bar Chart</option>
-              <option value="json">JSON Data</option>
-            </select>
-            <button class="btn primary" id="btn-encode-histogram">Output Histogram</button>
-            <button class="btn" id="btn-copy-histogram" disabled>Copy</button>
-            <button class="btn" id="btn-download-histogram" disabled>Download</button>
-          </span>
-        </h2>
-        <div id="histogram-output" class="histogram-box">
-          <span style="color:var(--muted)">Click <strong>Encode &rarr;</strong> or <strong>Output Histogram</strong> to inspect the encoded token bit-length distribution in SVG, TXT, or JSON.</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 3: Entropy & Surprisal -->
-    <section id="tab-analyze" class="panel">
-      <div class="card">
-        <h2>Evaluation Sample</h2>
-        <textarea id="analyze-input">The quick brown fox jumps over the lazy dog. ZZZ999 unexpected burst!</textarea>
-        <div class="btn-row">
-          <button class="btn primary" id="btn-analyze">Analyze Entropy &amp; Surprisal</button>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Information-Theoretic Metrics</h2>
-        <div id="analyze-metrics" class="metrics-grid"></div>
-        <h2 style="margin-top:14px">
-          <span>Per-Symbol Surprisal Heatmap</span>
-          <span style="font-size:0.76rem;color:var(--muted);font-weight:400">Hover any symbol for state &amp; bit length</span>
-        </h2>
-        <div id="surprisal-heatmap" class="heatmap">—</div>
-      </div>
-    </section>
-
-    <!-- Tab 4: Sort-Preservation -->
-    <section id="tab-sort" class="panel">
-      <div class="card">
-        <h2>Lexicographical Sort-Order Keys (one per line)</h2>
-        <textarea id="sort-keys">a
-ab
-abc
-abd
-alpha
-beta
-the
-the quick
-the quick brown
-zebra</textarea>
-        <div class="btn-row">
-          <button class="btn primary" id="btn-sort-check">Verify Lexicographical Order</button>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Verification Result</h2>
-        <div id="sort-banner"></div>
-        <div style="overflow-x:auto">
-          <table>
-            <thead>
-              <tr>
-                <th>Key</th>
-                <th>Encoded Hex</th>
-                <th>Sorted Base64</th>
-                <th>Bytes</th>
-                <th>Original Rank</th>
-                <th>Encoded Rank</th>
-              </tr>
-            </thead>
-            <tbody id="sort-table-body"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 5: Benchmark -->
-    <section id="tab-bench" class="panel">
-      <div class="card">
-        <h2>Throughput Benchmark</h2>
-        <div class="form-grid" style="max-width:420px">
-          <label>
-            Iterations
-            <input id="bench-iters" type="number" min="1" max="5000" value="200" />
-          </label>
-        </div>
-        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
-          Benchmarks encode and decode throughput on the current Training Corpus using the active backend
-          (native Rust server vs. browser WebAssembly).
-        </p>
-        <button class="btn primary" id="btn-bench">Run Benchmark</button>
-      </div>
-      <div class="card">
-        <h2>Results</h2>
-        <div id="bench-metrics" class="metrics-grid"></div>
-      </div>
-    </section>
-
-    <!-- Tab 6: Generative Output (Random Bitstream Decode) -->
-    <section id="tab-generate" class="panel">
-      <div class="card">
-        <h2>Generative Random-Bitstream Decoding</h2>
-        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
-          Feeds a uniform random bitstream into the active Markov prefix-free decoder, sampling
-          synthetic output from the codec's dyadic distribution <code>P(s | c) = 2<sup>-&ell;</sup></code>.
-        </p>
-        <div class="form-grid">
-          <label>
-            Symbols to Generate
-            <input id="gen-symbols" type="number" min="1" max="8192" value="256" />
-          </label>
-          <label>
-            PRNG Seed (SplitMix64)
-            <input id="gen-seed" type="number" min="0" max="9007199254740991" value="42" />
-          </label>
-          <label>
-            Random Source
-            <select id="gen-source">
-              <option value="seed" selected>Deterministic Seed (SplitMix64)</option>
-              <option value="crypto">Browser CSPRNG (crypto.getRandomValues)</option>
-            </select>
-          </label>
-          <label>
-            EOS Handling
-            <select id="gen-stop-eos">
-              <option value="0" selected>Skip EOS (generate full length)</option>
-              <option value="1">Stop on EOS codeword</option>
-            </select>
-          </label>
-        </div>
-        <div class="btn-row">
-          <button class="btn primary" id="btn-generate">Generate Output</button>
-          <button class="btn" id="btn-generate-random">Random Seed &amp; Generate</button>
-          <button class="btn" id="btn-copy-generated" disabled>Copy Output</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Sampling Metrics</h2>
-        <div id="gen-metrics" class="metrics-grid"></div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h2>Decoded Generative Output</h2>
-          <pre id="gen-output" class="hex-box" style="white-space:pre-wrap;color:var(--green);min-height:140px">—</pre>
-        </div>
-        <div class="card">
-          <h2>Consumed Random Bitstream (Hex)</h2>
-          <div id="gen-hex" class="hex-box" style="min-height:140px">—</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 7: Language Classification Lab -->
-    <section id="tab-classify" class="panel">
-      <div class="card">
-        <h2>
-          <span>Multi-Language Classification Lab</span>
-          <span class="btn-row" style="margin:0">
-            <button class="btn" data-lab-sample="en">Sample: EN</button>
-            <button class="btn" data-lab-sample="es">Sample: ES</button>
-            <button class="btn" data-lab-sample="fr">Sample: FR</button>
-            <button class="btn" data-lab-sample="de">Sample: DE</button>
-            <button class="btn" data-lab-sample="it">Sample: IT</button>
-            <button class="btn" data-lab-sample="pt">Sample: PT</button>
-          </span>
-        </h2>
-        <p style="font-size:0.84rem;color:var(--muted);margin-top:0">
-          Trains 6 compact byte-level Markov codecs (English, Spanish, French, German, Italian, Portuguese) and classifies
-          any input text by minimum mean encoded bits/token. Compare <strong>Arithmetic</strong> / <strong>Range</strong>
-          (exact fractional cross-entropy) against <strong>Canonical Huffman</strong> and <strong>Garsia-Wachs</strong>.
-        </p>
-
-        <div class="form-grid" style="max-width:680px">
-          <label>
-            Coding Strategy
-            <select id="lab-strategy">
-              <option value="arithmetic" selected>Arithmetic Coder (Fractional, Sort-Preserving)</option>
-              <option value="range">Range Coder (Fast, Fractional)</option>
-              <option value="huffman">Canonical Huffman (Dyadic Prefix)</option>
-              <option value="fuzzy_huffman">Fuzzy Huffman (Randomized Polarity)</option>
-              <option value="garsia_wachs">Garsia-Wachs (Alphabetic Prefix)</option>
-            </select>
-          </label>
-          <label>
-            Markov Order (k)
-            <input id="lab-order" type="number" min="0" max="3" value="2" />
-          </label>
-        </div>
-
-        <label>
-          Text to Classify
-          <textarea id="lab-input">Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung und prueften die Antwortzeiten unter realistischer Last.</textarea>
-        </label>
-
-        <div class="btn-row">
-          <button class="btn primary" id="btn-lab-classify">Train &amp; Classify</button>
-          <button class="btn" id="btn-lab-retrain">Retrain 6 Models</button>
-          <span id="lab-model-status" style="font-size:0.82rem;color:var(--muted)">Models not trained yet.</span>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Classification Result</h2>
-        <div id="lab-banner"></div>
-        <div id="lab-metrics" class="metrics-grid" style="margin-top:10px"></div>
-        <div style="overflow-x:auto;margin-top:12px">
-          <table>
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Language</th>
-                <th>Mean Bits / Token</th>
-                <th>Total Bits</th>
-                <th>Delta vs Winner</th>
-                <th>Relative Cost</th>
-              </tr>
-            </thead>
-            <tbody id="lab-ranking-body"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h2 id="lab-hist-winner-title">Winner Bit-Length Histogram (SVG)</h2>
-          <div id="lab-hist-winner" class="histogram-box">
-            <span style="color:var(--muted)">Run <strong>Train &amp; Classify</strong> to compare winner vs runner-up histograms.</span>
-          </div>
-        </div>
-        <div class="card">
-          <h2 id="lab-hist-runnerup-title">Runner-Up Bit-Length Histogram (SVG)</h2>
-          <div id="lab-hist-runnerup" class="histogram-box">
-            <span style="color:var(--muted)">Runner-up language histogram will appear here.</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 8: Archive (.ecar) -->
-    <section id="tab-archive" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Pack Files &rarr; <code>.ecar</code> Archive</h2>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
-            Trains a compact Markov filename codec on all paths, embeds it once in the header, and writes length-delimited records with zero 512-byte tar padding.
-          </p>
-          <div class="form-grid" style="margin-bottom:12px">
-            <label>
-              Filename Markov Order
-              <input id="ecar-order" type="number" min="0" max="4" value="2" />
-            </label>
-            <label>
-              Max States
-              <input id="ecar-max-states" type="number" min="16" max="2048" value="256" />
-            </label>
-            <label>
-              Filename Strategy
-              <select id="ecar-strategy">
-                <option value="huffman" selected>Canonical Huffman (Fast)</option>
-                <option value="range">Range Coder (Max Ratio)</option>
-                <option value="arithmetic">Arithmetic Coder</option>
+              <select id="emb-perp-select" class="select small" hidden>
+                <option value="15">Perp: 15</option>
+                <option value="30" selected>Perp: 30</option>
+                <option value="50">Perp: 50</option>
               </select>
+              <button type="button" class="btn small" id="btn-emb-pause" hidden>Pause</button>
+              <button type="button" class="btn small" id="btn-emb-rotate">Auto-Rotate</button>
+              <button type="button" class="btn small" id="btn-emb-reset">Reset</button>
+            </div>
+          </div>
+          <div class="emb-meta-bar">
+            <span id="emb-status" class="muted" style="font-size:0.83rem">Select or load a .ltemb file to project Wikipedia article embeddings.</span>
+            <span id="emb-probe" class="emb-probe-badge" hidden></span>
+            <label class="checkbox-label" id="emb-loadings-wrap">
+              <input type="checkbox" id="emb-loadings-toggle" checked />
+              <span>Codec vectors</span>
             </label>
-            <label>
-              Archive Name
-              <input id="ecar-out-name" type="text" value="archive.ecar" />
-            </label>
           </div>
-          <div class="btn-row">
-            <input type="file" id="ecar-pack-files" multiple hidden />
-            <input type="file" id="ecar-pack-folder" webkitdirectory multiple hidden />
-            <button class="btn" id="btn-ecar-add-files">Select Files&hellip;</button>
-            <button class="btn" id="btn-ecar-add-folder">Select Folder&hellip;</button>
-            <button class="btn" id="btn-ecar-clear">Clear</button>
-            <button class="btn primary" id="btn-ecar-pack" disabled>Pack &amp; Download .ecar</button>
+          <div class="emb-canvas-wrap">
+            <canvas id="emb-canvas" class="emb-canvas"></canvas>
+            <div id="emb-tooltip" class="emb-tooltip" hidden></div>
           </div>
-          <div id="ecar-pack-status" style="font-size:0.84rem;color:var(--muted);margin-top:10px">
-            No files queued yet.
-          </div>
-          <div id="ecar-pack-metrics" class="metrics-grid" style="margin-top:10px"></div>
+          <div id="emb-legend" class="emb-legend"></div>
+          <div id="emb-inspector" class="emb-inspector" hidden></div>
         </div>
 
-        <div class="card">
-          <h2>Inspect &amp; Unpack <code>.ecar</code> Archive</h2>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
-            Open any <code>.ecar</code> archive (from CLI <code>ecar pack</code> or packed here) to inspect its filename codec overhead and extract individual files directly in WebAssembly.
-          </p>
-          <div class="btn-row">
-            <input type="file" id="ecar-open-input" accept=".ecar,application/octet-stream" hidden />
-            <button class="btn primary" id="btn-ecar-open">Open .ecar Archive&hellip;</button>
-            <span id="ecar-open-status" style="font-size:0.84rem;color:var(--muted)">No archive loaded.</span>
-          </div>
-          <div id="ecar-open-metrics" class="metrics-grid" style="margin-top:10px"></div>
+        <div class="pagination-bar" id="exp-pagination">
+          <button type="button" class="btn small" id="btn-prev-page">&larr; Previous</button>
+          <span id="page-info" class="muted">Page 1 / 1</span>
+          <button type="button" class="btn small" id="btn-next-page">Next &rarr;</button>
         </div>
+      </section>
+
+      <!-- Workspace 2: Article Reader -->
+      <section id="ws-article" class="workspace-view" hidden>
+        <div id="article-empty" class="card" style="text-align:center;padding:36px">
+          <h2>No Article Selected</h2>
+          <p class="muted">Select any Wikipedia article from the <strong>Explorer</strong> tree, <strong>3D Embeddings</strong>, or the <strong>Search bar</strong> above (or click <strong>Random</strong>).</p>
+          <button type="button" class="btn primary" id="btn-empty-random">Open Random Article</button>
+        </div>
+
+        <article id="article-view" class="article-shell" hidden>
+          <div class="article-header">
+            <div>
+              <div id="article-breadcrumb" class="breadcrumb-row"></div>
+              <h1 id="article-title"></h1>
+              <div id="article-telemetry" class="telemetry"></div>
+            </div>
+            <div class="view-toggle" role="tablist" aria-label="Article view tabs">
+              <button class="btn small active" id="btn-view-rendered" role="tab">Rendered</button>
+              <button class="btn small" id="btn-view-raw" role="tab">Raw Source</button>
+              <button class="btn small" id="btn-view-surprisal" role="tab">Surprisal</button>
+              <button class="btn small" id="btn-view-pareto" role="tab">Pareto Plot</button>
+              <button class="btn small" id="btn-view-histogram" role="tab">Histogram</button>
+              <button class="btn small" id="btn-article-basket">+ Pos</button>
+              <button class="btn small btn-neg" id="btn-article-negative">&minus; Neg</button>
+              <button class="btn small" id="btn-article-to-bench" title="Open this article in Codec Test Bench">Test Bench &rarr;</button>
+            </div>
+          </div>
+
+          <div id="redirect-banner" class="redirect-banner" hidden></div>
+
+          <div id="article-content-grid" class="article-grid">
+            <div class="article-main">
+              <div id="article-body" class="wiki-body"></div>
+              <pre id="article-raw" class="raw-box" hidden></pre>
+              <div id="article-categories" class="categories" hidden></div>
+            </div>
+            <aside id="article-infobox" class="infobox" hidden></aside>
+          </div>
+
+          <section id="article-surprisal-panel" class="analysis-panel" hidden></section>
+          <section id="article-pareto-panel" class="analysis-panel" hidden></section>
+          <section id="article-histogram-panel" class="analysis-panel" hidden></section>
+        </article>
+      </section>
+
+      <!-- Workspace 3: Custom Codec Lab -->
+      <section id="ws-lab" class="workspace-view" hidden>
+        <div id="custom-codec-view" class="workshop-shell"></div>
+      </section>
+
+      <!-- Workspace 4: Codec Test Bench -->
+      <section id="ws-bench" class="workspace-view" hidden>
+        <div id="bench-view" class="bench-shell"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Source Switcher Modal -->
+  <dialog id="source-dialog" class="modal">
+    <form method="dialog" class="modal-body">
+      <h2>Wikipedia Archive &amp; Tree Source</h2>
+      <div id="source-info" class="source-meta" style="margin:8px 0 12px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px">Loading…</div>
+      <label class="field">
+        Exploded Wiki Archive Base URL
+        <input id="modal-url-input" type="text" value="./wiki/data" placeholder="./wiki/data or https://ecdc.cognotik.com/wiki/data" />
+      </label>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="modal-load-url">Load from URL</button>
+        <button type="button" class="btn" id="modal-pick-tar">Open Local .ecar / .tar…</button>
+        <button type="button" class="btn" id="modal-pick-tree">Attach Local tree/ Folder…</button>
+        <button type="submit" class="btn">Close</button>
       </div>
+    </form>
+  </dialog>
 
-      <div class="card">
-        <h2>Archive Entries</h2>
-        <div style="overflow-x:auto;max-height:420px">
-          <table>
-            <thead>
-              <tr>
-                <th>Filename</th>
-                <th>Mode</th>
-                <th>Enc. Name</th>
-                <th>Payload Size</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="ecar-entries-body">
-              <tr><td colspan="5" style="color:var(--muted)">Open or pack an <code>.ecar</code> archive to view entries.</td></tr>
-            </tbody>
-          </table>
-        </div>
+  <!-- About & Diagnostics Dialog -->
+  <dialog id="about-dialog" class="modal">
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Entropy Codec Studio</h2>
+        <button type="button" class="btn small" id="btn-about-close">&times;</button>
       </div>
-    </section>
-
-    <!-- Tab 9: Multi-Codec Lab (PCA + Joint Optimizer + Orthogonal LZ77 + Masked EM) -->
-    <section id="tab-multicodec" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Candidate Codec Bank &amp; Input</h2>
-          <p style="font-size:0.86rem;color:var(--muted);margin-top:0">
-            Load multiple <code>.ecdc</code> models (or train the built-in 3-regime demo bank) to run
-            cross-codec streaming PCA, joint subset/cycle/interval optimization with orthogonal LZ77,
-            and symbol-level masked EM successor training directly in WebAssembly.
-          </p>
-          <div class="btn-row">
-            <input type="file" id="mc-bank-files" accept=".ecdc,application/octet-stream" multiple hidden />
-            <button class="btn primary" id="btn-mc-demo">Train 3-Regime Demo Bank</button>
-            <button class="btn" id="btn-mc-load">Import .ecdc Files&hellip;</button>
-            <button class="btn" id="btn-mc-clear">Clear Bank</button>
-          </div>
-          <div id="mc-bank-status" style="font-size:0.84rem;color:var(--muted);margin-top:10px">
-            No candidate codecs loaded yet.
-          </div>
-          <label for="mc-input" style="display:block;margin-top:12px;font-weight:600">Mixed-Regime Input Text</label>
-          <textarea id="mc-input" rows="7" placeholder="Paste mixed-regime text (e.g. prose + JSON + code) or click 'Train 3-Regime Demo Bank'..."></textarea>
-        </div>
-
-        <div class="card">
-          <h2>Optimizer, PCA &amp; Masked EM Controls</h2>
-          <div class="form-row">
-            <label>Max K
-              <input type="number" id="mc-max-k" value="3" min="2" max="8" />
-            </label>
-            <label>PCA Preprocess
-              <select id="mc-pca-prep">
-                <option value="row-centered" selected>Row-Centered (Regimes)</option>
-                <option value="excess-over-oracle">Excess over Oracle</option>
-                <option value="column-centered">Column-Centered</option>
-              </select>
-            </label>
-            <label>PCA Window
-              <input type="number" id="mc-pca-win" value="16" min="1" max="256" />
-            </label>
-          </div>
-          <div class="form-row" style="margin-top:8px">
-            <label style="display:flex;align-items:center;gap:6px">
-              <input type="checkbox" id="mc-lz77" checked />
-              Orthogonal LZ77 Layer
-            </label>
-            <label>EM Mode
-              <select id="mc-em-mode">
-                <option value="hard" selected>Hard EM (Viterbi)</option>
-                <option value="soft">Soft EM (Boltzmann)</option>
-              </select>
-            </label>
-            <label>EM Iters
-              <input type="number" id="mc-em-iters" value="4" min="1" max="12" />
-            </label>
-          </div>
-          <div class="btn-row" style="margin-top:12px">
-            <button class="btn" id="btn-mc-pca" disabled>Run Bank PCA</button>
-            <button class="btn primary" id="btn-mc-optimize" disabled>Optimize Interleaving</button>
-            <button class="btn" id="btn-mc-em" disabled>Train EM Successors</button>
-            <button class="btn" id="btn-mc-download" disabled>Download .ecic</button>
-          </div>
-          <div id="mc-metrics" class="metrics-grid" style="margin-top:12px"></div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card">
-          <h2>Per-Codec Bank Statistics</h2>
-          <div style="overflow-x:auto">
-            <table>
-              <thead>
-                <tr>
-                  <th>Codec</th>
-                  <th>Bits</th>
-                  <th>BPB</th>
-                  <th>Oracle Win%</th>
-                  <th>Unique Bits</th>
-                </tr>
-              </thead>
-              <tbody id="mc-stats-body">
-                <tr><td colspan="5" style="color:var(--muted)">Run Bank PCA or Optimize Interleaving to view per-codec stats.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Cross-Codec PCA Spectrum</h2>
-          <div id="mc-pca-summary" style="font-size:0.86rem;color:var(--muted)">
-            Run Bank PCA or Optimize Interleaving to inspect explained variance and effective regime dimensionality.
-          </div>
-          <div id="mc-pca-bars" style="margin-top:10px"></div>
-        </div>
-      </div>
-    </section>
-    </div>
-  </main>
-
-  <dialog id="about-dialog" class="about-modal" aria-labelledby="about-dialog-title">
-    <div class="about-body">
-      <div class="about-header">
-        <div class="about-identity">
-          <img src="./favicon.svg" alt="" width="36" height="36" class="brand-icon" />
-          <div>
-            <h2 id="about-dialog-title">Entropy Codec Studio</h2>
-            <div class="about-meta">v0.1.0 &middot; MIT OR Apache-2.0</div>
-          </div>
-        </div>
-        <button type="button" class="btn about-close" id="btn-about-close" aria-label="Close About dialog">&times;</button>
-      </div>
-
-      <p class="about-summary">
-        Train custom <em>n</em>-gram Markov prefix-free codecs, inspect per-symbol surprisal heatmaps, verify sort-preserving alphabetic codes, and browse <code>.ecar</code> archives directly in your browser.
+      <p class="muted" style="font-size:0.86rem">
+        Unified WebAssembly studio for exploring Wikipedia's unsupervised entropy hierarchy, 3D BPB embeddings, contrastive custom Markov/LZ77/Neural codecs, and information-theoretic analysis. Runs 100% locally in your browser.
       </p>
-
-      <div class="about-privacy">
-        <strong>Privacy &amp; Local-First:</strong> Runs 100% locally in your browser via WebAssembly (or optional local native <code>ecdc ui</code> server). No user files or text are uploaded.
-      </div>
-
-      <div class="about-section">
-        <h3>Links</h3>
-        <div class="about-links">
-          <a href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer">Cognotik Tools Portal &#8599;</a>
-          <a href="https://tools.cognotik.com/companion/entropy-codec/" target="_blank" rel="noopener noreferrer">Companion Page &#8599;</a>
-          <a href="https://github.com/acharneski/entropy-codec" target="_blank" rel="noopener noreferrer">GitHub Repository &#8599;</a>
-          <a href="https://github.com/acharneski/entropy-codec/issues" target="_blank" rel="noopener noreferrer">Report an Issue &#8599;</a>
-          <a href="https://github.com/acharneski/entropy-codec/tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation &#8599;</a>
-          <a href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Demo Series &#8599;</a>
-        </div>
-      </div>
-
-      <div class="about-section">
-        <h3>Runtime &amp; Diagnostics</h3>
-        <div class="about-runtime-info" id="about-runtime-info">Backend: detecting…</div>
-        <div class="about-diag-controls">
-          <label class="about-log-label">
-            Log Level
-            <select id="about-log-level">
-              <option value="silent">silent</option>
-              <option value="error">error</option>
-              <option value="warn">warn</option>
-              <option value="info">info</option>
-              <option value="debug">debug</option>
-            </select>
-          </label>
-          <button type="button" class="btn primary" id="btn-copy-diagnostics">Copy Diagnostics</button>
-        </div>
+      <div id="about-runtime-info" class="mono" style="font-size:0.8rem;margin:8px 0;color:var(--accent)"></div>
+      <div class="btn-row">
+        <label style="font-size:0.82rem">Log Level
+          <select id="about-log-level" class="select small">
+            <option value="silent">silent</option>
+            <option value="error">error</option>
+            <option value="warn">warn</option>
+            <option value="info">info</option>
+            <option value="debug">debug</option>
+          </select>
+        </label>
+        <button type="button" class="btn small primary" id="btn-copy-diagnostics">Copy Diagnostics</button>
       </div>
     </div>
   </dialog>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" hidden></div>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

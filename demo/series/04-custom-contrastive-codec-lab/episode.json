@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "slug": "04-custom-contrastive-codec-lab",
+  "title": "Episode 4: Custom Contrastive Codec Lab",
+  "projectName": "entropy-codec",
+  "generatedAt": "2026-12-17T15:45:28.841Z",
+  "stats": {
+    "sectionsTotal": 1,
+    "sectionsPassed": 1,
+    "sectionsFailed": 0,
+    "screenshots": 4
+  },
+  "video": {
+    "videoRelPath": "video.mp4",
+    "srtRelPath": "video.srt",
+    "vttRelPath": "video.vtt",
+    "ttsProvider": "elevenlabs",
+    "ttsVoice": "eVbXsk380msCd98VvvmQ",
+    "ttsModel": "eleven_v4",
+    "durationSec": 61.68,
+    "cueCount": 5
+  },
+  "timelineRelPath": "timeline.json",
+  "sections": [
+    {
+      "title": "Contrastive Custom Codec Training & Scanning",
+      "status": "passed",
+      "entries": [
+        {
+          "kind": "screenshot",
+          "text": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters.",
+          "imageRelPath": "screenshots/01-01-seeded-baskets.png",
+          "alt": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill.",
+          "imageRelPath": "screenshots/02-02-trained-codecs.png",
+          "alt": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain.",
+          "imageRelPath": "screenshots/03-03-benefit-scanner.png",
+          "alt": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain."
+        },
+        {
+          "kind": "screenshot",
+          "text": "Active custom codec handed directly into the integrated Codec Test Bench.",
+          "imageRelPath": "screenshots/04-04-ready-in-bench.png",
+          "alt": "Active custom codec handed directly into the integrated Codec Test Bench."
+        }
+      ]
+    }
+  ]
+}

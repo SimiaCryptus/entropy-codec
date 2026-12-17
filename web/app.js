@@ -1,1580 +1,1205 @@
+// Unified Wikipedia Entropy Codec Studio Coordinator
+// Integrates: Wikipedia Archive Reader + Entropy Line-Tree + 3D BPB Embeddings
+// + Custom Contrastive Codec Lab + Codec Test Bench (Utility Workbench Tabs 2–9).
+
 import { connectBackend } from './backend.js';
 import { WasmBackend } from './wasm-bridge.js';
-import {
-  createLogger,
-  getLogLevel,
-  setLogLevel,
-  buildDiagnosticsReport,
-  installGlobalErrorHandlers,
-} from './logger.js';
+import { ActiveCodecStore } from './active-codec-store.js';
+import { HttpTreeFolder, LocalTreeFolder, WikiTreeStore } from './tree/wiki-tree-store.js';
+import { renderTreeList, renderIcicleChart, formatBytes, formatCount, bpbToColor } from './tree/tree-viz.js';
+import { LtembReader, EmbeddingsViewController } from './tree/embeddings-view.js';
+import { ExplodedUrlSource, createLocalArchiveSource } from './wiki/tar-reader.js';
+import { WasmSfxDecoder } from './wiki/sfx-decoder.js';
+import { wikitextToMarkdown } from './wiki/wikitext.js';
+import { CodecLibraryManager, escHtml, fmtBytes } from './wiki/codec-library.js';
+import { ArticleSurprisalController } from './wiki/article-surprisal.js';
+import { ArticleParetoController } from './wiki/article-pareto.js';
+import { ArticleHistogramController } from './wiki/article-histogram.js';
+import { CustomCodecWorkshop } from './wiki/custom-codec.js';
+import { BenchController } from './bench/bench-controller.js';
+import { createLogger, getLogLevel, setLogLevel, buildDiagnosticsReport } from './logger.js';
 
 const log = createLogger('studio');
-installGlobalErrorHandlers('global');
+const $ = (id) => document.getElementById(id);
+const textDec = new TextDecoder('utf-8');
 
-const PRESETS = {
-  english:
-    'The quick brown fox jumps over the lazy dog. Compressive mapping between prefix-free codes ' +
-    'generalizes Huffman coding, n-gram Markov models, UTF-8 charsets, LLM tokenizers, and ' +
-    'sort-preserving alphabetic trees. In information theory, Shannon entropy bounds the expected ' +
-    'length of any prefix-free code. Higher-order Markov models capture local statistical structure ' +
-    'and reduce conditional entropy. The quick brown fox jumps over the lazy dog again and again.',
-  json:
-    '{"event":"request","status":200,"method":"GET","path":"/api/v1/items","latency_ms":12}\n' +
-    '{"event":"request","status":200,"method":"GET","path":"/api/v1/items","latency_ms":14}\n' +
-    '{"event":"request","status":201,"method":"POST","path":"/api/v1/items","latency_ms":28}\n' +
-    '{"event":"request","status":200,"method":"GET","path":"/api/v1/users","latency_ms":9}\n' +
-    '{"event":"request","status":404,"method":"GET","path":"/api/v1/missing","latency_ms":4}\n',
-  utf8:
-    'Hello, world! こんにちは世界! Привет мир! 🦀🔥🚀 αβγδεζ ' +
-    'Compressive UTF-8 prefix-free coding preserves Unicode scalar order: こんにちは, 世界, 漢字, 🦀!',
+const DEFAULT_WIKI_URL = './wiki/data';
+const PAGE_SIZE = 50;
+
+const state = {
+  backend: null,
+  wasm: null,
+  decoder: null,
+  codecStore: null,
+  library: null,
+  wikiSource: null,
+  treeStore: null,
+  articleIndexByPath: new Map(), // article.path -> index in wikiSource.articles
+  workspace: 'explorer', // 'explorer' | 'article' | 'lab' | 'bench'
+  selectedNodeId: 0,
+  expandedSet: new Set([0]),
+  vizMode: 'tree', // 'tree' | 'icicle'
+  icicleSizeBy: 'records',
+  treeFilter: '',
+  expTab: 'articles', // 'articles' | 'exemplars' | 'outliers' | 'embeddings'
+  expPage: 0,
+  expPageFilter: '',
+  currentArticle: null, // { article, decodedBytes, sfxBytes, codecPath, codecId, leafId }
+  articleTab: 'rendered', // 'rendered' | 'raw' | 'surprisal' | 'pareto' | 'histogram'
 };
 
-const textEnc = new TextEncoder();
-const textDec = new TextDecoder();
-
-let backend = null;
-let activeCodec = null; // { handle, alphabet, order, strategy, sort_preserving, framing, ... }
-let lastEncodedBytes = null;
-let lastPlainLen = 0;
-let lastHistogramContent = null;
-let lastHistogramFormat = 'svg';
-let lastGeneratedText = '';
-let labModels = null; // { key, strategy, order, models: [{ code, name, handle }] }
-
-const LAB_LANGUAGES = [
-  {
-    code: 'en',
-    name: 'English',
-    sample:
-      'Software engineers debug performance bottlenecks by profiling memory allocations and verifying latency distributions.',
-    corpus:
-      'Information theory provides a rigorous mathematical framework for quantifying the statistical structure of natural language. When a code is constructed from an empirical n-gram Markov model, common character transitions receive short bit lengths while surprising transitions require longer sequences. Throughout modern computing, engineers rely on probabilistic language models for compression, indexing, search, and classification. Articles such as the, a, and an, prepositions like of, in, to, for, with, and on, and endings including -tion, -ing, -ment, -ness, and -ed shape everyday prose. Consonant clusters such as th, ch, sh, wh, and gh appear constantly, while vowel combinations like ea, ou, ai, and oo define the cadence of English paragraphs.',
-  },
-  {
-    code: 'es',
-    name: 'Spanish',
-    sample:
-      'Los ingenieros analizaron el rendimiento del sistema y comprobaron las respuestas del servidor bajo carga constante.',
-    corpus:
-      'La teoria de la informacion ofrece un marco matematico riguroso para medir la estructura estadistica del lenguaje natural. Cuando se construye un codigo a partir de un modelo de Markov de n-gramas, las transiciones frecuentes entre caracteres reciben longitudes cortas mientras que las secuencias poco habituales necesitan mas bits. En la informatica moderna, los ingenieros utilizan modelos probabilisticos para la compresion, la indexacion, la busqueda y la clasificacion automatica. Abundan articulos como el, la, los, las, un y una, preposiciones como de, en, por, para, con y sobre, y terminaciones como -cion, -mente, -ado, -ido, -ando y -iendo.',
-  },
-  {
-    code: 'fr',
-    name: 'French',
-    sample:
-      'Les ingenieurs ont analyse les performances du serveur et verifie la latence des requetes sous forte charge.',
-    corpus:
-      "La theorie de l'information fournit un cadre mathematique rigoureux pour quantifier la structure statistique des langues naturelles. Lorsqu'un code est construit a partir d'un modele de Markov a n-grammes, les transitions frequentes entre caracteres recoivent des longueurs courtes tandis que les sequences rares exigent davantage de bits. Dans l'informatique contemporaine, les ingenieurs s'appuient sur des modeles probabilistes pour la compression, l'indexation, la recherche et la classification. La prose francaise emploie constamment le, la, les, un, une, des, du, dans, pour, avec, sur, ainsi que les terminaisons -tion, -ment, -eur, -euse, -ique et -aient.",
-  },
-  {
-    code: 'de',
-    name: 'German',
-    sample:
-      'Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung und prueften die Antwortzeiten unter realistischer Last.',
-    corpus:
-      'Die Informationstheorie liefert einen strengen mathematischen Rahmen zur Messung der statistischen Struktur natuerlicher Sprache. Wenn ein Code aus einem empirischen n-Gramm-Markov-Modell aufgebaut wird, erhalten haeufige Zeichenuebergaenge kurze Bitlaengen, waehrend seltene Kombinationen laengere Bitfolgen benoetigen. In der modernen Informatik nutzen Entwickler probabilistische Sprachmodelle fuer Kompression, Indexierung, Suche und automatische Klassifikation. In deutschen Texten treten Artikel wie der, die, das, ein, eine und den, Praepositionen wie von, mit, fuer, auf, aus, bei und ueber sowie Endungen wie -ung, -heit, -keit, -lich, -isch und Buchstabenfolgen wie sch, ch, ck, ei, ie, au, tz sehr haeufig auf.',
-  },
-  {
-    code: 'it',
-    name: 'Italian',
-    sample:
-      'Gli ingegneri hanno analizzato le prestazioni del sistema e verificato i tempi di risposta sotto carico elevato.',
-    corpus:
-      "La teoria dell'informazione fornisce un quadro matematico rigoroso per quantificare la struttura statistica del linguaggio naturale. Quando si costruisce un codice a partire da un modello di Markov a n-grammi, le transizioni frequenti tra caratteri ricevono lunghezze brevi mentre le sequenze rare richiedono piu bit. Nell'informatica moderna, gli ingegneri impiegano modelli probabilistici per la compressione, l'indicizzazione, la ricerca e la classificazione automatica. Nella prosa italiana ricorrono articoli come il, lo, la, gli, le, un e una, preposizioni come del, della, nel, nella, sul, con e per, terminazioni come -zione, -mente, -ato, -ito, -are e doppie consonanti come tt, ll, ss, nn, cc e pp.",
-  },
-  {
-    code: 'pt',
-    name: 'Portuguese',
-    sample:
-      'Os engenheiros analisaram o desempenho do servidor e verificaram os tempos de resposta durante picos de trafego.',
-    corpus:
-      'A teoria da informacao oferece um arcabouco matematico rigoroso para quantificar a estrutura estatistica da linguagem natural. Quando um codigo e construido a partir de um modelo de Markov de n-gramas, as transicoes mais frequentes entre caracteres recebem comprimentos curtos enquanto sequencias raras exigem mais bits. Na computacao moderna, engenheiros utilizam modelos probabilisticos para compressao, indexacao, busca e classificacao automatica. Na prosa em portugues aparecem artigos como o, a, os, as, um e uma, preposicoes como de, do, da, dos, das, em, no, na, para, por e com, alem de terminacoes como -cao, -mente, -ado, -ido, -ando, -endo e sequencias como nh, lh, ch, qu, ao e oe.',
-  },
-];
-
-const $ = (id) => document.getElementById(id);
+let embCtrl = null;
+let surprisalCtrl = null;
+let paretoCtrl = null;
+let histogramCtrl = null;
+let workshopCtrl = null;
+let benchCtrl = null;
 
 function toast(msg, isError = false) {
   const el = $('toast');
+  if (!el) return;
   el.textContent = msg;
-  el.className = isError ? 'toast show error' : 'toast show';
-  clearTimeout(el._timer);
-  el._timer = setTimeout(() => el.classList.remove('show'), 3200);
+  el.style.borderColor = isError ? 'var(--red)' : 'var(--accent)';
+  el.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.hidden = true; }, isError ? 4600 : 3000);
 }
 
-const SORTED_BASE64_ALPHABET =
-  '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
-
-function toHex(bytes) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
+function showProgress(label, frac) {
+  const wrap = $('progress-bar-wrap');
+  if (!wrap) return;
+  wrap.hidden = false;
+  $('progress-label').textContent = label;
+  $('progress-fill').style.width = `${Math.max(3, Math.min(100, frac * 100)).toFixed(1)}%`;
 }
 
-function toSortedBase64(bytes) {
-  let out = '';
-  let i = 0;
-  for (; i + 2 < bytes.length; i += 3) {
-    const b0 = bytes[i];
-    const b1 = bytes[i + 1];
-    const b2 = bytes[i + 2];
-    out += SORTED_BASE64_ALPHABET[b0 >> 2];
-    out += SORTED_BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)];
-    out += SORTED_BASE64_ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)];
-    out += SORTED_BASE64_ALPHABET[b2 & 0x3f];
+function hideProgress() {
+  const wrap = $('progress-bar-wrap');
+  if (wrap) wrap.hidden = true;
+}
+
+function renderMarkdownToHtml(md) {
+  if (window.marked && typeof window.marked.parse === 'function') {
+    return window.marked.parse(md, { gfm: true, breaks: false });
   }
-  const rem = bytes.length - i;
-  if (rem === 1) {
-    const b0 = bytes[i];
-    out += SORTED_BASE64_ALPHABET[b0 >> 2];
-    out += SORTED_BASE64_ALPHABET[(b0 & 0x03) << 4];
-  } else if (rem === 2) {
-    const b0 = bytes[i];
-    const b1 = bytes[i + 1];
-    out += SORTED_BASE64_ALPHABET[b0 >> 2];
-    out += SORTED_BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)];
-    out += SORTED_BASE64_ALPHABET[(b1 & 0x0f) << 2];
-  }
-  return out;
+  return md
+    .split(/\n\n+/)
+    .map((block) => {
+      const h = block.match(/^(#{2,6})\s+(.+)$/);
+      if (h) return `<h${h[1].length}>${escHtml(h[2])}</h${h[1].length}>`;
+      return `<p>${escHtml(block)}</p>`;
+    })
+    .join('\n');
 }
 
-function renderEncodedDisplay() {
-  if (!lastEncodedBytes) return;
-  const fmt = $('encoded-format')?.value || 'hex';
-  if (!lastEncodedBytes.length) {
-    $('encoded-hex').textContent = '(empty)';
+// --- Workspace & URL Routing ---
+
+function setWorkspace(ws, { pushHash = true } = {}) {
+  state.workspace = ws;
+  document.querySelectorAll('[data-ws]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.ws === ws);
+  });
+  $('ws-explorer').hidden = ws !== 'explorer';
+  $('ws-article').hidden = ws !== 'article';
+  $('ws-lab').hidden = ws !== 'lab';
+  $('ws-bench').hidden = ws !== 'bench';
+
+  if (ws === 'explorer' && state.expTab === 'embeddings') {
+    setTimeout(() => embCtrl?.resize(), 30);
+  }
+  if (ws === 'lab') {
+    workshopCtrl?.setHasActiveArticle(!!state.currentArticle);
+    workshopCtrl?.render();
+  }
+  if (pushHash) syncUrlHash();
+}
+
+function syncUrlHash() {
+  const p = new URLSearchParams();
+  p.set('view', state.workspace);
+  if (state.workspace === 'explorer') {
+    p.set('node', String(state.selectedNodeId));
+    if (state.expTab !== 'articles') p.set('sub', state.expTab);
+  } else if (state.workspace === 'article' && state.currentArticle) {
+    p.set('title', state.currentArticle.article.title);
+    if (state.articleTab !== 'rendered') p.set('tab', state.articleTab);
+  } else if (state.workspace === 'bench' && benchCtrl) {
+    p.set('tab', benchCtrl.activeSubTab);
+  }
+  const next = `#${p.toString()}`;
+  if (window.location.hash !== next) {
+    history.replaceState(null, '', next);
+  }
+}
+
+function applyHashFromUrl() {
+  const raw = (window.location.hash || '').replace(/^#/, '');
+  if (!raw) return;
+  if (raw === 'workbench') {
+    setWorkspace('bench', { pushHash: false });
     return;
   }
-  $('encoded-hex').textContent =
-    fmt === 'sorted-base64' ? toSortedBase64(lastEncodedBytes) : toHex(lastEncodedBytes);
+  if (raw === 'workshop') {
+    setWorkspace('lab', { pushHash: false });
+    return;
+  }
+  if (!raw.includes('=')) {
+    // Legacy `#Article_Title` link
+    const title = decodeURIComponent(raw).replace(/_/g, ' ');
+    openArticleByTitle(title);
+    return;
+  }
+  const p = new URLSearchParams(raw);
+  const view = p.get('view') || 'explorer';
+  if (p.has('node')) {
+    const nid = Number(p.get('node'));
+    if (Number.isFinite(nid)) selectTreeNode(nid, { switchView: false });
+  }
+  if (p.has('sub')) setExplorerTab(p.get('sub'));
+  if (view === 'article' && p.get('title')) {
+    openArticleByTitle(p.get('title'), { tab: p.get('tab') || 'rendered' });
+    return;
+  }
+  if (view === 'bench' && p.get('tab') && benchCtrl) {
+    benchCtrl.setSubTab(p.get('tab'));
+  }
+  setWorkspace(view, { pushHash: false });
 }
 
-function renderMetrics(container, items) {
-  container.innerHTML = items
+// --- Active Codec Pill & Library Sync ---
+
+function syncActiveCodecUi() {
+  const act = state.codecStore?.getActive();
+  const pill = $('active-codec-pill');
+  const exportBtn = $('btn-export-ecdc');
+  if (!act) {
+    pill.textContent = 'No codec';
+    pill.classList.remove('ready');
+    exportBtn.disabled = true;
+  } else {
+    const tag = act.generation ? `v${act.generation}` : act.source;
+    pill.textContent = `${act.name} (${tag})`;
+    pill.classList.add('ready');
+    exportBtn.disabled = false;
+  }
+  syncBasketBadges();
+}
+
+function syncBasketBadges() {
+  const pos = workshopCtrl?.getBasketCount() ?? 0;
+  const neg = workshopCtrl?.getNegativeCount() ?? 0;
+  const custom = workshopCtrl?.getCustomCodec();
+  const countStr = neg > 0 ? `+${pos}/-${neg}` : String(pos);
+  $('topbar-basket-badge').textContent = custom ? `v${custom.generation}·${countStr}` : countStr;
+
+  if (state.currentArticle) {
+    const art = state.currentArticle.article;
+    const inPos = workshopCtrl?.hasArticle(art);
+    const inNeg = workshopCtrl?.hasNegative(art);
+    const btnPos = $('btn-article-basket');
+    const btnNeg = $('btn-article-negative');
+    btnPos.textContent = inPos ? '✓ Pos' : '+ Pos';
+    btnPos.classList.toggle('primary', !!inPos);
+    btnNeg.textContent = inNeg ? '✓ Neg' : '− Neg';
+    btnNeg.classList.toggle('active-neg', !!inNeg);
+  }
+}
+
+// --- Tree Sidebar & Explorer ---
+
+function renderTreeSidebar() {
+  const container = $('tree-container');
+  const ts = state.treeStore;
+  if (!ts?.tree) {
+    container.innerHTML =
+      `<div class="empty-hint" style="margin:10px">` +
+      `No Wikipedia tree overlay loaded yet.<br/><br/>` +
+      `Build it with <code>./scripts/build-wiki-tree.sh</code> or attach a local <code>tree/</code> folder via <strong>Source…</strong>.` +
+      `</div>`;
+    return;
+  }
+  if (state.vizMode === 'tree') {
+    renderTreeList(
+      container,
+      ts.tree,
+      state.selectedNodeId,
+      state.expandedSet,
+      state.treeFilter,
+      (id) => selectTreeNode(id, { switchView: true }),
+      (id) => {
+        if (state.expandedSet.has(id)) state.expandedSet.delete(id);
+        else state.expandedSet.add(id);
+        renderTreeSidebar();
+      }
+    );
+  } else {
+    renderIcicleChart(
+      container,
+      ts.tree,
+      state.selectedNodeId,
+      state.icicleSizeBy,
+      (id) => selectTreeNode(id, { switchView: true })
+    );
+  }
+}
+
+function expandPathToNode(nodeId) {
+  const ts = state.treeStore;
+  if (!ts) return;
+  for (const anc of ts.getAncestors(nodeId)) {
+    state.expandedSet.add(anc.id);
+  }
+}
+
+function selectTreeNode(nodeId, { switchView = false } = {}) {
+  const ts = state.treeStore;
+  if (!ts?.getNode(nodeId)) return;
+  state.selectedNodeId = nodeId;
+  state.expPage = 0;
+  expandPathToNode(nodeId);
+  renderTreeSidebar();
+  renderExplorerNodeHeader();
+  if (state.expTab === 'embeddings') {
+    embCtrl?.recompute();
+  } else {
+    renderExplorerArticleList();
+  }
+  if (switchView) setWorkspace('explorer');
+  else syncUrlHash();
+}
+
+function renderExplorerNodeHeader() {
+  const ts = state.treeStore;
+  const node = ts?.getNode(state.selectedNodeId);
+  const bcEl = $('node-breadcrumb');
+  const titleEl = $('node-title');
+  const statsEl = $('node-stats-row');
+  const wordsEl = $('node-words-row');
+
+  if (!node) {
+    bcEl.innerHTML = '';
+    titleEl.textContent = 'Wikipedia Archive (No Tree Overlay)';
+    statsEl.innerHTML = state.wikiSource
+      ? `<span class="stat-pill">${state.wikiSource.articles.length.toLocaleString()} articles indexed</span>`
+      : '';
+    wordsEl.innerHTML = '';
+    $('btn-node-seed-pos').disabled = true;
+    $('btn-node-seed-neg').disabled = true;
+    $('btn-node-load-codec').disabled = true;
+    return;
+  }
+
+  const ancestors = ts.getAncestors(node.id);
+  bcEl.innerHTML = ancestors
     .map(
-      ([label, value]) =>
-        `<div class="metric"><div class="label">${label}</div><div class="value">${value}</div></div>`
+      (a, idx) =>
+        `<button type="button" class="crumb-btn" data-crumb-node="${a.id}">${escHtml(
+          a.id === 0 ? 'Root' : `#${a.id}`
+        )}</button>${idx < ancestors.length - 1 ? '<span>&rsaquo;</span>' : ''}`
     )
     .join('');
-}
-
-function updateCodecStatus(info) {
-  activeCodec = info;
-  $('btn-export-ecdc').disabled = !info;
-  const bpeBtn = $('btn-export-bpe');
-  if (bpeBtn) bpeBtn.hidden = !(info && info.has_bpe);
-  if (!info) {
-    $('codec-status').innerHTML =
-      '<span>No active codec loaded yet. Train a model or import a <strong>.ecdc</strong> file.</span>';
-    return;
-  }
-  const alphaLabel =
-    info.alphabet === 'tokens'
-      ? `LLM Byte-BPE (${info.bpe_vocab || 512})`
-      : info.alphabet === 'words'
-      ? `Words (${info.word_vocab || '?'} dict)`
-      : info.alphabet;
-  const stateLabel = info.neural
-    ? `${info.neural.num_layers}L+${info.neural.attention_layers}A (${info.neural.param_count.toLocaleString()} params)`
-    : `${info.num_states}`;
-  $('codec-status').innerHTML =
-    `<span>Active Codec <strong>#${info.handle}</strong></span>` +
-    `<span>${info.neural ? 'Context' : 'Order'}: <strong>${info.order}</strong></span>` +
-    `<span>Alphabet: <strong>${alphaLabel}</strong></span>` +
-    `<span>Strategy: <strong>${info.strategy}</strong></span>` +
-    (info.lz77
-      ? `<span>LZ77: <strong>win=${info.lz77.window_size}, min=${info.lz77.min_match}</strong></span>`
-      : '') +
-    `<span>Sort-Preserving: <strong>${info.sort_preserving ? 'Yes' : 'No'}</strong></span>` +
-    `<span>Framing: <strong>${info.framing}</strong></span>` +
-    `<span>${info.neural ? 'Neural' : 'States'}: <strong>${stateLabel}</strong></span>`;
-
-  const metrics = info.neural
-    ? [
-        [
-          'Architecture',
-          `${info.neural.num_layers} MLP + ${info.neural.attention_layers} Attn${
-            info.neural.attention_layers ? ` (${info.neural.num_heads}h)` : ''
-          }`,
-        ],
-        ['Context / Emb / Hid', `${info.neural.context_len} / ${info.neural.embed_dim} / ${info.neural.hidden_dim}`],
-        ['Activation', info.neural.activation.toUpperCase()],
-        ['Parameters', info.neural.param_count.toLocaleString()],
-        ['Train Loss', `${info.neural.final_train_loss.toFixed(3)} bits/sym`],
-        ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
-        ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
-        ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
-      ]
-    : [
-        ['States', info.num_states],
-        ['Markov Order', info.order],
-        ['Max Code Len', `${info.max_code_len} bits`],
-        ['Sort-Preserving', info.sort_preserving ? 'Yes' : 'No'],
-        ['.ecdc Size', `${info.serialized_bytes.toLocaleString()} B`],
-        ['Runtime Memory', `${info.memory_bytes.toLocaleString()} B`],
-      ];
-  if (info.alphabet === 'tokens' && info.bpe_vocab) {
-    metrics.splice(2, 0, ['BPE Vocab', `${info.bpe_vocab} tokens`]);
-  }
-  if (info.alphabet === 'words' && info.word_vocab) {
-    metrics.splice(2, 0, ['Word Dictionary', `${info.word_vocab.toLocaleString()} words`]);
-  }
-  if (info.lz77) {
-    metrics.push([
-      'LZ77 Window',
-      `${info.lz77.window_size.toLocaleString()} (min ${info.lz77.min_match}, max ${info.lz77.max_match}, ${info.lz77.lazy_match ? 'lazy' : 'greedy'})`,
-    ]);
-  }
-  renderMetrics($('inspect-metrics'), metrics);
-}
-
-const WORKBENCH_TABS = new Set(['train', 'codec', 'analyze', 'sort', 'bench', 'generate', 'classify', 'archive']);
-
-function setAppMode(mode, { updateHash = true } = {}) {
-  const isWorkbench = mode === 'workbench';
-  const selector = $('mode-selector');
-  const workbench = $('workbench-view');
-  const wbActions = $('workbench-header-actions');
-  if (selector) selector.hidden = isWorkbench;
-  if (workbench) workbench.hidden = !isWorkbench;
-  if (wbActions) wbActions.hidden = !isWorkbench;
-
-  $('nav-home')?.classList.toggle('active', !isWorkbench);
-  $('nav-workbench')?.classList.toggle('active', isWorkbench);
-
-  if (updateHash) {
-    const desiredHash = isWorkbench ? '#workbench' : '';
-    if (window.location.hash !== desiredHash) {
-      const nextUrl = window.location.pathname + window.location.search + desiredHash;
-      history.pushState({ mode }, '', nextUrl);
-    }
-  }
-}
-
-function resolveInitialMode() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('codec') || params.get('mode') === 'workbench') return 'workbench';
-  const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-  if (h === 'workbench' || WORKBENCH_TABS.has(h)) return 'workbench';
-  return 'home';
-}
-
-function setupModeNav() {
-  $('nav-home')?.addEventListener('click', () => setAppMode('home'));
-  $('nav-workbench')?.addEventListener('click', () => setAppMode('workbench'));
-  $('card-workbench')?.addEventListener('click', () => setAppMode('workbench'));
-  $('brand-home-link')?.addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    setAppMode('home');
+  bcEl.querySelectorAll('[data-crumb-node]').forEach((b) => {
+    b.addEventListener('click', () => selectTreeNode(Number(b.dataset.crumbNode)));
   });
 
-  const syncFromLocation = () => {
-    const mode = resolveInitialMode();
-    setAppMode(mode, { updateHash: false });
-    const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();
-    if (WORKBENCH_TABS.has(h)) {
-      const tabBtn = document.querySelector(`.tab-btn[data-tab="${h}"]`);
-      if (tabBtn) tabBtn.click();
-    }
-  };
-  window.addEventListener('hashchange', syncFromLocation);
-  window.addEventListener('popstate', syncFromLocation);
-  syncFromLocation();
+  titleEl.textContent = ts.getNodeLabel(node.id);
+  const bpb = node.codec?.bpb ?? node.bpb ?? node.mean_bpb ?? 0;
+  const isLeaf = !node.children || node.children.length === 0;
+  statsEl.innerHTML =
+    `<span class="stat-pill">${isLeaf ? 'Leaf' : 'Branch'} · depth ${node.depth ?? 0}</span>` +
+    `<span class="stat-pill">${formatCount(node.record_count ?? 0)} articles</span>` +
+    `<span class="stat-pill">${formatBytes(node.raw_bytes ?? 0)}</span>` +
+    `<span class="stat-pill" style="border-color:${bpbToColor(bpb)}">${bpb.toFixed(2)} bpb</span>`;
+
+  const words = (node.top_words || []).slice(0, 14);
+  wordsEl.innerHTML = words
+    .map((w) => `<span class="word-chip">${escHtml(typeof w === 'string' ? w : w.word)}</span>`)
+    .join('');
+
+  $('btn-node-seed-pos').disabled = !state.wikiSource;
+  $('btn-node-seed-neg').disabled = !state.wikiSource;
+  $('btn-node-load-codec').disabled = !ts.hasNodeModel(node.id);
 }
 
-function setupTabs() {
-  document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      $(`tab-${btn.dataset.tab}`).classList.add('active');
+function setExplorerTab(tab) {
+  state.expTab = tab;
+  document.querySelectorAll('[data-exp-tab]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.expTab === tab);
+  });
+  const isEmb = tab === 'embeddings';
+  $('exp-article-list').hidden = isEmb;
+  $('exp-pagination').hidden = isEmb || tab !== 'articles';
+  $('exp-filter-wrap').hidden = isEmb;
+  $('exp-embeddings-panel').hidden = !isEmb;
+
+  if (isEmb) {
+    embCtrl?.recompute();
+    setTimeout(() => embCtrl?.resize(), 30);
+  } else {
+    renderExplorerArticleList();
+  }
+  syncUrlHash();
+}
+
+async function renderExplorerArticleList() {
+  const listEl = $('exp-article-list');
+  const src = state.wikiSource;
+  const ts = state.treeStore;
+
+  if (!src) {
+    listEl.innerHTML = '<div class="empty-hint">Loading Wikipedia archive…</div>';
+    return;
+  }
+
+  let rows = []; // [{ article, bpb, idx }]
+  let totalCount = 0;
+
+  if (!ts?.tree) {
+    // Fallback without tree overlay: paginate index.json directly
+    totalCount = src.articles.length;
+    const start = state.expPage * PAGE_SIZE;
+    const end = Math.min(totalCount, start + PAGE_SIZE);
+    for (let i = start; i < end; i++) {
+      rows.push({ article: src.articles[i], bpb: null, idx: i });
+    }
+  } else {
+    const node = ts.getNode(state.selectedNodeId);
+    if (!node) return;
+
+    if (state.expTab === 'exemplars' || state.expTab === 'outliers') {
+      const items =
+        state.expTab === 'exemplars'
+          ? node.exemplar_line_ids || node.exemplars || []
+          : node.outlier_line_ids || node.outliers || [];
+      totalCount = items.length;
+      for (const item of items) {
+        const idx = typeof item === 'number' ? item : item.line_id;
+        const bpb = typeof item === 'object' ? item.bpb : ts.getBpbForArticleIndex(idx);
+        const art = ts.getArticleByIndex(idx);
+        if (art) rows.push({ article: art, bpb, idx });
+      }
+    } else {
+      totalCount = node.record_count ?? 0;
+      const startOffset = (node.member_start ?? 0) + state.expPage * PAGE_SIZE;
+      const count = Math.min(PAGE_SIZE, Math.max(0, totalCount - state.expPage * PAGE_SIZE));
+      const { lineIds, bpbs } = await ts.getMembers(startOffset, count);
+      for (let i = 0; i < lineIds.length; i++) {
+        const idx = lineIds[i];
+        const art = ts.getArticleByIndex(idx);
+        if (art) rows.push({ article: art, bpb: bpbs ? bpbs[i] : null, idx });
+      }
+    }
+  }
+
+  const filter = state.expPageFilter.trim().toLowerCase();
+  if (filter) {
+    rows = rows.filter((r) => r.article.title.toLowerCase().includes(filter));
+  }
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  $('page-info').textContent = `Page ${state.expPage + 1} / ${totalPages} (${totalCount.toLocaleString()} articles)`;
+  $('btn-prev-page').disabled = state.expPage <= 0;
+  $('btn-next-page').disabled = state.expPage + 1 >= totalPages;
+
+  if (!rows.length) {
+    listEl.innerHTML = '<div class="empty-hint">No articles match this view/filter.</div>';
+    return;
+  }
+
+  listEl.innerHTML = rows
+    .map((r, i) => {
+      const art = r.article;
+      const bpbStr = r.bpb != null ? ` · ${r.bpb.toFixed(2)} bpb` : '';
+      const szStr = art.sfxBytes ? fmtBytes(art.sfxBytes) : '';
+      const inPos = workshopCtrl?.hasArticle(art);
+      const inNeg = workshopCtrl?.hasNegative(art);
+      return `<div class="exp-art-row">
+        <div class="exp-art-main">
+          <a class="exp-art-title" data-open-idx="${i}">${escHtml(art.title)}</a>
+          <div class="exp-art-meta">${escHtml(szStr)}${escHtml(bpbStr)}${art.codecId ? ` · ${escHtml(art.codecId)}` : ''}</div>
+        </div>
+        <div class="exp-art-actions">
+          <button type="button" class="btn small ${inPos ? 'primary' : ''}" data-pos-idx="${i}">${inPos ? '✓ Pos' : '+ Pos'}</button>
+          <button type="button" class="btn small btn-neg ${inNeg ? 'active-neg' : ''}" data-neg-idx="${i}">${inNeg ? '✓ Neg' : '− Neg'}</button>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-open-idx]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openArticle(rows[Number(a.dataset.openIdx)].article);
+    });
+  });
+  listEl.querySelectorAll('[data-pos-idx]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const art = rows[Number(b.dataset.posIdx)].article;
+      workshopCtrl?.toggleArticle(art);
+      renderExplorerArticleList();
+    });
+  });
+  listEl.querySelectorAll('[data-neg-idx]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const art = rows[Number(b.dataset.negIdx)].article;
+      workshopCtrl?.toggleNegative(art);
+      renderExplorerArticleList();
     });
   });
 }
 
-async function handleTrain() {
-  if (!backend) return;
-  const corpusText = $('train-corpus').value;
-  if (!corpusText.length) {
-    toast('Corpus cannot be empty', true);
+// --- Article Reader ---
+
+function setArticleTab(tab) {
+  state.articleTab = tab;
+  $('btn-view-rendered').classList.toggle('active', tab === 'rendered');
+  $('btn-view-raw').classList.toggle('active', tab === 'raw');
+  $('btn-view-surprisal').classList.toggle('active', tab === 'surprisal');
+  $('btn-view-pareto').classList.toggle('active', tab === 'pareto');
+  $('btn-view-histogram').classList.toggle('active', tab === 'histogram');
+
+  const isDoc = tab === 'rendered' || tab === 'raw';
+  $('article-content-grid').hidden = !isDoc;
+  $('article-body').hidden = tab !== 'rendered';
+  $('article-raw').hidden = tab !== 'raw';
+  $('article-surprisal-panel').hidden = tab !== 'surprisal';
+  $('article-pareto-panel').hidden = tab !== 'pareto';
+  $('article-histogram-panel').hidden = tab !== 'histogram';
+
+  if (tab === 'surprisal') surprisalCtrl?.analyze();
+  if (tab === 'pareto') paretoCtrl?.render();
+  if (tab === 'histogram') histogramCtrl?.render();
+  syncUrlHash();
+}
+
+async function decodeArticlePayload(article) {
+  if (!state.wikiSource || !state.decoder) throw new Error('Archive not ready');
+  return state.decoder.decodeArticle(state.wikiSource, article);
+}
+
+async function openArticleByTitle(title, { tab = 'rendered' } = {}) {
+  if (!state.wikiSource) return;
+  const resolved = state.wikiSource.resolveTitle
+    ? state.wikiSource.resolveTitle(title)
+    : { article: state.wikiSource.findByTitle?.(title), redirectedFrom: null };
+  if (!resolved?.article) {
+    toast(`Article not found: "${title}"`, true);
     return;
   }
-  const strategy = $('opt-strategy').value;
-  const trainOpts = {
-    order: Number($('opt-order').value),
-    max_states: Number($('opt-max-states').value),
-    alphabet: $('opt-alphabet').value,
-    strategy,
-    framing: $('opt-framing').value,
-  };
-  if (strategy === 'neural') {
-    trainOpts.neural = {
-      num_layers: Number($('opt-nn-layers').value),
-      attention_layers: Number($('opt-nn-attention').value),
-      num_heads: Number($('opt-nn-heads').value),
-      context_len: Number($('opt-nn-context').value),
-      embed_dim: Number($('opt-nn-embed').value),
-      hidden_dim: Number($('opt-nn-hidden').value),
-      activation: $('opt-nn-activation').value,
-      epochs: Number($('opt-nn-epochs').value),
-      learning_rate: Number($('opt-nn-lr').value),
-      batch_size: Number($('opt-nn-batch').value),
-      weight_decay: Number($('opt-nn-wd').value),
-      seed: Number($('opt-nn-seed').value),
-    };
-  } else if ($('opt-lz77')?.value === 'on') {
-    trainOpts.lz77 = {
-      window_size: Number($('opt-lz77-window').value),
-      min_match: Number($('opt-lz77-min-match').value),
-      max_match: Number($('opt-lz77-max-match').value),
-      max_chain: Number($('opt-lz77-max-chain').value),
-      lazy_match: $('opt-lz77-lazy').value !== '0',
-    };
-  }
-  const btn = $('btn-train');
-  const prevText = btn.textContent;
-  if (strategy === 'neural') {
-    btn.disabled = true;
-    btn.textContent = 'Training Neural Network…';
-    await new Promise((r) => setTimeout(r, 20));
-  }
+  await openArticle(resolved.article, { redirectedFrom: resolved.redirectedFrom, tab });
+}
+
+async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } = {}) {
+  if (!article || !state.wikiSource) return;
+  setWorkspace('article');
+  $('article-empty').hidden = true;
+  $('article-view').hidden = false;
+  $('article-title').textContent = article.title;
+  $('article-telemetry').textContent = 'Decoding in WebAssembly…';
+
   try {
     const t0 = performance.now();
-    const info = await backend.train(textEnc.encode(corpusText), trainOpts);
-    const ms = performance.now() - t0;
-    updateCodecStatus(info);
-    if (info.neural) {
-      toast(
-        `Trained neural codec #${info.handle} (${info.neural.param_count.toLocaleString()} params, loss ${info.neural.final_train_loss.toFixed(3)} b/sym) in ${ms.toFixed(0)} ms`
-      );
+    const dec = await decodeArticlePayload(article);
+    const dt = performance.now() - t0;
+    const artIdx = state.articleIndexByPath.get(article.path);
+    const leafId = state.treeStore ? state.treeStore.getLeafIdForArticleIndex(artIdx) : -1;
+
+    state.currentArticle = {
+      article,
+      decodedBytes: dec.bytes,
+      sfxBytes: dec.sfxBytes ?? article.sfxBytes ?? 0,
+      codecPath: dec.codecPath || null,
+      codecId: dec.codecId || article.codecId || null,
+      leafId,
+    };
+
+    // Highlight leaf in sidebar & render Tree Breadcrumb
+    const bcEl = $('article-breadcrumb');
+    if (state.treeStore && leafId >= 0) {
+      const anc = state.treeStore.getAncestors(leafId);
+      bcEl.innerHTML = anc
+        .map(
+          (a, idx) =>
+            `<button type="button" class="crumb-btn" data-art-crumb="${a.id}">${escHtml(
+              a.id === 0 ? 'Root' : state.treeStore.getNodeLabel(a.id)
+            )}</button>${idx < anc.length - 1 ? '<span>&rsaquo;</span>' : ''}`
+        )
+        .join('');
+      bcEl.querySelectorAll('[data-art-crumb]').forEach((b) => {
+        b.addEventListener('click', () => selectTreeNode(Number(b.dataset.artCrumb), { switchView: true }));
+      });
+      state.selectedNodeId = leafId;
+      expandPathToNode(leafId);
+      renderTreeSidebar();
     } else {
-      toast(`Trained codec #${info.handle} (${info.num_states} states)`);
+      bcEl.innerHTML = '';
     }
+
+    const ratio = dec.sfxBytes > 0 ? dec.bytes.length / dec.sfxBytes : 0;
+    $('article-telemetry').textContent =
+      `${fmtBytes(dec.bytes.length)} raw · ${fmtBytes(dec.sfxBytes || article.sfxBytes || 0)} compressed` +
+      (ratio > 0 ? ` (${ratio.toFixed(2)}×)` : '') +
+      (state.currentArticle.codecId ? ` · codec: ${state.currentArticle.codecId}` : '') +
+      ` · ${dt.toFixed(1)} ms`;
+
+    const redirEl = $('redirect-banner');
+    if (redirectedFrom) {
+      redirEl.textContent = `Redirected from "${redirectedFrom}"`;
+      redirEl.hidden = false;
+    } else {
+      redirEl.hidden = true;
+    }
+
+    const rawText = textDec.decode(dec.bytes);
+    $('article-raw').textContent = rawText;
+
+    const parsed = wikitextToMarkdown(rawText);
+    const bodyEl = $('article-body');
+    bodyEl.innerHTML = renderMarkdownToHtml(parsed.markdown);
+    bodyEl.querySelectorAll('a[href^="#"]').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const target = decodeURIComponent(a.getAttribute('href').slice(1)).replace(/_/g, ' ');
+        openArticleByTitle(target);
+      });
+    });
+
+    const ibEl = $('article-infobox');
+    if (parsed.infobox && parsed.infobox.length) {
+      ibEl.innerHTML =
+        `<h3>${escHtml(article.title)}</h3><table>` +
+        parsed.infobox.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('') +
+        `</table>`;
+      ibEl.hidden = false;
+    } else {
+      ibEl.hidden = true;
+    }
+
+    const catEl = $('article-categories');
+    if (parsed.categories && parsed.categories.length) {
+      catEl.innerHTML =
+        `<strong>Categories:</strong> ` +
+        parsed.categories.map((c) => `<span class="stat-pill">${escHtml(c)}</span>`).join(' ');
+      catEl.hidden = false;
+    } else {
+      catEl.hidden = true;
+    }
+
+    const artAnalysisPayload = {
+      key: article.path,
+      title: article.title,
+      bytes: dec.bytes,
+      leafId,
+      archiveCodecPath: state.currentArticle.codecPath,
+      archiveCodecId: state.currentArticle.codecId,
+    };
+    surprisalCtrl?.setArticle(artAnalysisPayload);
+    paretoCtrl?.setArticle(artAnalysisPayload);
+    histogramCtrl?.setArticle(artAnalysisPayload);
+
+    syncBasketBadges();
+    setArticleTab(tab);
   } catch (err) {
-    toast(err.message, true);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = prevText;
+    $('article-telemetry').textContent = `Decode error: ${err.message}`;
+    toast(`Failed to decode "${article.title}": ${err.message}`, true);
   }
 }
 
-async function handleEncode() {
-  if (!activeCodec) return toast('Train or import a codec first', true);
-  const text = $('codec-plaintext').value;
-  const bytes = textEnc.encode(text);
-  const useEos = activeCodec.framing === 'eos_delimited';
+// --- Source Loading (Wiki Archive + Tree Overlay) ---
+
+async function activateWikiSource(newSource, { treeFolder = null, silentOnMissing = false } = {}) {
   try {
-    const { bytes: enc, symbolCount, elapsedMs } = await backend.encode(activeCodec.handle, bytes, useEos);
-    lastEncodedBytes = enc;
-    lastPlainLen =
-      symbolCount ?? (activeCodec.alphabet === 'utf8' ? Array.from(text).length : bytes.length);
-    renderEncodedDisplay();
-    const ratio = enc.length > 0 ? (bytes.length / enc.length).toFixed(2) : '—';
-    const summary = [
-      ['Input Size', `${bytes.length} B`],
-      ['Encoded Size', `${enc.length} B`],
-      ['Ratio', `${ratio}x`],
-      ['Latency', `${elapsedMs.toFixed(3)} ms`],
-    ];
-    if (activeCodec.alphabet === 'tokens') {
-      summary.splice(1, 0, ['BPE Tokens', `${lastPlainLen} tok`]);
-    } else if (activeCodec.alphabet === 'words') {
-      summary.splice(1, 0, ['Word Tokens', `${lastPlainLen} words`]);
+    showProgress(`Opening ${newSource.label}…`, 0.1);
+    const info = await newSource.open(({ scanned, offset, totalSize }) => {
+      const pct = totalSize > 0 ? offset / totalSize : 0.6;
+      showProgress(`Indexing ${newSource.label}: ${scanned.toLocaleString()} entries…`, pct);
+    });
+    state.wikiSource = newSource;
+    state.decoder.clearCache();
+    if (typeof newSource.loadCompressedRedirects === 'function') {
+      info.redirectCount = await newSource.loadCompressedRedirects(state.decoder);
     }
-    renderMetrics($('encode-summary'), summary);
-    await handleEncodeHistogram(true);
+
+    state.articleIndexByPath.clear();
+    for (let i = 0; i < newSource.articles.length; i++) {
+      state.articleIndexByPath.set(newSource.articles[i].path, i);
+    }
+
+    $('search-input').disabled = !newSource.articles.length;
+    $('btn-random').disabled = !newSource.articles.length;
+    $('source-badge').textContent = `${info.articleCount.toLocaleString()} articles`;
+    $('source-badge').hidden = false;
+    $('source-info').innerHTML =
+      `<strong>${escHtml(newSource.label)}</strong><br/>` +
+      `${info.articleCount.toLocaleString()} articles · ${info.codecCount} codecs` +
+      (info.redirectCount ? ` · ${info.redirectCount.toLocaleString()} redirects` : '');
+
+    workshopCtrl?.resetForNewSource();
+
+    // Attempt to load Tree Overlay automatically
+    if (treeFolder) {
+      await activateTreeOverlay(treeFolder);
+    } else if (newSource.kind === 'url') {
+      const treeUrl = newSource.baseUrl.replace(/\/+$/, '') + '/tree';
+      await activateTreeOverlay(new HttpTreeFolder(treeUrl), { silent: true });
+    } else {
+      state.treeStore = null;
+      renderTreeSidebar();
+      renderExplorerNodeHeader();
+      renderExplorerArticleList();
+    }
+
+    hideProgress();
+    toast(`Loaded ${info.articleCount.toLocaleString()} Wikipedia articles`);
   } catch (err) {
-    toast(err.message, true);
+    hideProgress();
+    if (!silentOnMissing) toast(`Archive load failed: ${err.message}`, true);
+    log.warn('Archive load failed', { error: err.message });
   }
 }
 
-async function handleEncodeHistogram(silent = false) {
-  if (!activeCodec) {
-    if (!silent) toast('Train or import a codec first', true);
+async function activateTreeOverlay(folder, { silent = false } = {}) {
+  try {
+    const store = new WikiTreeStore(folder, () => state.wikiSource);
+    const summary = await store.open();
+    state.treeStore = store;
+    state.selectedNodeId = 0;
+    state.expandedSet = new Set([0]);
+    state.expPage = 0;
+
+    // Populate embedding selector
+    embCtrl.setSources(new Map(store.embeddings));
+    syncEmbSourceSelect();
+
+    $('source-badge').textContent = `${summary.articleCount.toLocaleString()} articles · ${summary.leafCount} clusters`;
+    renderTreeSidebar();
+    renderExplorerNodeHeader();
+    renderExplorerArticleList();
+    if (!silent) {
+      toast(`Loaded Wikipedia tree (${summary.leafCount} leaves, ${summary.embeddingCount} embeddings, ${summary.modelCount} node codecs)`);
+    }
+  } catch (err) {
+    state.treeStore = null;
+    renderTreeSidebar();
+    renderExplorerNodeHeader();
+    renderExplorerArticleList();
+    if (!silent) toast(`Tree overlay failed: ${err.message}`, true);
+    log.info('No tree overlay found at default path', { error: err.message });
+  }
+}
+
+function syncEmbSourceSelect() {
+  const sel = $('emb-source-select');
+  sel.innerHTML = '';
+  if (!embCtrl?.sources.size) {
+    sel.innerHTML = '<option value="">No .ltemb loaded</option>';
     return;
   }
-  const text = $('codec-plaintext').value;
-  const bytes = textEnc.encode(text);
-  const format = $('histogram-format').value;
-  try {
-    const { content, elapsedMs } = await backend.encodeHistogram(activeCodec.handle, bytes, format);
-    lastHistogramContent = content;
-    lastHistogramFormat = format;
-    $('btn-copy-histogram').disabled = false;
-    $('btn-download-histogram').disabled = false;
-
-    const container = $('histogram-output');
-    if (format === 'svg') {
-      container.innerHTML = `<div class="histogram-svg">${content}</div>`;
-    } else if (format === 'json') {
-      const pre = document.createElement('pre');
-      pre.className = 'histogram-pre';
-      try {
-        pre.textContent = JSON.stringify(JSON.parse(content), null, 2);
-      } catch {
-        pre.textContent = content;
-      }
-      container.innerHTML = '';
-      container.appendChild(pre);
-    } else {
-      const pre = document.createElement('pre');
-      pre.className = 'histogram-pre';
-      pre.textContent = content;
-      container.innerHTML = '';
-      container.appendChild(pre);
-    }
-
-    if (!silent) {
-      toast(`Generated ${format.toUpperCase()} histogram in ${elapsedMs.toFixed(3)} ms`);
-    }
-  } catch (err) {
-    toast(err.message, true);
+  for (const key of embCtrl.sources.keys()) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = key;
+    if (key === embCtrl.activeSourceKey) opt.selected = true;
+    sel.appendChild(opt);
   }
 }
 
-async function handleDecode() {
-  if (!activeCodec || !lastEncodedBytes) {
-    return toast('Encode something first', true);
-  }
-  const useEos = activeCodec.framing === 'eos_delimited';
-  try {
-    const { bytes: dec, elapsedMs } = await backend.decode(
-      activeCodec.handle,
-      lastEncodedBytes,
-      lastPlainLen,
-      useEos
-    );
-    const text = textDec.decode(dec);
-    $('decoded-output').textContent = text;
-    toast(`Decoded ${dec.length} bytes in ${elapsedMs.toFixed(3)} ms`);
-  } catch (err) {
-    toast(err.message, true);
-  }
-}
+// --- Search ---
 
-async function handleAnalyze() {
-  if (!activeCodec) return toast('Train or import a codec first', true);
-  const text = $('analyze-input').value;
-  try {
-    const res = await backend.analyze(activeCodec.handle, textEnc.encode(text));
-    renderMetrics($('analyze-metrics'), [
-      ['Symbols', res.symbol_count],
-      ['Bits / Symbol', res.bits_per_symbol.toFixed(3)],
-      ['Empirical H0', `${res.empirical_h0.toFixed(3)} b`],
-      [`Empirical H${activeCodec.order}`, `${res.empirical_h_order.toFixed(3)} b`],
-      ['Redundancy', `${res.redundancy_bits >= 0 ? '+' : ''}${res.redundancy_bits.toFixed(3)} b`],
-      ['Compression', `${res.compression_ratio.toFixed(2)}x`],
-    ]);
+function bindSearch() {
+  const input = $('search-input');
+  const drop = $('search-results');
 
-    const hm = $('surprisal-heatmap');
-    const maxB = Math.max(res.max_bits || 8, 8);
-    hm.innerHTML = '';
-    for (const e of res.surprisal) {
-      const span = document.createElement('span');
-      span.className = 'hm-tok';
-      const t = Math.min(1, Math.max(0, e.b / maxB));
-      // Cool teal (low bits) -> warm amber -> hot crimson (high surprisal)
-      const hue = Math.round(175 * (1 - t));
-      span.style.background = `hsla(${hue}, 82%, 45%, 0.28)`;
-      span.style.borderBottom = `2px solid hsla(${hue}, 85%, 58%, 0.8)`;
-      let ch = '';
-      if (typeof e.t === 'string') {
-        ch = e.t.replace(/\n/g, '↵').replace(/\r/g, '␍').replace(/\t/g, '⇥');
-        if (!ch.length) ch = `[${e.s}]`;
-      } else if (activeCodec.alphabet === 'utf8') {
-        ch = String.fromCodePoint(e.s);
-      } else {
-        ch = e.s >= 32 && e.s < 127 ? String.fromCharCode(e.s) : `\\x${e.s.toString(16).padStart(2, '0')}`;
-      }
-      span.textContent = ch;
-      span.title =
-        typeof e.t === 'string'
-          ? e.oov === true
-            ? `idx=${e.i} [OOV escape] (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
-            : `idx=${e.i} tok=${e.s} (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
-          : `idx=${e.i} sym=${e.s} state=${e.st} cost=${e.b} bits`;
-      hm.appendChild(span);
+  const renderHits = () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q || !state.wikiSource) {
+      drop.hidden = true;
+      return;
     }
-  } catch (err) {
-    toast(err.message, true);
-  }
-}
-
-async function handleSortCheck() {
-  if (!activeCodec) return toast('Train or import a codec first', true);
-  try {
-    const res = await backend.sortCheck(activeCodec.handle, $('sort-keys').value);
-    const banner = $('sort-banner');
-    if (res.preserved) {
-      banner.innerHTML =
-        `<div class="banner ok">PASS — Exact lexicographical order preserved across all ${res.items.length} keys.</div>`;
-    } else {
-      const hint = !res.sort_preserving_strategy
-        ? ' (Switch strategy to Garsia-Wachs, Gilbert-Moore, Arithmetic, or Range for sort-preservation.)'
-        : !res.eos_framing
-        ? ' (Enable EOS-Delimited framing for variable-length prefix pairs.)'
-        : '';
-      banner.innerHTML =
-        `<div class="banner fail">FAIL — Encoded byte order differs from original key order.${hint}</div>`;
+    const arts = state.wikiSource.articles;
+    const prefix = [];
+    const sub = [];
+    for (let i = 0; i < arts.length && prefix.length + sub.length < 30; i++) {
+      const lower = arts[i].title.toLowerCase();
+      if (lower.startsWith(q)) prefix.push({ art: arts[i], idx: i });
+      else if (lower.includes(q)) sub.push({ art: arts[i], idx: i });
     }
-
-    const tbody = $('sort-table-body');
-    tbody.innerHTML = res.items
-      .map(
-        (it) =>
-          `<tr>` +
-          `<td>${it.key.replace(/</g, '&lt;')}</td>` +
-          `<td style="color:var(--accent)">${it.hex}</td>` +
-          `<td style="color:var(--accent)">${it.sorted_base64 ?? ''}</td>` +
-          `<td>${it.bytes}</td>` +
-          `<td>${it.orig_rank}</td>` +
-          `<td style="color:${it.orig_rank === it.enc_rank ? 'var(--green)' : 'var(--red)'}">${it.enc_rank}</td>` +
-          `</tr>`
-      )
+    const hits = [...prefix, ...sub].slice(0, 20);
+    if (!hits.length) {
+      drop.innerHTML = '<div class="search-item muted">No matching articles</div>';
+      drop.hidden = false;
+      return;
+    }
+    drop.innerHTML = hits
+      .map((h, i) => {
+        const leafId = state.treeStore ? state.treeStore.getLeafIdForArticleIndex(h.idx) : -1;
+        const clusterBadge =
+          leafId >= 0
+            ? `<button type="button" class="crumb-btn" data-hit-leaf="${leafId}">${escHtml(state.treeStore.getNodeLabel(leafId))}</button>`
+            : '';
+        return `<div class="search-item" data-hit-idx="${i}">
+          <span>${escHtml(h.art.title)}</span>
+          <span style="display:flex;gap:6px;align-items:center">${clusterBadge}</span>
+        </div>`;
+      })
       .join('');
-  } catch (err) {
-    toast(err.message, true);
-  }
+    drop.hidden = false;
+
+    drop.querySelectorAll('[data-hit-leaf]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        drop.hidden = true;
+        selectTreeNode(Number(b.dataset.hitLeaf), { switchView: true });
+      });
+    });
+    drop.querySelectorAll('[data-hit-idx]').forEach((row) => {
+      row.addEventListener('click', () => {
+        drop.hidden = true;
+        openArticle(hits[Number(row.dataset.hitIdx)].art);
+      });
+    });
+  };
+
+  input.addEventListener('input', renderHits);
+  input.addEventListener('focus', renderHits);
+  document.addEventListener('click', (e) => {
+    if (!drop.contains(e.target) && e.target !== input) drop.hidden = true;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
 }
 
-async function handleBench() {
-  if (!activeCodec) return toast('Train or import a codec first', true);
-  const corpusBytes = textEnc.encode($('train-corpus').value);
-  const iters = Math.max(1, Number($('bench-iters').value) || 100);
-  const useEos = activeCodec.framing === 'eos_delimited';
-  try {
-    const res = await backend.bench(activeCodec.handle, corpusBytes, iters, useEos);
-    renderMetrics($('bench-metrics'), [
-      ['Backend', backend.mode === 'native' ? 'Native Rust' : 'WASM'],
-      ['Encode Speed', `${res.encode_mb_s.toFixed(2)} MB/s`],
-      ['Decode Speed', `${res.decode_mb_s.toFixed(2)} MB/s`],
-      ['Compression', `${res.ratio.toFixed(2)}x`],
-      ['Raw -> Encoded', `${res.raw_bytes} -> ${res.encoded_bytes} B`],
-    ]);
-  } catch (err) {
-    toast(err.message, true);
-  }
-}
+// --- Bootstrap ---
 
 async function boot() {
-  setupTabs();
-  setupModeNav();
-  $('train-corpus').value = PRESETS.english;
+  try {
+    state.backend = await connectBackend();
+    state.wasm = state.backend.mode === 'wasm' ? state.backend : await WasmBackend.init('./ecdc.wasm');
+    const badge = $('backend-badge');
+    badge.textContent = state.backend.mode === 'native' ? 'Native + WASM' : 'WASM';
+    badge.classList.add('ready');
+  } catch (err) {
+    $('backend-badge').textContent = 'WASM Error';
+    toast(err.message, true);
+    return;
+  }
 
-  document.querySelectorAll('[data-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.preset;
-      $('train-corpus').value = PRESETS[key];
-      if (key === 'utf8') $('opt-alphabet').value = 'utf8';
-      else $('opt-alphabet').value = 'bytes';
-    });
+  state.decoder = new WasmSfxDecoder(state.wasm);
+  state.codecStore = new ActiveCodecStore({ backend: state.backend, wasm: state.wasm });
+  state.codecStore.onChange(() => syncActiveCodecUi());
+
+  state.library = new CodecLibraryManager(state.wasm);
+  state.library.ensureCatalog().then(() => {
+    const entries = state.library.codecs || [];
+    if (!entries.length) return;
+    const sel = $('prebuilt-codec-select');
+    sel.hidden = false;
+    for (const e of entries.slice(0, 80)) {
+      const opt = document.createElement('option');
+      opt.value = e.id;
+      opt.textContent = e.name || e.id;
+      sel.appendChild(opt);
+    }
+  }).catch(() => {});
+
+  // Embeddings controller
+  embCtrl = new EmbeddingsViewController({
+    canvas: $('emb-canvas'),
+    tooltipEl: $('emb-tooltip'),
+    legendEl: $('emb-legend'),
+    statusEl: $('emb-status'),
+    probeEl: $('emb-probe'),
+    inspectorEl: $('emb-inspector'),
+    getTree: () => state.treeStore?.tree || null,
+    getSelectedNode: () => state.treeStore?.getNode(state.selectedNodeId) || null,
+    getMapCache: () => state.treeStore,
+    getDataReader: () => state.treeStore,
+    getArticleLabel: (lineId) => state.treeStore?.getArticleByIndex(lineId)?.title || `Article #${lineId}`,
+    onOpenArticle: (art) => openArticle(art),
+    onAddBasket: (art, isNeg) => {
+      if (isNeg) workshopCtrl?.addNegative(art);
+      else workshopCtrl?.addArticle(art);
+      toast(`Added "${art.title}" to ${isNeg ? 'Negative' : 'Positive'} basket`);
+    },
   });
 
-  $('opt-alphabet').addEventListener('change', () => {
-    if ($('opt-alphabet').value === 'words' && Number($('opt-order').value) > 1) {
-      $('opt-order').value = '0';
+  // Article inspection controllers
+  surprisalCtrl = new ArticleSurprisalController({
+    rootEl: $('article-surprisal-panel'),
+    wasm: state.wasm,
+    codecStore: state.codecStore,
+    getTreeStore: () => state.treeStore,
+    getArchiveSource: () => state.wikiSource,
+    loadArchiveCodec: (path) => state.decoder.loadArchiveCodec(state.wikiSource, path),
+  });
+
+  paretoCtrl = new ArticleParetoController({
+    rootEl: $('article-pareto-panel'),
+    library: state.library,
+    wasm: state.wasm,
+    getCustomCodec: () => state.codecStore.getActive(),
+    getArchiveCodecs: () => state.wikiSource?.getCodecList?.() || [],
+    loadArchiveCodec: (path) => state.decoder.loadArchiveCodec(state.wikiSource, path),
+  });
+
+  histogramCtrl = new ArticleHistogramController({
+    rootEl: $('article-histogram-panel'),
+    library: state.library,
+    wasm: state.wasm,
+    getParetoTopIds: () => paretoCtrl?.getTopCodecIds?.() || [],
+    getCustomCodec: () => state.codecStore.getActive(),
+    getArchiveCodecs: () => state.wikiSource?.getCodecList?.() || [],
+    loadArchiveCodec: (path) => state.decoder.loadArchiveCodec(state.wikiSource, path),
+  });
+
+  // Custom Codec Workshop
+  workshopCtrl = new CustomCodecWorkshop({
+    rootEl: $('custom-codec-view'),
+    wasm: state.wasm,
+    decoder: state.decoder,
+    getSource: () => state.wikiSource,
+    onOpenArticle: (art) => openArticle(art),
+    onBasketChanged: () => syncBasketBadges(),
+    onCodecChanged: (codec) => {
+      if (codec) {
+        state.codecStore.setActive({
+          handle: codec.handle,
+          id: codec.id,
+          name: codec.name,
+          source: 'custom',
+          info: codec.info,
+          ecdcBytes: codec.ecdcBytes || null,
+          generation: codec.generation,
+          ownedByStore: false,
+        });
+      }
+      syncBasketBadges();
+    },
+    onNegativeCodecChanged: (neg) => {
+      state.codecStore.setNegative(neg ? { handle: neg.handle, name: neg.name, info: neg.info } : null);
+    },
+    onOpenTestBench: () => setWorkspace('bench'),
+    onSeedFromTreeNode: async (isSiblingNeg) => {
+      if (!state.treeStore) return toast('Load a Wikipedia tree overlay first.', true);
+      const targetNode = isSiblingNeg
+        ? state.treeStore.getSiblingNode(state.selectedNodeId) || state.treeStore.getNode(state.selectedNodeId)
+        : state.treeStore.getNode(state.selectedNodeId);
+      if (!targetNode) return;
+      const samples = await state.treeStore.getNodeSampleArticles(targetNode.id, 12);
+      for (const art of samples) {
+        if (isSiblingNeg) workshopCtrl.addNegative(art);
+        else workshopCtrl.addArticle(art);
+      }
+      toast(`Seeded ${samples.length} articles from ${state.treeStore.getNodeLabel(targetNode.id)} into ${isSiblingNeg ? 'Negative' : 'Positive'} basket`);
+    },
+    renderMarkdown: renderMarkdownToHtml,
+    toast: (m) => toast(m),
+  });
+  workshopCtrl.setBackButtonHandler(() => setWorkspace('article'));
+
+  // Codec Test Bench
+  benchCtrl = new BenchController({
+    rootEl: $('bench-view'),
+    backend: state.backend,
+    wasm: state.wasm,
+    codecStore: state.codecStore,
+    getTreeStore: () => state.treeStore,
+    getCurrentArticle: () => state.currentArticle,
+    getSelectedNodeId: () => state.selectedNodeId,
+    getBasketArticles: () => [...(workshopCtrl?.basket?.values() || [])],
+    decodeArticle: (art) => decodeArticlePayload(art),
+    onSelectTreeNode: (nid) => selectTreeNode(nid, { switchView: true }),
+    toast,
+  });
+
+  bindUiEvents();
+  bindSearch();
+  initAboutAndPwa();
+
+  // Auto-load default exploded Wikipedia archive + tree overlay
+  await activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), { silentOnMissing: true });
+  applyHashFromUrl();
+  window.addEventListener('hashchange', () => applyHashFromUrl());
+}
+
+function bindUiEvents() {
+  // Workspace nav
+  document.querySelectorAll('[data-ws]').forEach((btn) => {
+    btn.addEventListener('click', () => setWorkspace(btn.dataset.ws));
+  });
+
+  // Sidebar toggle & controls
+  $('btn-toggle-sidebar').addEventListener('click', () => {
+    $('studio-shell').classList.toggle('sidebar-collapsed');
+    setTimeout(() => embCtrl?.resize(), 50);
+  });
+  $('btn-viz-tree').addEventListener('click', () => {
+    state.vizMode = 'tree';
+    $('btn-viz-tree').classList.add('active');
+    $('btn-viz-icicle').classList.remove('active');
+    $('icicle-controls').hidden = true;
+    renderTreeSidebar();
+  });
+  $('btn-viz-icicle').addEventListener('click', () => {
+    state.vizMode = 'icicle';
+    $('btn-viz-icicle').classList.add('active');
+    $('btn-viz-tree').classList.remove('active');
+    $('icicle-controls').hidden = false;
+    renderTreeSidebar();
+  });
+  $('icicle-size-select').addEventListener('change', (e) => {
+    state.icicleSizeBy = e.target.value;
+    renderTreeSidebar();
+  });
+  $('tree-filter-input').addEventListener('input', (e) => {
+    state.treeFilter = e.target.value;
+    renderTreeSidebar();
+  });
+
+  // Explorer tabs & pagination
+  document.querySelectorAll('[data-exp-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setExplorerTab(btn.dataset.expTab));
+  });
+  $('exp-page-filter').addEventListener('input', (e) => {
+    state.expPageFilter = e.target.value;
+    renderExplorerArticleList();
+  });
+  $('btn-prev-page').addEventListener('click', () => {
+    if (state.expPage > 0) {
+      state.expPage--;
+      renderExplorerArticleList();
     }
   });
-
-  $('btn-train').addEventListener('click', handleTrain);
-  $('btn-encode').addEventListener('click', handleEncode);
-  $('encoded-format')?.addEventListener('change', renderEncodedDisplay);
-  $('btn-encode-histogram').addEventListener('click', () => handleEncodeHistogram(false));
-  $('histogram-format').addEventListener('change', () => {
-    if (activeCodec && lastHistogramContent !== null) {
-      handleEncodeHistogram(true);
-    }
+  $('btn-next-page').addEventListener('click', () => {
+    state.expPage++;
+    renderExplorerArticleList();
   });
-  $('btn-copy-histogram').addEventListener('click', async () => {
-    if (lastHistogramContent === null) return;
+
+  // Node quick actions
+  $('btn-node-seed-pos').addEventListener('click', async () => {
+    if (!state.treeStore) return;
+    const samples = await state.treeStore.getNodeSampleArticles(state.selectedNodeId, 12);
+    for (const art of samples) workshopCtrl.addArticle(art);
+    toast(`Added ${samples.length} exemplars from #${state.selectedNodeId} to Positive basket`);
+  });
+  $('btn-node-seed-neg').addEventListener('click', async () => {
+    if (!state.treeStore) return;
+    const samples = await state.treeStore.getNodeSampleArticles(state.selectedNodeId, 12);
+    for (const art of samples) workshopCtrl.addNegative(art);
+    toast(`Added ${samples.length} exemplars from #${state.selectedNodeId} to Negative basket`);
+  });
+  $('btn-node-load-codec').addEventListener('click', async () => {
+    if (!state.treeStore) return;
     try {
-      await navigator.clipboard.writeText(lastHistogramContent);
-      toast(`Copied ${lastHistogramFormat.toUpperCase()} histogram to clipboard`);
-    } catch {
-      toast('Clipboard copy failed', true);
-    }
-  });
-  $('btn-download-histogram').addEventListener('click', () => {
-    if (lastHistogramContent === null) return;
-    const mime =
-      lastHistogramFormat === 'svg'
-        ? 'image/svg+xml;charset=utf-8'
-        : lastHistogramFormat === 'json'
-        ? 'application/json;charset=utf-8'
-        : 'text/plain;charset=utf-8';
-    const blob = new Blob([lastHistogramContent], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bit-length-histogram.${lastHistogramFormat}`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast(`Downloaded bit-length-histogram.${lastHistogramFormat}`);
-  });
-  $('btn-decode').addEventListener('click', handleDecode);
-  $('btn-roundtrip').addEventListener('click', async () => {
-    await handleEncode();
-    await handleDecode();
-  });
-  $('btn-analyze').addEventListener('click', handleAnalyze);
-  $('btn-sort-check').addEventListener('click', handleSortCheck);
-  $('btn-bench').addEventListener('click', handleBench);
-
-  async function handleGenerate() {
-    if (!activeCodec || !backend) return toast('Train or import a codec first', true);
-    const symbols = Math.max(1, Math.min(8192, Number($('gen-symbols').value) || 256));
-    const seed = Math.max(0, Number($('gen-seed').value) || 0);
-    const stopOnEos = $('gen-stop-eos').value === '1';
-    const source = $('gen-source').value;
-    let randomBytes = null;
-    if (source === 'crypto' && globalThis.crypto?.getRandomValues) {
-      randomBytes = new Uint8Array(Math.max(256, symbols * 4 + 128));
-      globalThis.crypto.getRandomValues(randomBytes);
-    }
-    try {
-      const res = await backend.generate(activeCodec.handle, {
-        symbols,
-        seed,
-        stopOnEos,
-        randomBytes,
-      });
-      lastGeneratedText = res.text || '';
-      $('btn-copy-generated').disabled = !lastGeneratedText.length;
-      $('gen-output').textContent = lastGeneratedText || '(empty)';
-      const spacedHex = (res.hex_bits || '').replace(/(.{2})/g, '$1 ').trim();
-      $('gen-hex').textContent = spacedHex || '—';
-      const avgBits = res.symbols > 0 ? (res.bits_consumed / res.symbols).toFixed(2) : '—';
-      renderMetrics($('gen-metrics'), [
-        ['Symbols', res.symbols],
-        ['Output Bytes', `${res.bytes} B`],
-        ['Random Bits Used', `${res.bits_consumed} b`],
-        ['Avg Bits / Sym', `${avgBits} b`],
-        ['Hit EOS', res.hit_eos ? 'Yes' : 'No'],
-        ['Latency', `${(res.elapsedMs ?? 0).toFixed(3)} ms`],
-      ]);
+      const entry = await state.codecStore.activateTreeNodeCodec(state.treeStore, state.selectedNodeId);
+      toast(`Loaded Tree Node Codec: ${entry.name}`);
     } catch (err) {
       toast(err.message, true);
     }
-  }
-
-  $('btn-generate').addEventListener('click', handleGenerate);
-  $('btn-generate-random').addEventListener('click', () => {
-    const nextSeed = Math.floor(Math.random() * 0xffffffff);
-    $('gen-seed').value = String(nextSeed);
-    $('gen-source').value = 'seed';
-    handleGenerate();
   });
-  $('btn-copy-generated').addEventListener('click', async () => {
-    if (!lastGeneratedText) return;
+
+  // Embeddings toolbar
+  $('emb-source-select').addEventListener('change', (e) => {
+    embCtrl.activeSourceKey = e.target.value;
+    embCtrl.recompute();
+  });
+  $('btn-load-ltemb').addEventListener('click', () => $('ltemb-file-input').click());
+  $('ltemb-file-input').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
     try {
-      await navigator.clipboard.writeText(lastGeneratedText);
-      toast('Copied generated output to clipboard');
-    } catch {
-      toast('Clipboard write failed', true);
+      const reader = new LtembReader({
+        async readRange(off, len) {
+          return new Uint8Array(await f.slice(off, Math.min(f.size, off + len)).arrayBuffer());
+        },
+      });
+      await reader.open();
+      embCtrl.addSource(f.name, reader);
+      syncEmbSourceSelect();
+      embCtrl.recompute();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      e.target.value = '';
     }
   });
+  $('btn-emb-pca').addEventListener('click', () => {
+    embCtrl.method = 'pca';
+    $('btn-emb-pca').classList.add('active');
+    $('btn-emb-tsne').classList.remove('active');
+    $('emb-pca-axes').hidden = false;
+    $('emb-perp-select').hidden = true;
+    $('btn-emb-pause').hidden = true;
+    embCtrl.recompute();
+  });
+  $('btn-emb-tsne').addEventListener('click', () => {
+    embCtrl.method = 'tsne';
+    $('btn-emb-tsne').classList.add('active');
+    $('btn-emb-pca').classList.remove('active');
+    $('emb-pca-axes').hidden = true;
+    $('emb-perp-select').hidden = false;
+    $('btn-emb-pause').hidden = false;
+    embCtrl.recompute();
+  });
+  $('emb-preprocess-select').addEventListener('change', (e) => { embCtrl.preprocess = e.target.value; embCtrl.recompute(); });
+  $('emb-scope-select').addEventListener('change', (e) => { embCtrl.scope = e.target.value; embCtrl.recompute(); });
+  $('emb-color-select').addEventListener('change', (e) => { embCtrl.colorBy = e.target.value; embCtrl.recompute(); });
+  $('emb-sample-select').addEventListener('change', (e) => { embCtrl.sampleSize = Number(e.target.value); embCtrl.recompute(); });
+  $('emb-pca-axes').addEventListener('change', (e) => { embCtrl.pcaAxes = e.target.value.split(',').map(Number); embCtrl.recompute(); });
+  $('emb-perp-select').addEventListener('change', (e) => { embCtrl.perplexity = Number(e.target.value); embCtrl.recompute(); });
+  $('btn-emb-pause').addEventListener('click', () => {
+    embCtrl.paused = !embCtrl.paused;
+    $('btn-emb-pause').textContent = embCtrl.paused ? 'Resume' : 'Pause';
+  });
+  $('btn-emb-rotate').addEventListener('click', () => {
+    const active = embCtrl.toggleAutoRotate();
+    $('btn-emb-rotate').classList.toggle('primary', active);
+  });
+  $('btn-emb-reset').addEventListener('click', () => embCtrl.resetView());
+  $('emb-loadings-toggle').addEventListener('change', (e) => {
+    embCtrl.showLoadings = e.target.checked;
+    embCtrl.draw();
+  });
 
-  $('btn-load-corpus-file').addEventListener('click', () => $('corpus-file-input').click());
-  $('corpus-file-input').addEventListener('change', async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    $('train-corpus').value = await file.text();
-    toast(`Loaded ${file.name} (${file.size} bytes)`);
+  // Article Reader buttons
+  $('btn-view-rendered').addEventListener('click', () => setArticleTab('rendered'));
+  $('btn-view-raw').addEventListener('click', () => setArticleTab('raw'));
+  $('btn-view-surprisal').addEventListener('click', () => setArticleTab('surprisal'));
+  $('btn-view-pareto').addEventListener('click', () => setArticleTab('pareto'));
+  $('btn-view-histogram').addEventListener('click', () => setArticleTab('histogram'));
+  $('btn-article-basket').addEventListener('click', () => {
+    if (state.currentArticle) workshopCtrl.toggleArticle(state.currentArticle.article);
+  });
+  $('btn-article-negative').addEventListener('click', () => {
+    if (state.currentArticle) workshopCtrl.toggleNegative(state.currentArticle.article);
+  });
+  $('btn-article-to-bench').addEventListener('click', () => setWorkspace('bench'));
+
+  const openRandom = () => {
+    if (!state.wikiSource?.articles.length) return;
+    const idx = Math.floor(Math.random() * state.wikiSource.articles.length);
+    openArticle(state.wikiSource.articles[idx]);
+  };
+  $('btn-random').addEventListener('click', openRandom);
+  $('btn-empty-random').addEventListener('click', openRandom);
+
+  // Top bar codec I/O & library picker
+  $('prebuilt-codec-select').addEventListener('change', async (e) => {
+    const id = e.target.value;
+    if (!id) return;
+    try {
+      const meta = state.library.byId.get(id);
+      if (!meta) throw new Error(`Library codec not found: ${id}`);
+      const cRes = await fetch(state.library.codecUrl(meta));
+      if (!cRes.ok) throw new Error(`HTTP ${cRes.status} loading ${id}`);
+      const bytes = new Uint8Array(await cRes.arrayBuffer());
+      let bpeBytes = null;
+      const bUrl = state.library.bpeUrl(meta);
+      if (bUrl) {
+        const bRes = await fetch(bUrl);
+        if (bRes.ok) bpeBytes = new Uint8Array(await bRes.arrayBuffer());
+      }
+      await state.codecStore.importEcdcBytes(bytes, { name: meta.name || id, source: 'library', id, bpeBytes });
+      toast(`Loaded library codec: ${meta.name || id}`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      e.target.value = '';
+    }
   });
 
   $('btn-import-ecdc').addEventListener('click', () => $('import-ecdc-input').click());
-  $('import-ecdc-input').addEventListener('change', async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file || !backend) return;
+  $('import-ecdc-input').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const info = await backend.loadCodec(bytes);
-      updateCodecStatus(info);
-      toast(`Imported ${file.name} as codec #${info.handle}`);
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      await state.codecStore.importEcdcBytes(bytes, { name: f.name.replace(/\.ecdc$/i, ''), source: 'imported' });
+      toast(`Imported ${f.name} (${fmtBytes(bytes.length)})`);
     } catch (err) {
       toast(err.message, true);
+    } finally {
+      e.target.value = '';
     }
   });
 
   $('btn-export-ecdc').addEventListener('click', async () => {
-    if (!activeCodec || !backend) return;
     try {
-      const bytes = await backend.saveCodec(activeCodec.handle);
+      const bytes = await state.codecStore.exportActiveEcdc();
+      const act = state.codecStore.getActive();
+      const slug = (act?.name || 'codec').toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const blob = new Blob([bytes], { type: 'application/octet-stream' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `codec-order${activeCodec.order}-${activeCodec.strategy}.ecdc`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast(`Exported ${bytes.length} bytes (.ecdc)`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $('btn-export-bpe')?.addEventListener('click', async () => {
-    if (!activeCodec || !activeCodec.has_bpe || !backend) return;
-    try {
-      const bytes = await backend.saveBpe(activeCodec.handle);
-      const blob = new Blob([bytes], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `codec-order${activeCodec.order}-bpe${activeCodec.bpe_vocab || 512}.bpe.txt`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast(`Exported ${bytes.length} bytes (.bpe.txt)`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  // Language Classification Lab handlers
-  async function ensureLabModels(forceRetrain = false) {
-    const strategy = $('lab-strategy').value;
-    const order = Number($('lab-order').value) || 0;
-    const key = `${strategy}:${order}`;
-    if (!forceRetrain && labModels && labModels.key === key) {
-      return labModels;
-    }
-    $('lab-model-status').textContent = `Training 6 ${strategy} (k=${order}) language codecs…`;
-    const t0 = performance.now();
-    const models = [];
-    for (const lang of LAB_LANGUAGES) {
-      const info = await backend.train(textEnc.encode(lang.corpus), {
-        order,
-        max_states: 256,
-        alphabet: 'bytes',
-        strategy,
-        framing: 'eos_delimited',
-      });
-      models.push({ code: lang.code, name: lang.name, handle: info.handle });
-    }
-    const elapsed = performance.now() - t0;
-    labModels = { key, strategy, order, models };
-    $('lab-model-status').textContent =
-      `Ready: 6 ${strategy} codecs (k=${order}) trained in ${elapsed.toFixed(1)} ms`;
-    return labModels;
-  }
-
-  async function handleLabClassify(forceRetrain = false) {
-    const text = $('lab-input').value.trim();
-    if (!text) return toast('Enter text to classify', true);
-    try {
-      const suite = await ensureLabModels(forceRetrain);
-      const bytes = textEnc.encode(text);
-      const t0 = performance.now();
-      const scores = [];
-      for (const m of suite.models) {
-        const { content: jsonText } = await backend.encodeHistogram(m.handle, bytes, 'json');
-        const hist = JSON.parse(jsonText);
-        scores.push({
-          code: m.code,
-          name: m.name,
-          handle: m.handle,
-          mean_bits: hist.mean_bits,
-          total_bits: hist.total_bits,
-          total_tokens: hist.total_tokens,
-        });
-      }
-      scores.sort((a, b) => a.mean_bits - b.mean_bits);
-      const elapsedMs = performance.now() - t0;
-
-      const winner = scores[0];
-      const runnerUp = scores[1];
-      const margin = runnerUp.mean_bits - winner.mean_bits;
-      const maxMean = scores[scores.length - 1].mean_bits;
-      const minMean = winner.mean_bits;
-
-      $('lab-banner').innerHTML =
-        `<div class="banner ok">Predicted: <strong>${winner.name} (${winner.code.toUpperCase()})</strong>` +
-        ` — ${winner.mean_bits.toFixed(3)} bits/token (margin +${margin.toFixed(3)} b/tok over ${runnerUp.name})</div>`;
-
-      renderMetrics($('lab-metrics'), [
-        ['Predicted Language', `${winner.name} (${winner.code.toUpperCase()})`],
-        ['Winning Mean', `${winner.mean_bits.toFixed(3)} b/tok`],
-        ['Runner-Up Margin', `+${margin.toFixed(3)} b/tok`],
-        ['Strategy / Order', `${suite.strategy} (k=${suite.order})`],
-        ['6-Model Latency', `${elapsedMs.toFixed(2)} ms`],
-      ]);
-
-      $('lab-ranking-body').innerHTML = scores
-        .map((s, idx) => {
-          const delta = s.mean_bits - minMean;
-          const pct = maxMean > minMean ? 25 + ((s.mean_bits - minMean) / (maxMean - minMean)) * 75 : 50;
-          const barColor = idx === 0 ? 'var(--green)' : idx === 1 ? 'var(--accent)' : 'var(--amber)';
-          return (
-            `<tr>` +
-            `<td>#${idx + 1}</td>` +
-            `<td><strong>${s.name}</strong> <span style="color:var(--muted)">(${s.code})</span></td>` +
-            `<td style="font-family:var(--mono);color:${idx === 0 ? 'var(--green)' : 'var(--text)'}">${s.mean_bits.toFixed(3)}</td>` +
-            `<td style="font-family:var(--mono)">${s.total_bits}</td>` +
-            `<td style="font-family:var(--mono);color:${idx === 0 ? 'var(--green)' : 'var(--muted)'}">${idx === 0 ? 'WINNER' : `+${delta.toFixed(3)}`}</td>` +
-            `<td style="min-width:140px"><div style="height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden"><div style="width:${pct.toFixed(1)}%;height:100%;background:${barColor}"></div></div></td>` +
-            `</tr>`
-          );
-        })
-        .join('');
-
-      const [winSvg, runSvg] = await Promise.all([
-        backend.encodeHistogram(winner.handle, bytes, 'svg'),
-        backend.encodeHistogram(runnerUp.handle, bytes, 'svg'),
-      ]);
-      $('lab-hist-winner-title').textContent = `Winner: ${winner.name} (${winner.mean_bits.toFixed(3)} b/tok)`;
-      $('lab-hist-winner').innerHTML = winSvg.content;
-      $('lab-hist-runnerup-title').textContent = `Runner-Up: ${runnerUp.name} (${runnerUp.mean_bits.toFixed(3)} b/tok)`;
-      $('lab-hist-runnerup').innerHTML = runSvg.content;
-      toast(`Classified as ${winner.name} (+${margin.toFixed(3)} b/tok margin) in ${elapsedMs.toFixed(1)} ms`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  }
-
-  document.querySelectorAll('[data-lab-sample]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const code = btn.dataset.labSample;
-      const entry = LAB_LANGUAGES.find((l) => l.code === code);
-      if (entry) $('lab-input').value = entry.sample;
-    });
-  });
-  const syncNeuralPanel = () => {
-    const isNeural = $('opt-strategy').value === 'neural';
-    const panel = $('neural-config-panel');
-    if (panel) panel.hidden = !isNeural;
-    const orderInput = $('opt-order');
-    const statesInput = $('opt-max-states');
-    if (orderInput) orderInput.disabled = isNeural;
-    if (statesInput) statesInput.disabled = isNeural;
-    const attnSel = $('opt-nn-attention');
-    const headsSel = $('opt-nn-heads');
-    if (attnSel && headsSel) {
-      headsSel.disabled = attnSel.value === '0';
-    }
-    const lzSel = $('opt-lz77');
-    const lzPanel = $('lz77-config-panel');
-    if (lzSel) {
-      lzSel.disabled = isNeural;
-      if (lzPanel) lzPanel.hidden = isNeural || lzSel.value !== 'on';
-    }
-  };
-  $('opt-strategy').addEventListener('change', syncNeuralPanel);
-  const nnAttnSel = $('opt-nn-attention');
-  if (nnAttnSel) nnAttnSel.addEventListener('change', syncNeuralPanel);
-  const lz77Sel = $('opt-lz77');
-  if (lz77Sel) lz77Sel.addEventListener('change', syncNeuralPanel);
-  syncNeuralPanel();
-
-  const LZ77_PRESETS = {
-    small: { window: 4096, min: 4, max: 128, chain: 16, lazy: '1' },
-    default: { window: 32768, min: 4, max: 258, chain: 32, lazy: '1' },
-    fast: { window: 16384, min: 4, max: 258, chain: 8, lazy: '0' },
-    max: { window: 65536, min: 3, max: 512, chain: 64, lazy: '1' },
-  };
-  document.querySelectorAll('[data-lz77-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const p = LZ77_PRESETS[btn.dataset.lz77Preset];
-      if (!p) return;
-      $('opt-lz77').value = 'on';
-      $('opt-lz77-window').value = String(p.window);
-      $('opt-lz77-min-match').value = String(p.min);
-      $('opt-lz77-max-match').value = String(p.max);
-      $('opt-lz77-max-chain').value = String(p.chain);
-      $('opt-lz77-lazy').value = p.lazy;
-      syncNeuralPanel();
-      toast(`Applied LZ77 preset: ${btn.textContent}`);
-    });
-  });
-
-  const NN_PRESETS = {
-    'tiny-mlp': { layers: 1, attn: 0, heads: 1, ctx: 4, emb: 8, hid: 24, act: 'relu', lr: 0.015, epochs: 6, batch: 32 },
-    'fast-mlp': { layers: 2, attn: 0, heads: 1, ctx: 6, emb: 12, hid: 32, act: 'gelu', lr: 0.012, epochs: 6, batch: 32 },
-    'small-attention': { layers: 2, attn: 1, heads: 2, ctx: 6, emb: 16, hid: 48, act: 'gelu', lr: 0.01, epochs: 6, batch: 32 },
-    'deep-attention': { layers: 3, attn: 1, heads: 4, ctx: 8, emb: 24, hid: 64, act: 'silu', lr: 0.008, epochs: 8, batch: 32 },
-  };
-  document.querySelectorAll('[data-nn-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const p = NN_PRESETS[btn.dataset.nnPreset];
-      if (!p) return;
-      $('opt-nn-layers').value = String(p.layers);
-      $('opt-nn-attention').value = String(p.attn);
-      $('opt-nn-heads').value = String(p.heads);
-      $('opt-nn-context').value = String(p.ctx);
-      $('opt-nn-embed').value = String(p.emb);
-      $('opt-nn-hidden').value = String(p.hid);
-      $('opt-nn-activation').value = p.act;
-      $('opt-nn-lr').value = String(p.lr);
-      $('opt-nn-epochs').value = String(p.epochs);
-      $('opt-nn-batch').value = String(p.batch);
-      syncNeuralPanel();
-      toast(`Applied neural preset: ${btn.textContent}`);
-    });
-  });
-
-  $('btn-lab-classify').addEventListener('click', () => handleLabClassify(false));
-  $('btn-lab-retrain').addEventListener('click', () => handleLabClassify(true));
-
-  // Tab 8: Archive (.ecar)
-  initEcarTab();
-  initMultiCodecTab();
-  $('lab-strategy').addEventListener('change', () => {
-    if (labModels) handleLabClassify(false);
-  });
-  $('lab-order').addEventListener('change', () => {
-    if (labModels) handleLabClassify(false);
-  });
-
-  let libraryCodecs = [];
-
-  async function loadCodecFromUrl(url, label, sample, bpeUrl = null) {
-    if (!backend) return false;
-    const fetches = [fetch(url)];
-    if (bpeUrl) fetches.push(fetch(bpeUrl));
-    const [res, bpeRes] = await Promise.all(fetches);
-    if (!res.ok) throw new Error(`Failed to fetch codec (${res.status}): ${url}`);
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    let bpeBytes = null;
-    if (bpeRes) {
-      if (!bpeRes.ok) throw new Error(`Failed to fetch BPE merges (${bpeRes.status}): ${bpeUrl}`);
-      bpeBytes = new Uint8Array(await bpeRes.arrayBuffer());
-    }
-    const info = await backend.loadCodec(bytes, bpeBytes);
-    updateCodecStatus(info);
-    if (sample) {
-      $('codec-plaintext').value = sample;
-      $('analyze-input').value = sample;
-    }
-    toast(`Loaded ${label || url} (#${info.handle}, ${info.num_states} states)`);
-    return true;
-  }
-
-  async function initPrebuiltLibrary() {
-    const sel = $('prebuilt-codec-select');
-    if (!sel) return;
-    try {
-      const res = await fetch('./library/catalog.json');
-      if (!res.ok) return;
-      const catalog = await res.json();
-      if (!Array.isArray(catalog.codecs) || !catalog.codecs.length) return;
-      libraryCodecs = catalog.codecs.filter(
-        (c) =>
-          !c.encoding ||
-          c.encoding === 'bytes' ||
-          c.encoding === 'utf8' ||
-          c.encoding === 'bpe-tokens' ||
-          c.encoding === 'words'
-      );
-      const groups = [
-        ['neural', 'Neural Network Models'],
-        ['human-language', 'Human Languages'],
-        ['computer-language', 'Computer Languages'],
-        ['structured-data', 'Structured Data & Docs'],
-        ['domain-specific', 'Domain-Specific'],
-      ];
-      const codecRelUrl = (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}`;
-      const bpeRelUrl = (c) =>
-        c.tokenizer?.merges_rel_path ? `library/${c.tokenizer.merges_rel_path}` : null;
-      const groupedHtml = groups
-        .map(([cat, label]) => {
-          const items = libraryCodecs.filter((c) => (c.category || 'general') === cat);
-          if (!items.length) return '';
-          const opts = items
-            .map((c) => {
-              const depthTag = c.depth ? ` · n=${c.depth}` : '';
-              return `<option value="${codecRelUrl(c)}">${c.name}${depthTag} (${c.efficacy.compression_ratio.toFixed(2)}x)</option>`;
-            })
-            .join('');
-          return `<optgroup label="${label}">${opts}</optgroup>`;
-        })
-        .join('');
-      sel.innerHTML = '<option value="">Prebuilt Codecs…</option>' + groupedHtml;
-      sel.hidden = false;
-      sel.addEventListener('change', async () => {
-        const relUrl = sel.value;
-        if (!relUrl) return;
-        const entry = libraryCodecs.find((c) => codecRelUrl(c) === relUrl);
-        try {
-          const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : relUrl;
-          const bpeRel = entry ? bpeRelUrl(entry) : null;
-          await loadCodecFromUrl(`./${relUrl}`, label, entry?.sample, bpeRel ? `./${bpeRel}` : null);
-        } catch (err) {
-          toast(err.message, true);
-        }
-      });
-    } catch {
-      // Optional static library not present on this host.
-    }
-  }
-
-  const badge = $('backend-badge');
-  try {
-    backend = await connectBackend();
-    const health = await backend.health();
-    const libraryPromise = initPrebuiltLibrary();
-    if (backend.mode === 'native') {
-      badge.className = 'badge native';
-      badge.textContent = '⚡ Native Server';
-    } else {
-      badge.className = 'badge wasm';
-      badge.textContent = '🕸️ WebAssembly';
-    }
-    log.info('Backend connected', { mode: backend.mode, version: health?.version });
-    registerServiceWorker(backend.mode);
-
-    await libraryPromise;
-    const urlParams = new URLSearchParams(window.location.search);
-    const requestedCodec = urlParams.get('codec');
-    const requestedBpe = urlParams.get('bpe');
-    if (requestedCodec && !/^[a-z]+:/i.test(requestedCodec) && !requestedCodec.startsWith('//')) {
-      const normalized = requestedCodec.replace(/^\.?\//, '');
-      const entry = libraryCodecs.find(
-        (c) => `library/${c.codec.rel_path || `${c.id}/${c.codec.file}`}` === normalized
-      );
-      let bpeUrl = null;
-      if (requestedBpe && !/^[a-z]+:/i.test(requestedBpe) && !requestedBpe.startsWith('//')) {
-        bpeUrl = `./${requestedBpe.replace(/^\.?\//, '')}`;
-      } else if (entry?.tokenizer?.merges_rel_path) {
-        bpeUrl = `./library/${entry.tokenizer.merges_rel_path}`;
-      }
-      try {
-        const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : normalized;
-        await loadCodecFromUrl(`./${normalized}`, label, entry?.sample, bpeUrl);
-        const sel = $('prebuilt-codec-select');
-        if (sel && entry) sel.value = normalized;
-      } catch (err) {
-        toast(err.message, true);
-        await handleTrain();
-      }
-    } else if (backend.mode === 'native' && health.preloaded_codec) {
-      updateCodecStatus(health.preloaded_codec);
-    } else {
-      await handleTrain();
-    }
-  } catch (err) {
-    badge.className = 'badge err';
-    badge.textContent = 'Backend Unavailable';
-    log.error('Backend initialization failed', err);
-    toast(err.message, true);
-  }
-}
-
-let ecarWasmInstance = null;
-let ecarQueuedEntries = []; // [{ name, data: Uint8Array, exec: false }]
-let ecarLoadedArchive = null; // { bytes: Uint8Array, info }
-
-async function getEcarWasm() {
-  if (backend && backend.mode === 'wasm' && typeof backend.ecarPack === 'function') {
-    return backend;
-  }
-  if (!ecarWasmInstance) {
-    ecarWasmInstance = await WasmBackend.init('./ecdc.wasm');
-  }
-  return ecarWasmInstance;
-}
-
-function fmtBytes(n) {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(2)} MB`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)} KB`;
-  return `${n} B`;
-}
-
-function renderEcarEntriesTable(archiveBytes, info) {
-  const tbody = $('ecar-entries-body');
-  const entries = info.entries || [];
-  const totalPayload = entries.reduce((s, e) => s + e.data_len, 0);
-  const totalRawNames = entries.reduce((s, e) => s + e.name.length, 0);
-  const totalEncNames = entries.reduce((s, e) => s + e.enc_name_len, 0);
-  const overhead = archiveBytes.length - totalPayload;
-  const equivTar = totalPayload + entries.length * 768;
-  const saved = Math.max(0, equivTar - archiveBytes.length);
-
-  $('ecar-open-metrics').innerHTML =
-    `<div class="metric"><div class="label">Files</div><div class="val">${entries.length.toLocaleString()}</div></div>` +
-    `<div class="metric"><div class="label">Archive Size</div><div class="val">${fmtBytes(archiveBytes.length)}</div></div>` +
-    `<div class="metric"><div class="label">Name Codec</div><div class="val">${fmtBytes(info.name_codec_len)}</div></div>` +
-    `<div class="metric"><div class="label">Name Ratio</div><div class="val">${totalEncNames > 0 ? (totalRawNames / totalEncNames).toFixed(2) : '1.00'}&times;</div></div>` +
-    `<div class="metric"><div class="label">Overhead / File</div><div class="val">${entries.length ? (overhead / entries.length).toFixed(1) : '0'} B</div></div>` +
-    `<div class="metric"><div class="label">Est. Saved vs tar</div><div class="val">${fmtBytes(saved)}</div></div>`;
-
-  const slice = entries.slice(0, 500);
-  tbody.innerHTML = slice
-    .map(
-      (e, idx) =>
-        `<tr>` +
-        `<td><code>${escapeHtml(e.name)}</code></td>` +
-        `<td><code>${e.exec ? '-rwxr-xr-x' : '-rw-r--r--'}</code></td>` +
-        `<td>${e.enc_name_len} B <span style="color:var(--muted)">(${e.name.length} B raw)</span></td>` +
-        `<td>${fmtBytes(e.data_len)}</td>` +
-        `<td><button class="btn" data-ecar-dl="${idx}" style="padding:3px 9px;font-size:0.78rem">Extract</button></td>` +
-        `</tr>`
-    )
-    .join('');
-
-  if (entries.length > slice.length) {
-    tbody.innerHTML += `<tr><td colspan="5" style="color:var(--muted)">Showing first ${slice.length} of ${entries.length.toLocaleString()} entries.</td></tr>`;
-  }
-
-  tbody.querySelectorAll('[data-ecar-dl]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const e = entries[Number(btn.dataset.ecarDl)];
-      if (!e || !ecarLoadedArchive) return;
-      const chunk = ecarLoadedArchive.bytes.subarray(e.data_offset, e.data_offset + e.data_len);
-      const blob = new Blob([chunk], { type: 'application/octet-stream' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = e.name.split('/').pop() || 'file';
+      a.download = `${slug}.ecdc`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-    });
-  });
-}
-
-function initEcarTab() {
-  const addFilesInput = $('ecar-pack-files');
-  const addFolderInput = $('ecar-pack-folder');
-  const openInput = $('ecar-open-input');
-  if (!addFilesInput) return;
-
-  async function queueFileList(fileList) {
-    for (const file of Array.from(fileList || [])) {
-      const name = (file.webkitRelativePath || file.name).replace(/^\/+/, '');
-      const data = new Uint8Array(await file.arrayBuffer());
-      ecarQueuedEntries.push({ name, data, exec: false });
-    }
-    const total = ecarQueuedEntries.reduce((s, e) => s + e.data.length, 0);
-    $('ecar-pack-status').textContent =
-      ecarQueuedEntries.length > 0
-        ? `${ecarQueuedEntries.length.toLocaleString()} files queued (${fmtBytes(total)} payload).`
-        : 'No files queued yet.';
-    $('btn-ecar-pack').disabled = ecarQueuedEntries.length === 0;
-  }
-
-  $('btn-ecar-add-files').addEventListener('click', () => addFilesInput.click());
-  $('btn-ecar-add-folder').addEventListener('click', () => addFolderInput.click());
-  addFilesInput.addEventListener('change', async (e) => {
-    await queueFileList(e.target.files);
-    e.target.value = '';
-  });
-  addFolderInput.addEventListener('change', async (e) => {
-    await queueFileList(e.target.files);
-    e.target.value = '';
-  });
-
-  $('btn-ecar-clear').addEventListener('click', () => {
-    ecarQueuedEntries = [];
-    $('ecar-pack-status').textContent = 'No files queued yet.';
-    $('ecar-pack-metrics').innerHTML = '';
-    $('btn-ecar-pack').disabled = true;
-  });
-
-  $('btn-ecar-pack').addEventListener('click', async () => {
-    if (!ecarQueuedEntries.length) return;
-    try {
-      const wasm = await getEcarWasm();
-      const order = Number($('ecar-order').value) || 2;
-      const maxStates = Number($('ecar-max-states').value) || 256;
-      const strategy = $('ecar-strategy').value || 'huffman';
-      const outName = ($('ecar-out-name').value || 'archive.ecar').trim();
-
-      const t0 = performance.now();
-      const archiveBytes = wasm.ecarPack(ecarQueuedEntries, { order, maxStates, strategy });
-      const ms = performance.now() - t0;
-      const info = wasm.ecarList(archiveBytes);
-      ecarLoadedArchive = { bytes: archiveBytes, info };
-
-      const totalPayload = ecarQueuedEntries.reduce((s, e) => s + e.data.length, 0);
-      const equivTar = totalPayload + ecarQueuedEntries.length * 768;
-      $('ecar-pack-metrics').innerHTML =
-        `<div class="metric"><div class="label">Packed Size</div><div class="val">${fmtBytes(archiveBytes.length)}</div></div>` +
-        `<div class="metric"><div class="label">Est. tar Size</div><div class="val">${fmtBytes(equivTar)}</div></div>` +
-        `<div class="metric"><div class="label">Name Codec</div><div class="val">${fmtBytes(info.name_codec_len)}</div></div>` +
-        `<div class="metric"><div class="label">Pack Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
-
-      $('ecar-open-status').textContent = `Packed ${outName} (${fmtBytes(archiveBytes.length)})`;
-      renderEcarEntriesTable(archiveBytes, info);
-
-      const blob = new Blob([archiveBytes], { type: 'application/octet-stream' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = outName.endsWith('.ecar') ? outName : `${outName}.ecar`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast(`Packed ${ecarQueuedEntries.length} files into ${outName}`);
+      toast(`Exported ${slug}.ecdc (${fmtBytes(bytes.length)})`);
     } catch (err) {
       toast(err.message, true);
     }
   });
 
-  $('btn-ecar-open').addEventListener('click', () => openInput.click());
-  openInput.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  // Source modal
+  const dlg = $('source-dialog');
+  $('btn-source-modal').addEventListener('click', () => dlg.showModal());
+  $('modal-load-url').addEventListener('click', async () => {
+    const url = $('modal-url-input').value.trim();
+    if (!url) return;
+    dlg.close();
+    await activateWikiSource(new ExplodedUrlSource(url));
+  });
+  $('modal-pick-tar').addEventListener('click', () => {
+    dlg.close();
+    $('tar-file-input').click();
+  });
+  $('modal-pick-tree').addEventListener('click', () => {
+    dlg.close();
+    $('tree-folder-input').click();
+  });
+  $('tar-file-input').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
     try {
-      const wasm = await getEcarWasm();
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const info = wasm.ecarList(bytes);
-      ecarLoadedArchive = { bytes, info };
-      $('ecar-open-status').textContent = `${file.name} (${fmtBytes(bytes.length)})`;
-      renderEcarEntriesTable(bytes, info);
-      toast(`Loaded ${file.name} (${info.entries.length.toLocaleString()} entries)`);
+      const src = await createLocalArchiveSource(f, state.wasm);
+      await activateWikiSource(src);
     } catch (err) {
       toast(err.message, true);
-    }
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Tab 9: Multi-Codec Lab (PCA + Joint Optimizer + Orthogonal LZ77 + Masked EM)
-// ---------------------------------------------------------------------------
-function initMultiCodecTab() {
-  const bankFilesInput = $('mc-bank-files');
-  if (!bankFilesInput) return;
-
-  let mcBank = []; // [{ name, handle }]
-  let mcResultHandle = null;
-
-  function updateBankUi() {
-    const hasBank = mcBank.length >= 2;
-    $('mc-bank-status').textContent = mcBank.length
-      ? `${mcBank.length} codecs loaded: ${mcBank.map((c) => c.name).join(', ')}`
-      : 'No candidate codecs loaded yet.';
-    $('btn-mc-pca').disabled = mcBank.length < 1;
-    $('btn-mc-optimize').disabled = !hasBank;
-    $('btn-mc-em').disabled = !hasBank;
-    $('btn-mc-download').disabled = mcResultHandle == null;
-  }
-
-  function renderStatsAndPca(stats, pca) {
-    if (stats && Array.isArray(stats.codecs)) {
-      const sorted = [...stats.codecs].sort((a, b) => a.total_bits - b.total_bits);
-      $('mc-stats-body').innerHTML = sorted
-        .map((c) => {
-          const name = mcBank[c.index]?.name || `codec_${c.index}`;
-          return (
-            `<tr>` +
-            `<td>${escapeHtml(name)}</td>` +
-            `<td>${c.total_bits.toFixed(1)}</td>` +
-            `<td>${c.bits_per_byte.toFixed(3)}</td>` +
-            `<td>${(c.oracle_share * 100).toFixed(1)}%</td>` +
-            `<td>${c.unique_win_bits.toFixed(1)}</td>` +
-            `</tr>`
-          );
-        })
-        .join('');
-    }
-    if (pca && Array.isArray(pca.explained_variance_ratio)) {
-      $('mc-pca-summary').textContent =
-        `Preprocess: ${pca.preprocess} | Window: ${pca.window_size} | ` +
-        `Samples: ${pca.num_samples} | Effective Dim (95% var): ${pca.effective_dim_95}`;
-      $('mc-pca-bars').innerHTML = pca.explained_variance_ratio
-        .slice(0, 6)
-        .map((r, idx) => {
-          const pct = (r * 100).toFixed(1);
-          const cum = ((pca.cumulative_variance[idx] || 0) * 100).toFixed(1);
-          return (
-            `<div style="margin-bottom:6px;font-size:0.82rem">` +
-            `<div style="display:flex;justify-content:space-between"><span>PC${idx + 1}</span><span>${pct}% (cum ${cum}%)</span></div>` +
-            `<div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden">` +
-            `<div style="height:100%;width:${Math.min(100, r * 100).toFixed(1)}%;background:var(--accent)"></div>` +
-            `</div></div>`
-          );
-        })
-        .join('');
-    }
-  }
-
-  $('btn-mc-demo').addEventListener('click', async () => {
-    try {
-      const wasm = await getEcarWasm();
-      const enc = new TextEncoder();
-      const prose = 'The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. '.repeat(24);
-      const json = '{"service":"edge","region":"us-east-1","status":200,"ok":true}\n'.repeat(24);
-      const code = 'pub fn decode_segment(buf: &[u8]) -> Result<usize, Error> { Ok(buf.len()) }\n'.repeat(24);
-
-      const hProse = await wasm.train(enc.encode(prose), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
-      const hJson = await wasm.train(enc.encode(json), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
-      const hCode = await wasm.train(enc.encode(code), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
-
-      mcBank = [
-        { name: 'prose-o2-range', handle: hProse.handle },
-        { name: 'json-o2-range', handle: hJson.handle },
-        { name: 'code-o2-range', handle: hCode.handle },
-      ];
-      mcResultHandle = null;
-      const mixed = (prose.slice(0, 160) + json.slice(0, 160) + code.slice(0, 160)).repeat(3);
-      $('mc-input').value = mixed;
-      updateBankUi();
-      toast('Trained 3-regime demo bank (prose, json, code)');
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $('btn-mc-load').addEventListener('click', () => bankFilesInput.click());
-  bankFilesInput.addEventListener('change', async (e) => {
-    try {
-      const wasm = await getEcarWasm();
-      for (const f of Array.from(e.target.files || [])) {
-        const bytes = new Uint8Array(await f.arrayBuffer());
-        const info = await wasm.loadCodec(bytes);
-        mcBank.push({ name: f.name, handle: info.handle });
-      }
+    } finally {
       e.target.value = '';
-      updateBankUi();
-      toast(`Loaded ${mcBank.length} candidate codecs`);
-    } catch (err) {
-      toast(err.message, true);
     }
   });
-
-  $('btn-mc-clear').addEventListener('click', () => {
-    mcBank = [];
-    mcResultHandle = null;
-    $('mc-metrics').innerHTML = '';
-    $('mc-stats-body').innerHTML =
-      '<tr><td colspan="5" style="color:var(--muted)">Run Bank PCA or Optimize Interleaving to view per-codec stats.</td></tr>';
-    $('mc-pca-summary').textContent = 'Run Bank PCA or Optimize Interleaving to inspect explained variance.';
-    $('mc-pca-bars').innerHTML = '';
-    updateBankUi();
-  });
-
-  $('btn-mc-pca').addEventListener('click', async () => {
-    try {
-      const wasm = await getEcarWasm();
-      const inputBytes = new TextEncoder().encode($('mc-input').value || '');
-      if (!inputBytes.length) return toast('Enter mixed-regime input text first', true);
-      const res = await wasm.bankAnalyze(
-        mcBank.map((c) => c.handle),
-        inputBytes,
-        {
-          pcaPreprocess: $('mc-pca-prep').value,
-          pcaWindow: Number($('mc-pca-win').value) || 16,
-        }
-      );
-      renderStatsAndPca(res.stats, res.pca);
-      $('mc-metrics').innerHTML =
-        `<div class="metric"><div class="label">Input</div><div class="val">${fmtBytes(inputBytes.length)}</div></div>` +
-        `<div class="metric"><div class="label">Oracle Bits</div><div class="val">${res.stats.oracle_total_bits.toFixed(1)}</div></div>` +
-        `<div class="metric"><div class="label">PCA Eff. Dim (95%)</div><div class="val">${res.pca.effective_dim_95}</div></div>`;
-      toast('Bank PCA complete');
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $('btn-mc-optimize').addEventListener('click', async () => {
-    try {
-      const wasm = await getEcarWasm();
-      const inputBytes = new TextEncoder().encode($('mc-input').value || '');
-      if (!inputBytes.length) return toast('Enter mixed-regime input text first', true);
-      const t0 = performance.now();
-      const res = await wasm.interleaveOptimize(
-        mcBank.map((c) => c.handle),
-        inputBytes,
-        {
-          maxK: Number($('mc-max-k').value) || 3,
-          lz77: $('mc-lz77').checked,
-        }
-      );
-      const ms = performance.now() - t0;
-      mcResultHandle = res.winner === 'interleaved' ? res.handle : null;
-      updateBankUi();
-      renderStatsAndPca(res.stats, res.pca);
-
-      const chosenNames = (res.codec_indices || []).map((i) => mcBank[i]?.name || `#${i}`).join(' → ');
-      $('mc-metrics').innerHTML =
-        `<div class="metric"><div class="label">Winner</div><div class="val">${res.winner}${res.lz77 ? ' + LZ77' : ''}</div></div>` +
-        `<div class="metric"><div class="label">Best Single</div><div class="val">${fmtBytes(res.best_single_bytes)}</div></div>` +
-        `<div class="metric"><div class="label">Optimized</div><div class="val">${fmtBytes(res.encoded_bytes)}</div></div>` +
-        `<div class="metric"><div class="label">Saved</div><div class="val">${res.net_savings_bytes} B</div></div>` +
-        `<div class="metric"><div class="label">Mixture (.ecmc)</div><div class="val">${res.mixture_bytes != null ? fmtBytes(res.mixture_bytes) : '—'}</div></div>` +
-        `<div class="metric"><div class="label">Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
-      toast(`Optimal scheme: ${chosenNames} (${res.encoded_bytes} B)`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $('btn-mc-em').addEventListener('click', async () => {
-    try {
-      const wasm = await getEcarWasm();
-      const trainBytes = new TextEncoder().encode($('mc-input').value || '');
-      if (!trainBytes.length) return toast('Enter training text first', true);
-      const t0 = performance.now();
-      const res = await wasm.emTrain(
-        mcBank.map((c) => c.handle),
-        trainBytes,
-        {
-          order: 2,
-          maxStates: 256,
-          strategy: 'range',
-          mode: $('mc-em-mode').value,
-          iters: Number($('mc-em-iters').value) || 4,
-          lz77: $('mc-lz77').checked,
-        }
-      );
-      const ms = performance.now() - t0;
-      if (res.handle > 0) mcResultHandle = res.handle;
-      updateBankUi();
-      const saved = res.initial_val_bytes - res.best_val_bytes;
-      $('mc-metrics').innerHTML =
-        `<div class="metric"><div class="label">EM Mode</div><div class="val">${$('mc-em-mode').value}</div></div>` +
-        `<div class="metric"><div class="label">Seed Bytes</div><div class="val">${fmtBytes(res.initial_val_bytes)}</div></div>` +
-        `<div class="metric"><div class="label">Evolved Bytes</div><div class="val">${fmtBytes(res.best_val_bytes)}</div></div>` +
-        `<div class="metric"><div class="label">Saved</div><div class="val">${saved} B</div></div>` +
-        `<div class="metric"><div class="label">Iters</div><div class="val">${res.history.length}</div></div>` +
-        `<div class="metric"><div class="label">Time</div><div class="val">${ms.toFixed(1)} ms</div></div>`;
-      toast(`EM training complete (${res.initial_val_bytes} B → ${res.best_val_bytes} B)`);
-    } catch (err) {
-      toast(err.message, true);
-    }
-  });
-
-  $('btn-mc-download').addEventListener('click', async () => {
-    if (mcResultHandle == null) return;
-    try {
-      const wasm = await getEcarWasm();
-      const bytes = await wasm.saveCodec(mcResultHandle);
-      const blob = new Blob([bytes], { type: 'application/octet-stream' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'optimized-interleaved.ecic';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast(`Downloaded optimized-interleaved.ecic (${fmtBytes(bytes.length)})`);
-    } catch (err) {
-      toast(err.message, true);
-    }
+  $('tree-folder-input').addEventListener('change', async (e) => {
+    if (!e.target.files?.length) return;
+    await activateTreeOverlay(new LocalTreeFolder(e.target.files));
+    e.target.value = '';
   });
 }
 
-function initAboutAndChrome() {
-  const aboutBtn = $('btn-about');
-  const aboutDialog = $('about-dialog');
-  const aboutClose = $('btn-about-close');
-  const logLevelSel = $('about-log-level');
-  const copyDiagBtn = $('btn-copy-diagnostics');
-  const runtimeInfoEl = $('about-runtime-info');
-  const docsMenu = $('docs-menu');
-  const installBtn = $('btn-install-pwa');
-
-  let deferredInstallPrompt = null;
-  if (installBtn) {
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      installBtn.hidden = false;
-      log.debug('PWA install prompt ready');
-    });
-    installBtn.addEventListener('click', async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
-      log.info('PWA install prompt outcome', { outcome: choice?.outcome });
-      deferredInstallPrompt = null;
-      installBtn.hidden = true;
-    });
-    window.addEventListener('appinstalled', () => {
-      deferredInstallPrompt = null;
-      installBtn.hidden = true;
-      log.info('PWA installed');
-    });
+function initAboutAndPwa() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
-
-  if (docsMenu) {
-    document.addEventListener('click', (e) => {
-      if (docsMenu.open && !docsMenu.contains(e.target)) {
-        docsMenu.open = false;
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && docsMenu.open) {
-        docsMenu.open = false;
-      }
-    });
-  }
-
-  function refreshRuntimeInfo() {
-    if (!runtimeInfoEl) return;
-    const mode = backend ? backend.mode : 'connecting';
-    const codecLabel = activeCodec
-      ? `${activeCodec.strategy} (order=${activeCodec.order}, ${activeCodec.alphabet})`
-      : 'none';
-    const pwa =
-      typeof navigator !== 'undefined' && navigator.serviceWorker?.controller
-        ? 'offline-ready'
-        : 'online';
-    runtimeInfoEl.textContent = `Backend: ${mode} · Active codec: ${codecLabel} · PWA: ${pwa}`;
-  }
-
-  if (logLevelSel) {
-    logLevelSel.value = getLogLevel();
-    logLevelSel.addEventListener('change', () => {
-      setLogLevel(logLevelSel.value);
-      log.info('Log level changed', { level: logLevelSel.value });
-      toast(`Log level set to ${logLevelSel.value}`);
-    });
-  }
-
-  if (copyDiagBtn) {
-    copyDiagBtn.addEventListener('click', async () => {
-      const report = buildDiagnosticsReport({
-        version: '0.1.0',
-        backendMode: backend?.mode || null,
-        activeCodec: activeCodec
-          ? {
-              alphabet: activeCodec.alphabet,
-              order: activeCodec.order,
-              strategy: activeCodec.strategy,
-              framing: activeCodec.framing,
-              sort_preserving: activeCodec.sort_preserving,
-            }
-          : null,
-      });
-      try {
-        await navigator.clipboard.writeText(report);
-        toast('Diagnostics copied to clipboard');
-      } catch {
-        const ta = document.createElement('textarea');
-        ta.value = report;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
-        toast('Diagnostics copied to clipboard');
-      }
-    });
-  }
-
-  if (aboutBtn && aboutDialog) {
-    aboutBtn.addEventListener('click', () => {
-      refreshRuntimeInfo();
-      if (logLevelSel) logLevelSel.value = getLogLevel();
-      aboutDialog.showModal();
-    });
-    aboutClose?.addEventListener('click', () => aboutDialog.close());
-    aboutDialog.addEventListener('click', (e) => {
-      if (e.target === aboutDialog) aboutDialog.close();
-    });
-    aboutDialog.addEventListener('close', () => {
-      aboutBtn.focus();
-    });
-  }
+  const aboutDlg = $('about-dialog');
+  $('btn-about').addEventListener('click', () => {
+    const act = state.codecStore?.getActive();
+    $('about-runtime-info').textContent =
+      `Backend: ${state.backend?.mode || 'wasm'} · Articles: ${state.wikiSource?.articles.length ?? 0} · Active: ${act ? act.name : 'none'}`;
+    aboutDlg.showModal();
+  });
+  $('btn-about-close').addEventListener('click', () => aboutDlg.close());
+  $('about-log-level').value = getLogLevel();
+  $('about-log-level').addEventListener('change', (e) => setLogLevel(e.target.value));
+  $('btn-copy-diagnostics').addEventListener('click', async () => {
+    const rep = buildDiagnosticsReport({ version: '0.2.0', backendMode: state.backend?.mode || 'wasm' });
+    await navigator.clipboard.writeText(rep);
+    toast('Diagnostics copied');
+  });
 }
 
-function registerServiceWorker(mode) {
-  // Do not register SW when running on the local native ecdc ui server
-  if (mode === 'native') return;
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-  if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-    return;
-  }
-  navigator.serviceWorker
-    .register('./sw.js')
-    .then((reg) => log.debug('Service worker registered', { scope: reg.scope }))
-    .catch((err) => log.warn('Service worker registration failed', err));
-}
-
-initAboutAndChrome();
 boot();
