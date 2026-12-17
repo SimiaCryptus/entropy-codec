@@ -255,3 +255,214 @@ fn soft_em_and_jsonl_extractor_and_heldout_criterion() {
     assert!(tree.leaf_count() >= 2);
     assert!(tree.tree_leaf_bpb() < tree.root_bpb());
 }
+
+#[test]
+fn bpb_embedding_matrix_ltemb_npy_and_csv() {
+    use entropy_codec::line_tree::{compute_bpb_embeddings, EmbeddingMatrix};
+
+    let (data, _labels) = make_synthetic_3regime_jsonl(60);
+    let src = SliceLineSource::new(&data);
+    let cfg = LineTreeConfig {
+        ppm_order: 2,
+        ppm_max_states: 32,
+        min_leaf_records: 20,
+        min_leaf_bytes: 512,
+        criterion: SplitCriterion::DataBitsOnly {
+            include_routing: true,
+            min_gain_bits: 0.0,
+            min_rel_gain: 0.0,
+            min_bpb_gain: 0.0,
+        },
+        max_nodes: Some(7),
+        ..LineTreeConfig::default()
+    };
+    let tree = build_line_tree(&src, "emb.jsonl", None, &cfg).expect("build tree");
+    let leaf_ids: Vec<u32> = tree
+        .nodes
+        .iter()
+        .filter(|n| n.is_leaf)
+        .map(|n| n.id as u32)
+        .collect();
+    let leaf_codecs: Vec<_> = leaf_ids
+        .iter()
+        .map(|&id| tree.node_codecs[id as usize].clone())
+        .collect();
+
+    let mat = compute_bpb_embeddings(&src, &leaf_ids, &leaf_codecs, 4096, 2)
+        .expect("compute_bpb_embeddings");
+    assert_eq!(mat.num_lines, src.line_count());
+    assert_eq!(mat.num_codecs(), leaf_ids.len());
+    assert!(mat.data.iter().all(|&v| v > 0.0 && v.is_finite()));
+
+    // .ltemb round-trip
+    let ltemb = mat.encode_ltemb();
+    let parsed = EmbeddingMatrix::decode_ltemb(&ltemb).expect("decode_ltemb");
+    assert_eq!(parsed.num_lines, mat.num_lines);
+    assert_eq!(parsed.leaf_node_ids, mat.leaf_node_ids);
+    assert_eq!(parsed.data, mat.data);
+
+    // .npy v1.0 header sanity
+    let npy = mat.encode_npy();
+    assert!(npy.starts_with(b"\x93NUMPY\x01\x00"));
+    let hdr_len = u16::from_le_bytes([npy[8], npy[9]]) as usize;
+    assert_eq!((10 + hdr_len) % 64, 0);
+    assert_eq!(npy.len(), 10 + hdr_len + mat.data.len() * 4);
+
+    // .csv sanity
+    let csv = mat.encode_csv();
+    let csv_lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(csv_lines.len(), mat.num_lines + 1);
+    assert!(csv_lines[0].starts_with("line_id,node_"));
+}
+
+#[test]
+fn interruptible_bfs_stops_cleanly_with_valid_euler_tour() {
+    use entropy_codec::line_tree::{build_line_tree_interruptible, ExpansionOrder};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let (data, _labels) = make_synthetic_3regime_jsonl(60);
+    let src = SliceLineSource::new(&data);
+    let cfg = LineTreeConfig {
+        ppm_order: 2,
+        ppm_max_states: 32,
+        min_leaf_records: 20,
+        min_leaf_bytes: 512,
+        criterion: SplitCriterion::DataBitsOnly {
+            include_routing: true,
+            min_gain_bits: 0.0,
+            min_rel_gain: 0.0,
+            min_bpb_gain: 0.0,
+        },
+        ..LineTreeConfig::default()
+    };
+    assert_eq!(cfg.expansion, ExpansionOrder::BreadthFirst);
+
+    // Trigger interrupt after the first split completes.
+    let checks = AtomicUsize::new(0);
+    let tree = build_line_tree_interruptible(&src, "int.jsonl", None, &cfg, || {
+        checks.fetch_add(1, Ordering::SeqCst) >= 3
+    })
+    .expect("interruptible build");
+
+    assert!(tree.interrupted);
+    assert_eq!(tree.leaf_order.len(), src.line_count());
+    let unique: BTreeSet<u32> = tree.leaf_order.iter().copied().collect();
+    assert_eq!(unique.len(), src.line_count());
+}
+
+#[test]
+fn normalize_digits_folds_numeric_noise_without_altering_raw_metadata() {
+    let mut data = Vec::new();
+    let mut rng: u64 = 0x1234_5678_9ABC_DEF0;
+    for i in 0..160u64 {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let ts = 1_700_000_000 + (rng % 9_999_999);
+        let req_id = 100_000 + ((rng >> 16) % 899_999);
+        let line = if i % 2 == 0 {
+            format!(
+                "{{\"type\":\"auth\",\"ts\":{},\"req\":{},\"ok\":true,\"user\":\"alice\"}}\n",
+                ts, req_id
+            )
+        } else {
+            format!(
+                "{{\"type\":\"billing\",\"ts\":{},\"invoice\":{},\"currency\":\"USD\"}}\n",
+                ts, req_id
+            )
+        };
+        data.extend_from_slice(line.as_bytes());
+    }
+    let src = SliceLineSource::new(&data);
+
+    let base_cfg = LineTreeConfig {
+        ppm_order: 2,
+        ppm_max_states: 128,
+        min_leaf_records: 20,
+        min_leaf_bytes: 256,
+        criterion: SplitCriterion::DataBitsOnly {
+            include_routing: true,
+            min_gain_bits: 0.0,
+            min_rel_gain: 0.0,
+            min_bpb_gain: 0.0,
+        },
+        max_depth: 3,
+        ..LineTreeConfig::default()
+    };
+    let mut norm_cfg = base_cfg.clone();
+    norm_cfg.normalize_digits = true;
+
+    let tree_raw = build_line_tree(&src, "digits.jsonl", None, &base_cfg).unwrap();
+    let tree_norm = build_line_tree(&src, "digits.jsonl", None, &norm_cfg).unwrap();
+
+    assert_eq!(tree_norm.source_file_size, tree_raw.source_file_size);
+    assert_eq!(tree_norm.source_fingerprint, tree_raw.source_fingerprint);
+    assert_eq!(tree_norm.leaf_order.len(), src.line_count());
+    let unique: BTreeSet<u32> = tree_norm.leaf_order.iter().copied().collect();
+    assert_eq!(unique.len(), src.line_count());
+    assert!(
+        tree_norm.root_bpb() < tree_raw.root_bpb(),
+        "digit normalization should lower root bpb ({:.3} vs {:.3})",
+        tree_norm.root_bpb(),
+        tree_raw.root_bpb()
+    );
+    assert!(tree_norm.leaf_count() >= 2);
+}
+
+#[test]
+fn bottom_up_leaf_consolidation_merges_similar_leaves_and_preserves_bijection() {
+    let (data, _labels) = make_synthetic_3regime_jsonl(80);
+    let src = SliceLineSource::new(&data);
+
+    let mut cfg = LineTreeConfig {
+        ppm_order: 2,
+        ppm_max_states: 64,
+        min_leaf_records: 16,
+        min_leaf_bytes: 256,
+        criterion: SplitCriterion::DataBitsOnly {
+            include_routing: true,
+            min_gain_bits: 0.0,
+            min_rel_gain: 0.0,
+            min_bpb_gain: 0.0,
+        },
+        max_depth: 5,
+        max_leaves: 16,
+        ..LineTreeConfig::default()
+    };
+
+    let unmerged = build_line_tree(&src, "merge.jsonl", None, &cfg).unwrap();
+    assert!(
+        unmerged.leaf_count() >= 3,
+        "expected >= 3 leaves before consolidation, got {}",
+        unmerged.leaf_count()
+    );
+
+    // High merge threshold should consolidate leaves down to fewer leaves while preserving tree invariants.
+    cfg.merge_threshold_bpb = 5.0;
+    let merged = build_line_tree(&src, "merge.jsonl", None, &cfg).unwrap();
+    assert!(
+        merged.leaf_count() < unmerged.leaf_count(),
+        "expected consolidation to reduce leaf count ({} vs {})",
+        merged.leaf_count(),
+        unmerged.leaf_count()
+    );
+    assert_eq!(merged.leaf_order.len(), src.line_count());
+    let unique: BTreeSet<u32> = merged.leaf_order.iter().copied().collect();
+    assert_eq!(unique.len(), src.line_count());
+
+    // Verify dense IDs, parent links, non-empty leaves, and root depth.
+    assert_eq!(merged.nodes[0].id, 0);
+    assert_eq!(merged.nodes[0].depth, 0);
+    assert!(merged.nodes[0].parent_id.is_none());
+    for (idx, n) in merged.nodes.iter().enumerate() {
+        assert_eq!(n.id, idx);
+        if n.is_leaf {
+            assert!(n.children.is_empty());
+            assert!(n.record_count > 0);
+        } else {
+            assert!(n.children.len() >= 2);
+            for &cid in &n.children {
+                assert_eq!(merged.nodes[cid].parent_id, Some(idx));
+                assert_eq!(merged.nodes[cid].depth, n.depth + 1);
+            }
+        }
+    }
+}

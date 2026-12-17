@@ -1,0 +1,187 @@
+codec.encode_words_eos(body).map_err(|e| e.to_string())?
+) -> Result<usize, std::io::Error> {
+pub fn new(config: MarkovConfig) -> Result<Self, CodecError> {
+let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
+CodecError::InvalidCodeword => EcdcStatus::InvalidCodeword,
+await demoClick(page, page.locator("#btn-columns"), paced, 350);
+pub fn parse_str(s: &str) -> Result<Self, CodecError> {
+let mut merges = Vec::new();
+) -> Result<Vec<u8>, CodecError> {
+.map_err(|_| "invalid handle".to_string())
+) -> Result<(Vec<u8>, BitLengthHistogram), CodecError> {
+await demoClick(page, page.locator("#btn-train"), paced, 450);
+word_codec.decode_words_exact(&w_enc_ld, w_count).unwrap(),
+await demoClick(page, page.locator('.tab-btn[data-tab="classify"]'), paced, 450);
+pub fn words(vocab_size: u32, order: usize) -> Self {
+let mut writer = BitWriter::with_capacity(input.len() / 2 + 8);
+pub fn decode_raw_symbol(&self, inp: &mut BitReader<'_>) -> Result<u32, CodecError> {
+let raw = bpe.decode_bytes(&[e.symbol]).unwrap_or_default();
+pub fn encode_raw_symbol(&self, sym: u32, out: &mut BitWriter) -> Result<(), CodecError> {
+s.push(char::from_u32(cp).ok_or(CodecError::InvalidUtf8)?);
+let mut bpe_path: Option<String> = None;
+_ => return Err(CodecError::InvalidFormat("unknown v2/v3 code strategy")),
+return Err(CodecError::OutputBufferTooSmall {
+let mut sink = SliceByteSink::new(out);
+return Err(CodecError::InvalidConfig(
+let mut trainer = match MarkovTrainer::new(mcfg) {
+.map_err(|e| e.to_string())?
+InvalidConfig(&'static str),
+let valid_ecdc = codec.to_bytes();
+) -> Result<Self, CodecError> {
+let mut hist = BitLengthHistogram::new();
+pub fn transcode_exact(&self, input: &[u8], count: usize) -> Result<Vec<u8>, CodecError> {
+Err(e) => return set_error(e.to_string()),
+pub(crate) fn total(&self) -> u32 {
+pub fn from_bytes(data: &[u8]) -> Result<Self, CodecError> {
+let mut encode_map = BTreeMap::new();
+await demoClick(page, page.locator('.tab-btn[data-tab="codec"]'), paced, 450);
+fn cmd_bench(args: &[String]) -> Result<(), String> {
+pub fn with_strategy(mut self, strategy: CodeStrategy) -> Self {
+.map_err(|e| e.to_string())?;
+let mut v = Vec::with_capacity(embed_dim * embed_dim);
+if vocab_size > 1_000_000 {
+pub fn transcode_exact(&self, input: &[u8], count: usize) -> Result<Vec<u8>, CodecError> {
+vocab_size: bpe.vocab_size(),
+.with_strategy(strategy)
+let mut s = String::with_capacity(gen.symbols.len());
+let mut alphabet_mode = String::from("bytes");
+Err(e) => return set_error(e.to_string()),
+_ => Err(CodecError::InvalidFormat("unknown leaf tag")),
+_ => return Err(CodecError::InvalidFormat("unknown code strategy")),
+return Err(CodecError::InvalidSymbol(sym));
+} else if vocab_size == 128 {
+pub fn encode_bytes_eos_with_histogram(
+bpe.decode_bytes(&gen.symbols).map_err(|e| e.to_string())?
+let mut out = String::with_capacity(256 + trace.entries.len().min(2048) * 32);
+let st = STATE.lock().unwrap();
+fn decode_symbol(&self, inp: &mut BitReader<'_>) -> Result<Option<u32>, CodecError> {
+let mut enc = Vec::new();
+.map_err(|e| e.to_string())?;
+return this._readResultBytes();
+action: DecodeAction::Invalid,
+let n = codec.encode_bytes_into_eos(data, &mut enc_buf).unwrap();
+fn read_input(path: Option<&str>) -> Result<Vec<u8>, String> {
+let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(1)).unwrap();
+(AlphabetKind::Utf8, true) => codec.encode_str_eos(k),
+.with_strategy(strategy)
+if self.alphabet == AlphabetKind::Utf8
+framing: "LenDecl".to_string(),
+AlphabetKind::Bytes => {
+let codec = AdaptiveArithmeticCodec::new(cfg).unwrap();
+) -> Result<(Vec<u8>, BitLengthHistogram), CodecError> {
+fn shift_low<S: RangeByteSink>(&mut self, sink: &mut S) -> Result<(), CodecError> {
+s.push(char::from_u32(cp).ok_or(CodecError::InvalidUtf8)?);
+AlphabetKind::Tokens { vocab_size } => {
+) -> Result<String, String> {
+pub fn encode_str_with_histogram(
+(AlphabetKind::Bytes, false) => codec.decode_bytes_exact(input, expected_len),
+(AlphabetKind::Utf8, false) => codec.encode_str(k),
+let enc = utf8_codec.encode_str_eos(utf8_sample).unwrap();
+use crate::error::CodecError;
+out: &mut SliceBitWriter<'_>,
+let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+let mut st = STATE.lock().unwrap();
+fn param_count(&self) -> usize {
+AlphabetKind::Tokens { .. } => return EcdcStatus::InvalidConfig,
+Err(e) => return set_error(e.to_string()),
+) -> Result<Self, CodecError> {
+let mut out = String::with_capacity(256 + trace.entries.len().min(2048) * 48);
+AlphabetKind::Bytes => Ok(8),
+) -> Result<Option<u32>, CodecError> {
+ByteBpeTokenizer::from_merges(&merges).map_err(|e| e.to_string())
+pub fn write_byte(&mut self, byte: u8) {
+let dict = self.word_dict.as_ref().ok_or(CodecError::InvalidConfig(
+let (eos_low, eos_freq) = st.eos.ok_or(CodecError::FramingMismatch)?;
+return Err(CodecError::InvalidConfig("codeword length must be in 1..=32"));
+use crate::error::CodecError;
+let mut weights = Vec::with_capacity(256);
+await demoClick(page, page.locator("#btn-bench"), paced, 500);
+return Err(CodecError::FramingMismatch);
+(AlphabetKind::Bytes, false) => codec.decode_bytes_exact(input, expected_len),
+(AlphabetKind::Words { .. }, true) => match codec.encode_words_eos(input) {
+AlphabetKind::Words { vocab_size } => vocab_size.to_string(),
+self.decode_bytes_into_exact(input, &mut out)?;
+let codec = CompiledCodec::from_bytes(&codec.to_bytes()).unwrap();
+pub decode_lut: Vec<u16>,
+use crate::error::CodecError;
+for word in WordSlices::new(input) {
+AlphabetKind::Tokens { .. } => {
+let mut curr: Vec<(u64, u32)> = Vec::with_capacity(base_leaves.len() + paired.len());
+await demoClick(page, page.locator('.tab-btn[data-tab="sort"]'), paced, 400);
+let mut rust_src = Vec::with_capacity(65536);
+framing: Framing::LengthDeclared,
+pub fn encode_words(&self, input: &[u8]) -> Result<(Vec<u8>, usize), CodecError> {
+ecdc_bytes: codec.to_bytes().len(),
+kind: "baseline".to_string(),
+for word in WordSlices::new(chunk) {
+for word in WordSlices::new(input) {
+out: &mut SliceBitWriter<'_>,
+return Err(CodecError::InvalidSymbol(sym));
+return Err(CodecError::InvalidFormat("trailing bytes in .ecdc payload"));
+) -> Result<(Vec<u8>, BitLengthHistogram), CodecError> {
+codec.encode_str_eos(s).map_err(|e| e.to_string())?,
+return Err(CodecError::InvalidCodeword);
+AlphabetKind::Bytes => trainer.feed_bytes(corpus),
+let mut eos_leaf = None;
+1 => (AlphabetKind::Utf8, None, None),
+let dict = trained_words.as_ref().unwrap();
+let mut buf = Vec::new();
+return Err(CodecError::InvalidFormat("invalid codeword length"));
+AlphabetKind::Bytes => {
+let mut writer = BitWriter::with_capacity(input.len() + 2);
+let mut chain = Vec::new();
+let mut dec_us = Vec::with_capacity(samples);
+await demoClick(page, page.locator("#btn-train"), paced, 400);
+let mut conditional_entropies = Vec::with_capacity(max_order + 1);
+let mut trainer = MarkovTrainer::new(MarkovConfig::tokens(bpe.vocab_size(), order)).unwrap();
+symbol_count: symbols.len(),
+AlphabetKind::Tokens { vocab_size } => {
+let (_, hist) = codec.encode_bytes_with_histogram(&repeated).unwrap();
+let mut ranked: Vec<(&[u8], u64)> = counts
+codec.encode_str_eos(&s)
+let mut u_trainer = MarkovTrainer::new(MarkovConfig::utf8(1)).unwrap();
+let mut trainer = MarkovTrainer::new(MarkovConfig::bytes(order)).unwrap();
+return Err(CodecError::InvalidCodeword);
+fn encode_symbol(&self, mut sym: u32, out: &mut BitWriter) -> Result<(), CodecError> {
+AlphabetKind::Utf8 | AlphabetKind::Tokens { .. } => {
+pub eos: Option<Codeword>,
+let restored = Transcoder::new(VarIntCode, ByteCode)
+pub(crate) fn crc32(data: &[u8]) -> u32 {
+fn vocab_size(&self) -> u32;
+Err(CodecError::UnexpectedEof) => break,
+codec.encode_str(s).map_err(|e| e.to_string())?,
+) -> Result<Option<Vec<u8>>, CodecError> {
+let trace = trace_surprisal(codec, &syms).map_err(|e| e.to_string())?;
+return Err(CodecError::InvalidFormat("invalid root_bits"));
+return Err(CodecError::InvalidCodeword);
+) -> Result<String, CodecError> {
+pub fn encode_to_symbols(&self, input: &[u8]) -> Vec<u32> {
+let enc = codec.encode_bytes(payload).unwrap();
+let mut random_bytes = Vec::with_capacity(byte_len);
+pub states: Vec<MarkovState>,
+pub fn with_capacity(bytes: usize) -> Self {
+pub fn encode_bytes_eos(&self, input: &[u8]) -> Result<Vec<u8>, CodecError> {
+"utf8" => (AlphabetKind::Utf8, None, None),
+(AlphabetKind::Utf8, Framing::LengthDeclared, None) => {
+let mut dec_us = Vec::with_capacity(samples);
+let st = STATE.lock().unwrap();
+.ok_or(CodecError::InvalidFormat("CDF sum overflow"))?;
+return Err(CodecError::InvalidUtf8);
+) -> Result<Option<Vec<u8>>, CodecError> {
+(AlphabetKind::Tokens { .. }, eos) => {
+(AlphabetKind::Utf8, true) => match std::str::from_utf8(input) {
+let mut cfg = MarkovConfig::words(vocab_size, order);
+await demoClick(page, page.locator("#ce-insp-close"), paced, 250);
+return Err(CodecError::InvalidSymbol(sym));
+let mut paired: Vec<(u64, u32)> = Vec::with_capacity(pair_count);
+) -> Result<BitLengthHistogram, CodecError> {
+let iv = find_interval(&st.intervals, sym).ok_or(CodecError::InvalidSymbol(sym))?;
+..MarkovConfig::default()
+None => return Err(CodecError::UnexpectedEof),
+pub fn decode_bytes_into_exact(
+let mut word = Vec::with_capacity(8);
+let mut base_leaves: Vec<(u64, u32)> = Vec::with_capacity(n);
+let mut writer = SliceBitWriter::new(out);
+(AlphabetKind::Bytes, true) => codec.encode_bytes_eos(k.as_bytes()),
+let mut trainer = MarkovTrainer::new(MarkovConfig {
+dec: &mut RangeDecoder<'_>,

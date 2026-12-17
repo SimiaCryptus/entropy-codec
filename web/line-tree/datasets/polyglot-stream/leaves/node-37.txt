@@ -1,0 +1,165 @@
+execFileSync("ffmpeg", muxArgs, { stdio: "pipe" });
+const arithK2Models = modelsCache["arithmetic_k2"];
+cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o hist_en.svg
+for (const l1 of LANGUAGES) {
+pub struct WordDictionary {
+/// Looks up a prefix-free word slice in the dictionary.
+// Arithmetic coding & surprisal helpers for NeuralModel
+* can read commands and form values as they are entered.
+"expected fractional surprisal < 0.2 bits for 95%-frequent 'a', got {}",
+/// Arbitrary user-defined static prefix-free code backed by a binary decode trie.
+/// Reads and consumes `n` bits (`0 <= n <= 32`).
+/// Observed symbol counts in this state.
+decode_mb_s: mb / (dec_us[samples / 2] / 1e6),
+52 Avenue des Champs-Élysées, 31000 Toulouse, France
+const seedLo = seed >>> 0;
+writeFileSync(srtPath, buildSrt(this.cues), "utf8");
+/// the token into the nearest integer bit bin (bin `0` represents `< 0.5` bits).
+let hdr = format!("{}", elapsed_us);
+/// Empirical 0th-order Shannon entropy $H_0$ (bits/symbol).
+const tempDir = this.ensureTempDir();
+sampleText: enSample.text,
+execFileSync("ffmpeg", audioArgs, { stdio: "pipe" });
+encode_mb_s: mb / (enc_us[samples / 2] / 1e6),
+let framing = if (flags & 1) != 0 {
+15 Place de la République, 69002 Lyon, France
+/// Finds `sym` such that `prefix_sum(sym) <= target < prefix_sum(sym + 1)` in O(log N).
+for (const tv of xScale.ticks) {
+await loadCodecFromUrl(`./${normalized}`, label, entry?.sample, bpeUrl);
+const attnSel = $('opt-nn-attention');
+other => return Err(format!("unsupported framing '{}'", other)),
+stdio: ["pipe", "pipe", "pipe"],
+for (const [i, cue] of this.cues.entries()) {
+/// Serializes a compiled codec into a caller-provided buffer.
+? ' (Switch strategy to Garsia-Wachs, Gilbert-Moore, Arithmetic, or Range for sort-preservation.)'
+"Language Lab classifying French with the fast byte-renormalizing Range Coder.",
+// 4. Optional attention layer backward
+//!   byte-level BPE tokenizer), and arbitrary user-defined **prefix-free codes**.
+// CLI-driven Language Detection Benchmark using `ecdc encode --histogram <json|txt|svg>`.
+/// Number of symbols encoded in the latest `ecdc_wasm_encode` call.
+/// Evaluates entropy metrics + per-symbol surprisal trace, returning JSON in `result_buf`.
+val = (val << chunk) | bits;
+json: JSON.parse(runEcdc(bin, ["encode", "--codec", arithK2Models.it.path, "--histogram", "json"], deSample.text).out),
+commands: ["Compression × Speed", "Point Size = .ecdc", "2D / 3D Pareto", "Export SVG"],
+assert!(stats.conditional_entropies[0] > stats.conditional_entropies[1]);
+const out = execFileSync(bin, args, {
+ecdc decode --codec <model.ecdc> [--bpe <merges.txt>] [input] [-o <output>] [--length <N>]
+"Information theory quantifies entropy and conditional predictability in text. ",
+encoded[i] < encoded[j],
+'length of any prefix-free code. Higher-order Markov models capture local statistical structure ' +
+group: "German Sample Encoded Under 3 Arithmetic Language Codecs (Order k = 2)",
+62 Place de la République, 44000 Nantes, France
+fn bench_short_records_ecdc(
+flag => return Err(format!("unknown flag '{}'", flag)),
+impl<'a> BitReader<'a> {
+/// 32-bit bit-renormalizing arithmetic encoder.
+* can read commands and form values as they are entered.
+/// Prefix-free word tokens (`W^k D | W^L`) over an open-ended sparse dictionary domain.
+/// Consumes `n` bits from the stream. Returns `Err(UnexpectedEof)` if fewer than `n` bits exist.
+const step = (norm <= 1.5 ? 1 : norm <= 3 ? 2 : norm <= 7 ? 5 : 10) * mag;
+"Watch what happens when we switch to Canonical Huffman, which optimizes bit length without preserving alphabet order.",
+// 5. Interactive Language Lab tab (6 languages, Arithmetic & Range coders)
+svg: runEcdc(bin, ["encode", "--codec", arithK2Models.en.path, "--histogram", "svg"], deSample.text).out,
+hist.record_fractional(bits);
+let hdr = format!("{}", elapsed_us);
+const hist = JSON.parse(out);
+/// - Gracefully advances past non-complete tree gaps (e.g., Gilbert-Moore) or
+--gilbert-moore                         Use Gilbert-Moore alphabetic codes
+assert!(sc_json.contains("\"preserved\":true"));
+"log2({}) = {}, expected {}",
+execFileSync("ffmpeg", audioArgs, { stdio: "pipe" });
+/// Decodes exactly `count` symbols from a length-declared bitstream.
+/// Distribution of codeword bit lengths (or fractional surprisal bits for arithmetic/range codecs)
+flag if flag.starts_with('-') => return Err(format!("unknown flag '{}'", flag)),
+// Record EOS transition at end of sequence for every suffix context
+let _ = writeln!(out, "{} {}", a, b);
+"Canonical Huffman breaks lexicographical rank order, caught by the sort verifier.",
+const args = ["-w", rawWav, "-s", "165"];
+const seconds = Math.floor((clamped % 60000) / 1000);
+// Range) at k=2 on 6 languages and 30 strictly held-out test samples.
+brandLabel: "entropy-codec · Studio",
+context_len: Number($('opt-nn-context').value),
+let word = z ^ (z >> 31);
+const repoUrl = options?.repoUrl ?? branding.repoUrl;
+multi-bit lookup tables, encoding and decoding run at tens to hundreds of megabytes per second \
+"Order-2 Canonical Huffman codec compiled on structured JSON logs.",
+130 Place de la République, 31000 Toulouse, France
+combined.insert(sym, w64);
+"Corpus Leaderboard ranking all models on Rust source code by cross-entropy.",
+svg: runEcdc(bin, ["encode", "--codec", arithK2Models.de.path, "--histogram", "svg"], enSample.text).out,
+/// Decodes a raw (escaped/OOV) word from a `BitReader`.
+const seedHi = Math.floor(seed / 0x100000000) >>> 0;
+/// Segments `input` into prefix-free words and maps them to symbol IDs
+50 Place de la République, 67000 Strasbourg, France
+// Exact same encoded size / bit cost as Canonical Huffman, different bitstreams
+/// Evaluation of a `CompiledCodec` on a target corpus.
+impl<'a> Iterator for WordSlices<'a> {
+// Local JSON file loader
+* Speaks a narration line while executing a UI action. If the UI action
+/// Decodes a raw fallback symbol from a `BitReader`.
+seed: Number($('opt-nn-seed').value),
+/// Sorted `(sym, next_state)` for non-zero state transitions.
+test("Episode 3: Information-theoretic analysis and surprisal heatmap", async ({
+/// Creates an empty bit-length histogram.
+pub action: DecodeAction,
+6 Place de la République, 06000 Nice, France
+pub(crate) struct RangeEncoder {
+// ---- Bit-length histogram encoding API ----
+/// Renders this histogram as an ASCII bar chart text report.
++ r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+let addr = format!("{}:{}", host, port);
+const out = execFileSync(
+commands: ["Empirical H0", "Conditional Hk", "Redundancy", "Surprisal Map"],
+impl PrefixCode for FixedWidthCode {
+// 4 Newton-Raphson iterations -> full 24-bit mantissa precision
+conditional_entropies.push(h_k);
+/// Total number of bits written so far.
+80 Avenue des Champs-Élysées, 06000 Nice, France
+50 Place de la République, 69002 Lyon, France
+/// Trains a `NeuralModel` on a sequence of symbol IDs for `alphabet`.
+//! Reproducible performance benchmark suite for `entropy-codec` with `deflate` (zlib)
+let kl_same = kl_divergence_bytes(SAMPLE_CORPUS, SAMPLE_CORPUS);
+for i in (1..n_samples).rev() {
+/// Total number of trainable float32 parameters in this neural network.
+// 2. Utf8Code <-> CompiledCodec (EOS-delimited)
+for (const [i, cue] of this.cues.entries()) {
+* finishes before the narration clip completes, waits for the remainder of
+"Finally, the four-strategy comparison, six-by-six mean bit-length matrix, and CLI-generated SVG histograms confirm crisp diagonal separation across all six languages.",
+// ---- Bit-length histogram encoding API ----
+const out = execFileSync(bin, args, {
+stats.conditional_entropies[1],
+stdio: ["ignore", "pipe", "ignore"],
+title: "Episode 8 — Model Cross-Entropy Matrix",
+["-y", "-i", rawMp3Path, "-ar", "44100", "-ac", "1", outWavPath],
+writeFileSync(vttPath, buildVtt(this.cues), "utf8");
+let hist = reloaded.encode_words_histogram(SAMPLE_CORPUS).unwrap();
+--fuzzy-huffman                         Use Fuzzy Huffman (randomizes 0/1 branch polarity per node)
+? ' (Switch strategy to Garsia-Wachs, Gilbert-Moore, Arithmetic, or Range for sort-preservation.)'
+/// MSB-first 64-bit buffered bit reader with branch-light lookahead.
+"expected fractional surprisal < 0.2 bits for 95%-frequent 'a', got {}",
+out.push_str("Bit-Length Histogram (0 tokens)\n(empty)\n");
+decode_mb_s: mb / (dec_us[samples / 2] / 1e6),
+updateCodecStatus(health.preloaded_codec);
+18 Place de la République, 44000 Nantes, France
+"Next, we open the interactive Language Lab tab, which trains six European language codecs on demand and ranks any input by minimum mean bits per token.",
+PrefixCode, WordDictionary, WordSlices,
+"Now watch what happens when we encode a German sentence using the same English arithmetic codec. The distribution shifts sharply to the right.",
+commands: ["Compression × Speed", "Point Size = .ecdc", "2D / 3D Pareto", "Export SVG"],
+pub(crate) struct RangeDecoder<'a> {
+encode_p95_us: enc_us[(samples * 95) / 100],
+/// Zero-allocation EOS-delimited byte encode into a caller-provided slice.
+// Exact same encoded size / bit cost as Canonical Huffman, different bitstreams
+coders (exact fractional cross-entropy <code>-log2(P)</code>) against dyadic prefix-free <strong>Canonical Huffman</strong> and
+/// Assigns canonical Huffman MSB-first codewords from a slice of bit lengths.
+32 Avenue des Champs-Élysées, 13001 Marseille, France
+transitions.sort_unstable();
+81 Avenue des Champs-Élysées, 67000 Strasbourg, France
+"Encoding an unseen English sentence produces a tight, left-skewed fractional SVG histogram with low average bits per token.",
+let word = z ^ (z >> 31);
+svg: runEcdc(bin, ["encode", "--codec", huffK2Models.en.path, "--histogram", "svg"], enSample.text).out,
+hidden_dim: Number($('opt-nn-hidden').value),
+/// Identifies the built-in alphabet/source encoding of a codec.
+"expected fractional surprisal < 0.2 bits for 95%-frequent 'a', got {}",
+"Sort-preserving UTF-8 codec trained on multilingual Unicode text.",
+{ id: "arithmetic", label: "Arithmetic Coder", flags: ["--arithmetic"], sortPreserving: true, fractional: true },
+/// Phase 3 of Garsia-Wachs: reconstructs exact order-preserving prefix-free codewords

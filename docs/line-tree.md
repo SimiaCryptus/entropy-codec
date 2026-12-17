@@ -134,7 +134,9 @@ ecdc line-tree build <input> [OPTIONS]
 | Flag | Default | Description |
 |---|---|---|
 | `--branching <K>` | `2` | Number of seed/child partitions per split ($K \ge 2$). |
-| `--extractor <spec>` | `ascii-word` | Word extraction strategy: `ascii-word`, `unicode-word`, `jsonl`, `delim:<chars>`, or `shingle:<n>`. |
+| `--seed-strategy <mode>` | `exemplar-outlier` | Initial seed grouping: `exemplar-outlier` (bottom 10% exemplars vs top 10% outliers by total data bytes ranked by parent `bpb`) or `words` (word-entropy Hamming $k$-modes). |
+| `--seed-tail-fraction <F>` | `0.10` | Byte-volume tail fraction for `exemplar-outlier` seeding (default `0.10`). |
+| `--extractor <spec>` | `ascii-word` | Word extraction strategy for `words` seeding, retries, and node `top_words`: `ascii-word`, `unicode-word`, `jsonl`, `delim:<chars>`, or `shingle:<n>`. |
 | `--sig-bits <N>` | `64` | Bit-width of per-line binary signatures (`64`, `128`, or `256`). |
 | `--seed-sample-size <N>` | `512` | Maximum randomly sampled lines used for seed clustering and discriminative word stats per node. |
 | `--seed-max-line-bytes <B>` | `1024` | Maximum bytes read per line during seed clustering and word extraction. |
@@ -150,6 +152,7 @@ ecdc line-tree build <input> [OPTIONS]
 | `--em-mode <mode>` | `hard` | `hard` (winner-take-all) or `soft` (Boltzmann weighted responsibilities). |
 | `--temperature <T>` | `1.0` | Softmax temperature when `--em-mode soft`. |
 | `--em-iters <N>` | `8` | Maximum EM iterations per node split. |
+| `--em-retries <N>` | `3` | Retry attempts when EM collapses/starves: over-clusters the seed sample into $K_{\text{over}} \in \{3, 4, 5\}$ and picks a random $K$ sub-clusters to seed sharper specialist codecs. |
 | `--no-prior` | `false` | Omit the $-\log_2 \pi_k$ cluster prior in the E-step. |
 
 #### Termination & Tree Budget Options
@@ -162,7 +165,7 @@ ecdc line-tree build <input> [OPTIONS]
 | `--min-rel-gain <R>` | `0.02` (`mdl`) / `0.05` (`data-bits`) | Minimum relative data-bit reduction required to accept a split. |
 | `--min-bpb-gain <G>` | `0.10` (`data-bits`) / `0.05` (`heldout`) | Minimum bits-per-byte improvement required to accept a split. |
 | `--val-fraction <F>` | `0.15` | Held-out validation fraction when `--criterion heldout`. |
-| `--expansion <mode>` | `best-first` | Tree expansion order: `best-first` (splits highest-bit nodes first), `dfs`, or `bfs`. |
+| `--expansion <mode>` | `bfs` | Tree expansion order: `bfs` (level-by-level breadth-first, largest nodes first per level), `best-first`, or `dfs`. Press `Ctrl+C` once during `build` to stop gracefully and save the valid partial tree, leaf models, and embeddings (press `Ctrl+C` twice to force exit). |
 | `--max-depth <D>` | `8` (`16` with `--target-nodes`) | Maximum tree depth. |
 | `--max-leaves <L>` | `256` | Maximum total leaf count. |
 | `--target-nodes <M>` | *(off; `128` in `analyze-line-tree.sh`)* | Easy budget knob: grows the tree best-first using positive data+routing bit gain up to $M$ total nodes (internal + leaves). |
@@ -204,7 +207,111 @@ Omit `-o` to stream directly to `stdout` (composable with `jq`, `rg`, `wc -l`, e
 
 ---
 
-### 3.5 `ecdc line-tree serve`
+### 3.5 `ecdc line-tree slice` & `ecdc line-tree embed` (Symlinked Basis Collections & BPB Embeddings)
+
+Save all compiled node codecs once into `--models-dir ./models`, and pass `--collections-dir ./collections` (or run `ecdc line-tree slice` afterward) to generate zero-duplication symlinked codec collections with `codecs.json` manifests:
+
+- `collections/leaves/` — all leaf nodes (`height == 0`)
+- `collections/above-leaf-<h>/` — all nodes `h` levels above their deepest descendant leaf (`height == h`)
+- `collections/depth-<d>/` — all nodes at exact depth `d`
+- `collections/frontier-depth-<d>/` — complete partition cut at depth $\le d$ (depth `d` nodes + shallower leaves)
+
+Then compute an $N \times K$ row-major `float32` BPB embedding matrix for **any** collection directory (e.g., to test whether the `above-leaf-1` or `depth-2` embedding geometry predicts the next level of splits):
+
+```bash
+# 1. Build all node models + symlinked collections + leaf embeddings in one command
+ecdc line-tree build events.jsonl \
+  -o events.ltree.json \
+  --models-dir ./models \
+  --collections-dir ./collections \
+  --embeddings-out events.ltemb
+
+# 2. Or slice an existing tree + models directory into symlinked collections
+ecdc line-tree slice --tree events.ltree.json --models-dir ./models --out-dir ./collections
+
+# 3. Compute BPB embeddings (.ltemb, .npy, or .csv) against any basis collection folder
+ecdc line-tree embed events.jsonl --index events.jsonl.ltidx --codec-dir ./collections/depth-2 -o emb_depth2.ltemb
+ecdc line-tree embed events.jsonl --index events.jsonl.ltidx --codec-dir ./collections/above-leaf-1 -o emb_above1.ltemb
+ecdc line-tree embed events.jsonl --index events.jsonl.ltidx --codec-dir ./collections/leaves -o emb_leaves.ltemb
+
+# 4. Probe how accurately any .ltemb basis predicts next-level splits across the tree (5-fold CV)
+ecdc line-tree probe --tree events.ltree.json --embeddings emb_above1.ltemb --preprocess row-centered -v
+```
+
+`ecdc line-tree probe` evaluates 5-fold cross-validated **Nearest-Centroid** and **One-vs-Rest Ridge Linear** accuracy (plus macro-F1 and lift over majority baseline) at every internal node, reporting both per-depth and overall predictability. The interactive **3D Embeddings** tab in `web/line-tree/` computes the same live 5-fold CV readout whenever you select an internal node.
+
+### 3.6 Digit Normalization & Bottom-Up Leaf Consolidation
+
+- **`--normalize-digits`** (available on `build`, `embed`, and `analyze-line-tree.sh`): folds ASCII digits `'0'..'9' -> '0'` in-memory during word extraction, PPM training, E-step scoring, and embedding computation so variable timestamps, IDs, and byte counts do not fragment Markov contexts. Raw `.ltidx` offsets, `extract` output, and Explorer line views remain untouched.
+- **`--merge-threshold <bpb>`** (available on `build` and `analyze-line-tree.sh`): after top-down expansion finishes, computes pairwise symmetric cross-entropy divergence (`sym_kl` in bpb) between all leaves and greedily consolidates leaf pairs below `<bpb>`, retraining the merged leaf codec and compacting the tree before Euler-tour assignment.
+
+Loading in Python / NumPy:
+```python
+import struct, numpy as np
+
+# Option 1: Direct .npy export
+E = np.load("events.npy")  # shape (N, L), dtype float32
+
+# Option 2: Zero-copy memmap of .ltemb (also carries leaf_node_ids)
+with open("events.ltemb", "rb") as f:
+    magic, ver, flags, n_lines, n_codecs, _, fp = struct.unpack("<4sHHQIIQ", f.read(32))
+    leaf_node_ids = np.frombuffer(f.read(4 * n_codecs), dtype="<u4")
+E = np.memmap("events.ltemb", dtype="<f4", mode="r", offset=32 + 4 * n_codecs, shape=(n_lines, n_codecs))
+```
+
+---
+
+### 3.7 `ecdc line-tree export` & Static Site Hosting (AWS S3 / CloudFront / GitHub Pages)
+
+To publish one or more line-tree datasets as a pure static website (no backend, no `.ltidx` or raw source file needed), export each leaf as its own `leaves/node-<id>.jsonl` file plus a `manifest.json`:
+
+```bash
+# Single self-contained dataset site (ready for `aws s3 sync`)
+ecdc line-tree export data/ \
+  --ext jsonl \
+  --index data.ltidx \
+  --tree data.ltree.json \
+  -o ./site \
+  --name "Email Headers" \
+  --description "33,831 email headers clustered by PPM entropy codecs" \
+  --copy-ui
+
+aws s3 sync ./site s3://my-bucket/line-tree-demo/
+```
+
+Exported folder layout:
+```text
+site/
+├── index.html, styles.css, viewer.js, static-reader.js, ...   (with --copy-ui)
+├── manifest.json          # Entrypoint manifest: tree, map, leaves/, embeddings/
+├── tree.ltree.json
+├── tree.ltmap             # Copied when assignments are external
+├── leaves/
+│   ├── node-3.jsonl
+│   ├── node-5.jsonl
+│   └── ...
+└── embeddings/
+    └── dump.ltemb         # Auto-discovered *.ltemb (or pass --embeddings)
+```
+
+For a **multi-dataset showcase** on AWS S3, host `web/line-tree/*` at the root alongside a `datasets.json` catalog:
+```json
+{
+  "datasets": [
+    { "id": "emails", "name": "Email Headers", "manifest": "./datasets/emails/manifest.json" },
+    { "id": "logs",   "name": "Server Logs",   "manifest": "./datasets/logs/manifest.json" }
+  ]
+}
+```
+The viewer automatically shows a dataset switcher in the top bar and supports deep-linking via `?dataset=emails#node=4&tab=embeddings` or `?manifest=./datasets/emails/manifest.json`. You can also preview any exported folder locally with:
+
+```bash
+ecdc line-tree serve --dir ./site --host 127.0.0.1 --port 7879
+```
+
+---
+
+### 3.8 `ecdc line-tree serve`
 
 Serves the `web/line-tree/` Explorer UI alongside a dataset directory with full HTTP `Range` (`206 Partial Content`) support so the browser fetches only visible lines.
 

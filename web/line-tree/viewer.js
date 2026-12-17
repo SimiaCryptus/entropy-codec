@@ -1,14 +1,10 @@
-// Interactive Line-Tree Explorer controller.
+// Interactive Static-Site Line-Tree Explorer controller.
 
 import {
-  BrowserFileReader,
-  HttpRangeReader,
-  MultiFileBlockReader,
-  IndexPageCache,
-  MapPageCache,
-  DataBlockReader,
-  computeDatasetFingerprint,
-} from './block-reader.js';
+  HttpFolderSource,
+  LocalFolderSource,
+  StaticBundleStore,
+} from './static-reader.js';
 import {
   renderTreeList,
   renderIcicleChart,
@@ -17,24 +13,25 @@ import {
   bpbToColor,
 } from './tree-viz.js';
 import { detectJsonl, profileJsonlLines } from './jsonl-profiler.js';
+import { LtembReader, EmbeddingsViewController } from './embeddings-view.js';
 
 const $ = (id) => document.getElementById(id);
 
 const state = {
+  store: null,
+  manifest: null,
   tree: null,
   nodeById: new Map(),
-  sourceReader: null,
-  indexCache: null,
-  mapCache: null,
-  dataReader: null,
-  modelLoaders: new Map(), // "models/node-0.ecdc" -> async () => Uint8Array
+  catalog: [],           // optional datasets.json entries
+  activeManifestUrl: null,
+  modelLoaders: new Map(),
   wasmBridge: null,
-  wasmCodecCache: new Map(), // nodeId -> wasm handle
+  wasmCodecCache: new Map(),
   selectedId: 0,
   expandedSet: new Set([0]),
   vizMode: 'tree',       // 'tree' | 'icicle'
   icicleSizeBy: 'records',
-  memberTab: 'all',      // 'all' | 'fields' | 'exemplars' | 'outliers'
+  memberTab: 'all',      // 'all' | 'fields' | 'embeddings' | 'exemplars' | 'outliers'
   viewFormat: 'auto',    // 'auto' | 'raw' | 'json' | 'surprisal'
   page: 0,
   pageSize: 50,
@@ -46,8 +43,183 @@ const state = {
   fieldsSampleSize: 250,
   fieldsFilter: '',
   fieldsSort: 'presence',
-  fieldsProfileCache: new Map(), // `${nodeId}:${sampleSize}` -> profile
+  fieldsProfileCache: new Map(),
 };
+
+const embCtrl = new EmbeddingsViewController({
+  canvas: $('emb-canvas'),
+  tooltipEl: $('emb-tooltip'),
+  legendEl: $('emb-legend'),
+  statusEl: $('emb-status'),
+  probeEl: $('emb-probe'),
+  inspectorEl: $('emb-inspector'),
+  getTree: () => state.tree,
+  getSelectedNode: () => state.nodeById.get(state.selectedId),
+  getMapCache: () => state.store,
+  getDataReader: () => state.store,
+});
+
+function syncEmbeddingSourceSelect() {
+  const sel = $('emb-source-select');
+  sel.innerHTML = '';
+  if (!embCtrl.sources.size) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No .ltemb loaded';
+    sel.appendChild(opt);
+    return;
+  }
+  for (const key of embCtrl.sources.keys()) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = key;
+    if (key === embCtrl.activeSourceKey) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+let suppressUrlWrite = false;
+
+function readUrlState() {
+  const raw = (window.location.hash || '').replace(/^#/, '');
+  const p = new URLSearchParams(raw);
+  const intOr = (k, def) => {
+    const v = parseInt(p.get(k), 10);
+    return Number.isFinite(v) ? v : def;
+  };
+  return {
+    node: intOr('node', 0),
+    tab: p.get('tab') || 'all',
+    viz: p.get('viz') || 'tree',
+    icicleSize: p.get('icicleSize') || 'records',
+    page: Math.max(0, intOr('page', 0)),
+    fmt: p.get('fmt') || 'auto',
+    q: p.get('q') || '',
+    fSort: p.get('fSort') || 'presence',
+    fSample: intOr('fSample', 250),
+    embSrc: p.get('embSrc') || '',
+    embMethod: p.get('embMethod') || 'pca',
+    embPre: p.get('embPre') || 'row-centered',
+    embScope: p.get('embScope') || 'subtree',
+    embColor: p.get('embColor') || 'children',
+    embPts: intOr('embPts', 600),
+    embAxes: p.get('embAxes') || '0,1,2',
+    embPerp: intOr('embPerp', 30),
+  };
+}
+
+function writeUrlState(push = false) {
+  if (suppressUrlWrite || !state.tree) return;
+  const p = new URLSearchParams();
+  p.set('node', String(state.selectedId));
+  if (state.memberTab !== 'all') p.set('tab', state.memberTab);
+  if (state.vizMode !== 'tree') p.set('viz', state.vizMode);
+  if (state.vizMode === 'icicle' && state.icicleSizeBy !== 'records') {
+    p.set('icicleSize', state.icicleSizeBy);
+  }
+  if (state.memberTab === 'all' && state.page > 0) p.set('page', String(state.page));
+  if (state.viewFormat !== 'auto') p.set('fmt', state.viewFormat);
+  if (state.pageFilter) p.set('q', state.pageFilter);
+  if (state.memberTab === 'fields') {
+    if (state.fieldsSort !== 'presence') p.set('fSort', state.fieldsSort);
+    if (state.fieldsSampleSize !== 250) p.set('fSample', String(state.fieldsSampleSize));
+  }
+  if (state.memberTab === 'embeddings') {
+    if (embCtrl.activeSourceKey) p.set('embSrc', embCtrl.activeSourceKey);
+    p.set('embMethod', embCtrl.method);
+    if (embCtrl.preprocess !== 'row-centered') p.set('embPre', embCtrl.preprocess);
+    if (embCtrl.scope !== 'subtree') p.set('embScope', embCtrl.scope);
+    if (embCtrl.colorBy !== 'children') p.set('embColor', embCtrl.colorBy);
+    if (embCtrl.sampleSize !== 600) p.set('embPts', String(embCtrl.sampleSize));
+    if (embCtrl.method === 'pca') p.set('embAxes', embCtrl.pcaAxes.join(','));
+    if (embCtrl.method === 'tsne') p.set('embPerp', String(embCtrl.perplexity));
+  }
+  const nextHash = `#${p.toString()}`;
+  if (window.location.hash === nextHash) return;
+  if (push) {
+    history.pushState(null, '', nextHash);
+  } else {
+    history.replaceState(null, '', nextHash);
+  }
+}
+
+function syncControlsFromState() {
+  $('btn-viz-tree').classList.toggle('active', state.vizMode === 'tree');
+  $('btn-viz-icicle').classList.toggle('active', state.vizMode === 'icicle');
+  $('icicle-size-select').value = state.icicleSizeBy;
+  $('view-format-select').value = state.viewFormat;
+  $('page-filter-input').value = state.pageFilter;
+  $('fields-sort-select').value = state.fieldsSort;
+  $('fields-sample-select').value = String(state.fieldsSampleSize);
+
+  $('btn-emb-pca').classList.toggle('active', embCtrl.method === 'pca');
+  $('btn-emb-tsne').classList.toggle('active', embCtrl.method === 'tsne');
+  $('emb-pca-axes').hidden = embCtrl.method !== 'pca';
+  $('emb-loadings-wrap').hidden = embCtrl.method !== 'pca';
+  $('emb-perp-select').hidden = embCtrl.method !== 'tsne';
+  $('btn-emb-pause').hidden = embCtrl.method !== 'tsne';
+  $('emb-preprocess-select').value = embCtrl.preprocess;
+  $('emb-scope-select').value = embCtrl.scope;
+  $('emb-color-select').value = embCtrl.colorBy;
+  $('emb-sample-select').value = String(embCtrl.sampleSize);
+  $('emb-pca-axes').value = embCtrl.pcaAxes.join(',');
+  $('emb-perp-select').value = String(embCtrl.perplexity);
+  syncEmbeddingSourceSelect();
+}
+
+async function applyUrlState() {
+  if (!state.tree) return;
+  const u = readUrlState();
+  suppressUrlWrite = true;
+  try {
+    state.vizMode = u.viz === 'icicle' ? 'icicle' : 'tree';
+    state.icicleSizeBy = u.icicleSize === 'bytes' ? 'bytes' : 'records';
+    state.viewFormat = ['auto', 'raw', 'json', 'surprisal'].includes(u.fmt) ? u.fmt : 'auto';
+    state.pageFilter = u.q;
+    state.fieldsSort = ['presence', 'distinct-asc', 'distinct-desc', 'name'].includes(u.fSort)
+      ? u.fSort
+      : 'presence';
+    state.fieldsSampleSize = [100, 250, 1000].includes(u.fSample) ? u.fSample : 250;
+
+    embCtrl.method = u.embMethod === 'tsne' ? 'tsne' : 'pca';
+    embCtrl.preprocess = ['row-centered', 'zscore', 'raw'].includes(u.embPre)
+      ? u.embPre
+      : 'row-centered';
+    embCtrl.scope = u.embScope === 'all' ? 'all' : 'subtree';
+    embCtrl.colorBy = ['children', 'leaf', 'bpb'].includes(u.embColor) ? u.embColor : 'children';
+    embCtrl.sampleSize = [300, 600, 1200, 2000].includes(u.embPts) ? u.embPts : 600;
+    embCtrl.pcaAxes = u.embAxes.split(',').map((n) => parseInt(n, 10) || 0);
+    if (embCtrl.pcaAxes.length < 3) embCtrl.pcaAxes = [0, 1, 2];
+    embCtrl.perplexity = [15, 30, 50].includes(u.embPerp) ? u.embPerp : 30;
+    if (u.embSrc && embCtrl.sources.has(u.embSrc)) {
+      embCtrl.activeSourceKey = u.embSrc;
+    }
+
+    const validTabs = ['all', 'fields', 'embeddings', 'exemplars', 'outliers'];
+    state.memberTab = validTabs.includes(u.tab) ? u.tab : 'all';
+    if (state.memberTab === 'fields') {
+      state.isJsonlDataset = true;
+      $('tab-fields').hidden = false;
+    }
+
+    const targetNodeId = state.nodeById.has(u.node) ? u.node : 0;
+    state.selectedId = targetNodeId;
+    state.page = u.page;
+
+    let cur = state.nodeById.get(targetNodeId)?.parent_id;
+    while (cur !== null && cur !== undefined) {
+      state.expandedSet.add(cur);
+      cur = state.nodeById.get(cur)?.parent_id;
+    }
+
+    syncControlsFromState();
+    renderHierarchy();
+    renderNodeStats(state.nodeById.get(targetNodeId));
+    await loadAndRenderMembers();
+  } finally {
+    suppressUrlWrite = false;
+  }
+}
 
 function setStatus(msg, kind = 'info') {
   const el = $('status-banner');
@@ -110,57 +282,36 @@ async function getNodeWasmHandle(node) {
   return null;
 }
 
-async function activateDataset({ treeJson, sourceReader, indexReader, mapReader, modelLoaders }) {
-  const tree = typeof treeJson === 'string' ? JSON.parse(treeJson) : treeJson;
+async function activateBundle(store) {
+  const tree = store.tree;
+  const manifest = store.manifest;
   if (!tree || tree.format !== 'ecdc-line-tree') {
-    throw new Error('Selected file is not a valid ecdc-line-tree .ltree.json');
+    throw new Error('Bundle tree.ltree.json is not a valid ecdc-line-tree file.');
   }
 
-  const indexCache = new IndexPageCache(indexReader);
-  const idxHdr = await indexCache.open();
-
-  // Verify source file size & fingerprint against index/tree
-  if (sourceReader.size !== idxHdr.sourceFileSize) {
-    setStatus(
-      `Warning: source file size (${sourceReader.size}) differs from .ltidx (${idxHdr.sourceFileSize}).`,
-      'warn'
-    );
-  } else {
-    const actualFp = await computeDatasetFingerprint(sourceReader);
-    if (actualFp !== idxHdr.sourceFingerprint) {
-      setStatus(
-        `Warning: source fingerprint (${actualFp}) differs from .ltidx (${idxHdr.sourceFingerprint}).`,
-        'warn'
-      );
-    } else {
-      setStatus('', 'info');
+  const modelLoaders = new Map();
+  if (manifest.models_dir) {
+    for (const n of tree.nodes || []) {
+      const mfile = n.codec?.model_file || `${manifest.models_dir}/node-${n.id}.ecdc`;
+      modelLoaders.set(mfile, () => store.readModelBytes(mfile));
+      if (n.codec?.model_file && n.codec.model_file !== mfile) {
+        modelLoaders.set(n.codec.model_file, () => store.readModelBytes(mfile));
+      }
     }
   }
 
-  let mapCache;
-  if (tree.assignments?.storage === 'inline' && Array.isArray(tree.assignments.inline_leaf_order)) {
-    mapCache = new MapPageCache({
-      leafOrder: tree.assignments.inline_leaf_order,
-      leafBpb: tree.assignments.inline_leaf_bpb || null,
-    });
-  } else if (mapReader) {
-    mapCache = new MapPageCache(mapReader);
-  } else {
-    throw new Error(
-      `Tree requires external assignment map "${tree.assignments?.file || '.ltmap'}", which was not provided.`
-    );
+  const ltembReaders = new Map();
+  for (const emb of manifest.embeddings || []) {
+    if (!emb?.file) continue;
+    const label = emb.num_codecs ? `${emb.name} (${emb.num_codecs}d)` : emb.name || emb.file;
+    ltembReaders.set(label, new LtembReader(store.openEmbeddingReader(emb.file)));
   }
-  await mapCache.open();
 
-  const dataReader = new DataBlockReader(sourceReader, indexCache);
-
+  state.store = store;
+  state.manifest = manifest;
   state.tree = tree;
-  state.nodeById = new Map(tree.nodes.map((n) => [n.id, n]));
-  state.sourceReader = sourceReader;
-  state.indexCache = indexCache;
-  state.mapCache = mapCache;
-  state.dataReader = dataReader;
-  state.modelLoaders = modelLoaders || new Map();
+  state.nodeById = store.nodeById;
+  state.modelLoaders = modelLoaders;
   state.wasmCodecCache.clear();
   state.selectedId = 0;
   state.expandedSet = new Set([0]);
@@ -170,25 +321,37 @@ async function activateDataset({ treeJson, sourceReader, indexReader, mapReader,
   state.page = 0;
   state.memberTab = 'all';
   state.highlightWord = null;
-  state.isJsonlDataset = false;
+  state.isJsonlDataset =
+    manifest.leaf_ext === 'jsonl' || tree.config?.extractor === 'jsonl';
   state.fieldsProfileCache.clear();
-  $('tab-fields').hidden = true;
+  $('tab-fields').hidden = !state.isJsonlDataset;
 
+  embCtrl.setSources(ltembReaders);
+  syncEmbeddingSourceSelect();
+
+  setStatus('', 'info');
   $('empty-state').hidden = true;
   $('workspace-grid').hidden = false;
   renderHeaderSummary();
-  renderHierarchy();
-  await selectNode(0);
+  if (window.location.hash && window.location.hash.length > 1) {
+    await applyUrlState();
+  } else {
+    renderHierarchy();
+    await selectNode(0, false);
+  }
 }
 
 function renderHeaderSummary() {
   const t = state.tree;
+  const m = state.manifest;
   if (!t) return;
   const s = t.summary || {};
+  const title = m?.name || t.source?.filename || 'Dataset';
+  const desc = m?.description ? ` — ${escapeHtml(m.description)}` : '';
   const ratio = s.tree_leaf_bpb > 0 ? (s.root_bpb / s.tree_leaf_bpb).toFixed(2) : '1.00';
   $('dataset-meta').innerHTML =
-    `<strong>${escapeHtml(t.source.filename)}</strong> ` +
-    `(${t.source.line_count.toLocaleString()} lines · ${formatBytes(t.source.file_size)}) · ` +
+    `<strong>${escapeHtml(title)}</strong>${desc} · ` +
+    `${(t.source?.line_count || 0).toLocaleString()} lines · ` +
     `${s.leaf_count} leaves (depth ${s.max_depth_reached}) · ` +
     `Root <strong>${(s.root_bpb || 0).toFixed(2)}</strong> &rarr; Leaves <strong>${(s.tree_leaf_bpb || 0).toFixed(2)} bpb</strong> (${ratio}&times;)`;
 }
@@ -218,7 +381,7 @@ function renderHierarchy() {
   }
 }
 
-async function selectNode(nodeId) {
+async function selectNode(nodeId, pushUrl = true) {
   const node = state.nodeById.get(nodeId);
   if (!node) return;
   state.selectedId = nodeId;
@@ -232,6 +395,7 @@ async function selectNode(nodeId) {
     cur = state.nodeById.get(cur)?.parent_id;
   }
 
+  writeUrlState(pushUrl);
   renderHierarchy();
   renderNodeStats(node);
   await loadAndRenderMembers();
@@ -295,51 +459,35 @@ function renderNodeStats(node) {
   $('tab-exemplars').textContent = `Exemplars (${(node.exemplar_line_ids || []).length})`;
   $('tab-outliers').textContent = `Outliers (${(node.outlier_line_ids || []).length})`;
   $('tab-fields').hidden = !state.isJsonlDataset;
-  for (const t of ['all', 'fields', 'exemplars', 'outliers']) {
+  for (const t of ['all', 'fields', 'embeddings', 'exemplars', 'outliers']) {
     $(`tab-${t}`).classList.toggle('active', state.memberTab === t);
   }
+  $('member-filter-controls').hidden =
+    state.memberTab === 'fields' || state.memberTab === 'embeddings';
 }
 
 async function loadAndRenderFieldsTab() {
   const node = state.nodeById.get(state.selectedId);
-  if (!node || !state.dataReader) return;
+  if (!node || !state.store) return;
 
+  embCtrl.stopAnimation();
   $('member-list').hidden = true;
   $('pagination-bar').hidden = true;
+  $('embeddings-panel').hidden = true;
   $('fields-panel').hidden = false;
 
   const cacheKey = `${node.id}:${state.fieldsSampleSize}`;
   let profile = state.fieldsProfileCache.get(cacheKey);
   if (!profile) {
-    $('fields-summary').textContent = 'Sampling records for JSONL field tabulation…';
+    $('fields-summary').textContent = 'Sampling leaf JSONL files for field tabulation…';
     $('fields-table-wrap').innerHTML = '';
 
-    const n = node.record_count;
-    const take = Math.min(n, state.fieldsSampleSize);
-    const lineIds = [];
-    if (take === n) {
-      const res = await state.mapCache.getMembers(node.member_start, n);
-      lineIds.push(...res.lineIds);
-    } else {
-      const stride = n / take;
-      const positions = [];
-      for (let i = 0; i < take; i++) {
-        positions.push(node.member_start + Math.min(n - 1, Math.floor(i * stride)));
-      }
-      // Fetch member line IDs in small slices via MapPageCache
-      for (const pos of positions) {
-        const res = await state.mapCache.getMembers(pos, 1);
-        if (res.lineIds.length) lineIds.push(res.lineIds[0]);
-      }
-    }
-
     const t0 = performance.now();
-    // Read full lines (so multi-KB JSON objects parse cleanly)
-    const rows = await state.dataReader.readLines(lineIds, { full: true });
+    const lines = await state.store.sampleNodeLines(node, state.fieldsSampleSize);
     const elapsed = (performance.now() - t0).toFixed(1);
-    profile = profileJsonlLines(rows.map((r) => r.text));
+    profile = profileJsonlLines(lines);
     profile.elapsedMs = elapsed;
-    profile.nodeRecordCount = n;
+    profile.nodeRecordCount = node.record_count;
     state.fieldsProfileCache.set(cacheKey, profile);
   }
 
@@ -486,37 +634,46 @@ function renderFieldsTable(profile) {
 
 async function loadAndRenderMembers() {
   const node = state.nodeById.get(state.selectedId);
-  if (!node || !state.dataReader) return;
+  if (!node || !state.store) return;
 
   if (state.memberTab === 'fields') {
     await loadAndRenderFieldsTab();
     return;
   }
+  if (state.memberTab === 'embeddings') {
+    $('fields-panel').hidden = true;
+    $('member-list').hidden = true;
+    $('pagination-bar').hidden = true;
+    $('embeddings-panel').hidden = false;
+    await embCtrl.recompute();
+    return;
+  }
 
+  embCtrl.stopAnimation();
   $('fields-panel').hidden = true;
+  $('embeddings-panel').hidden = true;
   $('member-list').hidden = false;
   $('pagination-bar').hidden = false;
 
-  let lineIds = [];
-  let bpbs = [];
+  const t0 = performance.now();
+  let rows = [];
   let totalItems = 0;
 
   if (state.memberTab === 'exemplars') {
-    lineIds = node.exemplar_line_ids || [];
-    bpbs = new Array(lineIds.length).fill(null);
-    totalItems = lineIds.length;
+    const ids = node.exemplar_line_ids || [];
+    totalItems = ids.length;
+    rows = await state.store.readLinesByIds(ids);
   } else if (state.memberTab === 'outliers') {
-    lineIds = node.outlier_line_ids || [];
-    bpbs = new Array(lineIds.length).fill(null);
-    totalItems = lineIds.length;
+    const ids = node.outlier_line_ids || [];
+    totalItems = ids.length;
+    rows = await state.store.readLinesByIds(ids);
   } else {
-    totalItems = node.record_count;
     const start = state.page * state.pageSize;
-    const count = Math.min(state.pageSize, Math.max(0, totalItems - start));
-    const res = await state.mapCache.getMembers(node.member_start + start, count);
-    lineIds = res.lineIds;
-    bpbs = res.bpbs;
+    const pageRes = await state.store.getNodePage(node, start, state.pageSize);
+    totalItems = pageRes.total;
+    rows = pageRes.rows;
   }
+  const elapsed = (performance.now() - t0).toFixed(1);
 
   const totalPages = Math.max(1, Math.ceil(totalItems / state.pageSize));
   $('page-info').textContent =
@@ -526,22 +683,16 @@ async function loadAndRenderMembers() {
   $('btn-prev-page').disabled = state.memberTab !== 'all' || state.page <= 0;
   $('btn-next-page').disabled = state.memberTab !== 'all' || state.page + 1 >= totalPages;
 
-  const t0 = performance.now();
-  const rows = await state.dataReader.readLines(lineIds);
-  const elapsed = (performance.now() - t0).toFixed(1);
-  for (let i = 0; i < rows.length; i++) {
-    rows[i].bpb = bpbs[i];
-  }
   state.currentRows = rows;
   if (!state.isJsonlDataset && rows.length > 0) {
     const probe = detectJsonl(rows.slice(0, 20).map((r) => r.text));
-    if (probe.isJsonl || state.tree?.config?.extractor === 'jsonl' || state.tree?.source?.filename?.endsWith('.jsonl')) {
+    if (probe.isJsonl || state.tree?.config?.extractor === 'jsonl') {
       state.isJsonlDataset = true;
       $('tab-fields').hidden = false;
     }
   }
   $('io-stats').textContent =
-    `Fetched ${rows.length} lines in ${elapsed} ms (${state.sourceReader.readCalls || 0} block reads, ${formatBytes(state.sourceReader.bytesRead || 0)} total)`;
+    `Loaded ${rows.length} lines in ${elapsed} ms (${state.store._leafCache.size} leaf file(s) cached)`;
 
   await renderMemberRows(rows);
 }
@@ -576,37 +727,27 @@ async function renderMemberRows(rows) {
       row.bpb !== null && row.bpb !== undefined
         ? `<span class="member-bpb" style="color:${bpbToColor(row.bpb)}">${row.bpb.toFixed(2)} bpb</span>`
         : '';
-    let shardBadge = '';
-    const filesMeta = state.tree?.source?.files;
-    if (Array.isArray(filesMeta) && filesMeta.length > 1) {
-      const sh = filesMeta.find(
-        (f) => row.lineId >= f.line_start && row.lineId < f.line_start + f.line_count
-      );
-      if (sh) {
-        const localLine = row.lineId - sh.line_start + 1;
-        shardBadge = `<span class="member-shard" title="${escapeHtml(sh.filename)}:${localLine}">${escapeHtml(sh.filename)}:${localLine}</span>`;
-      }
-    }
+    const leafBadge =
+      row.leafId !== undefined && row.leafId !== null
+        ? `<span class="member-shard" title="From leaves/node-${row.leafId}.jsonl">leaf #${row.leafId}</span>`
+        : '';
     hdr.innerHTML =
       `<span class="member-id">#${row.lineId.toLocaleString()}</span>` +
-      `${shardBadge}` +
+      `${leafBadge}` +
       `${bpbBadge}` +
-      `<span class="member-bytes">${formatBytes(row.rawLength)} @ ${row.offset.toLocaleString()}</span>`;
+      `<span class="member-bytes">${formatBytes(row.text.length)}</span>` +
+      `<span class="member-hdr-spacer"></span>`;
 
-    if (row.truncated) {
-      const btnFull = document.createElement('button');
-      btnFull.type = 'button';
-      btnFull.className = 'btn-xs';
-      btnFull.textContent = 'Load full line';
-      btnFull.addEventListener('click', async () => {
-        const [fullRow] = await state.dataReader.readLines([row.lineId], { full: true });
-        row.text = fullRow.text;
-        row.bytes = fullRow.bytes;
-        row.truncated = false;
-        await renderMemberRows(state.currentRows);
-      });
-      hdr.appendChild(btnFull);
-    }
+    const btnCopy = document.createElement('button');
+    btnCopy.type = 'button';
+    btnCopy.className = 'btn-xs';
+    btnCopy.textContent = 'Copy';
+    btnCopy.addEventListener('click', () => {
+      navigator.clipboard?.writeText(row.text).catch(() => {});
+      btnCopy.textContent = 'Copied';
+      setTimeout(() => (btnCopy.textContent = 'Copy'), 900);
+    });
+    hdr.appendChild(btnCopy);
     card.appendChild(hdr);
 
     const body = document.createElement('div');
@@ -614,7 +755,8 @@ async function renderMemberRows(rows) {
 
     if (state.viewFormat === 'surprisal' && wasmHandle && state.wasmBridge?.analyze) {
       try {
-        const analysis = await state.wasmBridge.analyze(wasmHandle, row.bytes.subarray(0, 2048), true);
+        const bytes = new TextEncoder().encode(row.text.slice(0, 2048));
+        const analysis = await state.wasmBridge.analyze(wasmHandle, bytes, true);
         if (analysis?.surprisal?.entries?.length) {
           const spans = analysis.surprisal.entries
             .map((e) => {
@@ -650,230 +792,160 @@ async function renderMemberRows(rows) {
 
 async function exportSelectedSubtree() {
   const node = state.nodeById.get(state.selectedId);
-  if (!node || !state.dataReader) return;
+  if (!node || !state.store) return;
 
-  const suggestedName = `node-${node.id}-${node.record_count}lines.jsonl`;
-  let writable = null;
-  const chunks = [];
-
-  if (window.showSaveFilePicker) {
-    try {
-      const fh = await window.showSaveFilePicker({ suggestedName });
-      writable = await fh.createWritable();
-    } catch (err) {
-      if (err.name === 'AbortError') return;
-    }
-  }
-
-  const batchSize = 500;
-  const nl = new Uint8Array([10]);
-  for (let offset = 0; offset < node.record_count; offset += batchSize) {
-    const count = Math.min(batchSize, node.record_count - offset);
-    const { lineIds } = await state.mapCache.getMembers(node.member_start + offset, count);
-    const rows = await state.dataReader.readLines(lineIds, { full: true });
-    for (const r of rows) {
-      if (writable) {
-        await writable.write(r.bytes);
-        await writable.write(nl);
-      } else {
-        chunks.push(r.bytes, nl);
-      }
-    }
-  }
-
-  if (writable) {
-    await writable.close();
-    setStatus(`Exported ${node.record_count.toLocaleString()} lines to ${suggestedName}.`, 'info');
-  } else {
-    const blob = new Blob(chunks, { type: 'application/x-ndjson' });
+  const suggestedName = `node-${node.id}-${node.record_count}lines.${state.manifest?.leaf_ext || 'jsonl'}`;
+  setStatus(`Exporting ${node.record_count.toLocaleString()} lines from node #${node.id}…`, 'info');
+  try {
+    const blob = await state.store.exportSubtreeBlob(node);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = suggestedName;
     a.click();
     URL.revokeObjectURL(url);
+    setStatus(`Downloaded ${suggestedName} (${formatBytes(blob.size)}).`, 'info');
+  } catch (err) {
+    setStatus(`Export failed: ${err.message}`, 'error');
   }
 }
 
-async function loadFromFileList(files, extraModelLoaders = new Map()) {
-  const byName = new Map();
-  for (const f of files) {
-    byName.set(f.name, f);
-  }
-  const treeFile = files.find((f) => f.name.endsWith('.ltree.json'));
-  if (!treeFile) {
-    throw new Error('Could not find a .ltree.json file in the selected files/folder.');
-  }
-  const treeText = await treeFile.text();
-  const tree = JSON.parse(treeText);
-
-  const idxName = tree.source?.index_file;
-  const idxFile = (idxName && byName.get(idxName)) || files.find((f) => f.name.endsWith('.ltidx'));
-  if (!idxFile) {
-    throw new Error(`Missing .ltidx index file (expected "${idxName || '*.ltidx'}").`);
-  }
-
-  const filesMeta = tree.source?.files;
-  let sourceReader;
-  if (Array.isArray(filesMeta) && filesMeta.length > 1) {
-    const shards = [];
-    for (const fm of filesMeta) {
-      const f = byName.get(fm.filename);
-      if (!f) {
-        throw new Error(`Missing source shard "${fm.filename}" listed in .ltree.json`);
-      }
-      shards.push({
-        reader: new BrowserFileReader(f),
-        offsetStart: fm.offset_start,
-        size: fm.file_size,
-        filename: fm.filename,
-      });
-    }
-    sourceReader = new MultiFileBlockReader(shards, tree.source.filename || 'dataset');
+async function loadFromManifestUrl(manifestOrDirUrl) {
+  let url = String(manifestOrDirUrl || '').trim();
+  if (!url) return;
+  let baseDir;
+  let manifestFile = 'manifest.json';
+  if (url.endsWith('.json')) {
+    const resolved = new URL(url, window.location.href);
+    const parts = resolved.pathname.split('/');
+    manifestFile = parts.pop() || 'manifest.json';
+    resolved.pathname = parts.join('/') + '/';
+    baseDir = resolved.toString();
   } else {
-    const srcName = tree.source?.filename;
-    const srcFile =
-      (srcName && byName.get(srcName)) ||
-      files.find(
-        (f) =>
-          !f.name.endsWith('.ltree.json') &&
-          !f.name.endsWith('.ltidx') &&
-          !f.name.endsWith('.ltmap') &&
-          !f.name.endsWith('.ecdc')
-      );
-    if (!srcFile) {
-      throw new Error(`Missing source data file (expected "${srcName || 'source'}").`);
-    }
-    sourceReader = new BrowserFileReader(srcFile);
+    baseDir = url.endsWith('/') ? url : `${url}/`;
   }
-
-  const mapName = tree.assignments?.file;
-  const mapFile = (mapName && byName.get(mapName)) || files.find((f) => f.name.endsWith('.ltmap'));
-
-  await activateDataset({
-    treeJson: tree,
-    sourceReader,
-    indexReader: new BrowserFileReader(idxFile),
-    mapReader: mapFile ? new BrowserFileReader(mapFile) : null,
-    modelLoaders: extraModelLoaders,
-  });
+  state.activeManifestUrl = new URL(manifestFile, new URL(baseDir, window.location.href)).toString();
+  const source = new HttpFolderSource(baseDir);
+  const store = await StaticBundleStore.load(source, manifestFile);
+  await activateBundle(store);
 }
 
-async function openFolder() {
-  if (!window.showDirectoryPicker) {
-    $('file-input').click();
-    return;
+async function loadFromLocalFolder(fileList) {
+  const source = new LocalFolderSource(fileList);
+  if (!source.has('manifest.json')) {
+    throw new Error(
+      'Selected folder does not contain manifest.json. Run `ecdc line-tree export` first.'
+    );
   }
+  const store = await StaticBundleStore.load(source, 'manifest.json');
+  await activateBundle(store);
+}
+
+async function autoLoadManifest() {
+  const params = new URLSearchParams(window.location.search);
+  const explicitManifest = params.get('manifest') || params.get('dir');
+  const explicitDatasetId = params.get('dataset');
+
+  // 1. Check optional multi-dataset catalog `./datasets.json` (for static AWS showcase sites)
   try {
-    const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-    const files = [];
-    const modelLoaders = new Map();
-    for await (const [name, handle] of dirHandle.entries()) {
-      if (handle.kind === 'file') {
-        files.push(await handle.getFile());
-      } else if (handle.kind === 'directory' && name === 'models') {
-        for await (const [mname, mhandle] of handle.entries()) {
-          if (mhandle.kind === 'file' && mname.endsWith('.ecdc')) {
-            modelLoaders.set(`models/${mname}`, async () => {
-              const f = await mhandle.getFile();
-              return new Uint8Array(await f.arrayBuffer());
-            });
-          }
+    const res = await fetch('./datasets.json');
+    if (res.ok) {
+      const cat = await res.json();
+      const list = Array.isArray(cat) ? cat : cat?.datasets;
+      if (Array.isArray(list) && list.length > 0) {
+        state.catalog = list;
+        const sel = $('dataset-select');
+        sel.innerHTML = '';
+        for (const ds of list) {
+          const opt = document.createElement('option');
+          opt.value = ds.manifest;
+          opt.textContent = ds.name || ds.id || ds.manifest;
+          sel.appendChild(opt);
+        }
+        sel.hidden = false;
+        if (!explicitManifest) {
+          const chosen =
+            (explicitDatasetId && list.find((d) => d.id === explicitDatasetId)) || list[0];
+          sel.value = chosen.manifest;
+          await loadFromManifestUrl(chosen.manifest);
+          return;
         }
       }
     }
-    await loadFromFileList(files, modelLoaders);
-  } catch (err) {
-    if (err.name !== 'AbortError') setStatus(err.message, 'error');
-  }
-}
-
-async function tryAutoLoadFromServer() {
-  try {
-    const res = await fetch('/api/manifest');
-    if (!res.ok) return;
-    const { files } = await res.json();
-    if (!Array.isArray(files) || !files.length) return;
-    const treeName = files.find((f) => f.endsWith('.ltree.json'));
-    if (!treeName) return;
-
-    const treeRes = await fetch(`/data/${encodeURIComponent(treeName)}`);
-    if (!treeRes.ok) return;
-    const tree = await treeRes.json();
-
-    const idxName = tree.source?.index_file || files.find((f) => f.endsWith('.ltidx'));
-    const srcName = tree.source?.filename;
-    const mapName = tree.assignments?.file || files.find((f) => f.endsWith('.ltmap'));
-    if (!idxName || !srcName) return;
-
-    let sourceReader;
-    const filesMeta = tree.source?.files;
-    if (Array.isArray(filesMeta) && filesMeta.length > 1) {
-      const shards = await Promise.all(
-        filesMeta.map(async (fm) => ({
-          reader: await HttpRangeReader.open(`/data/${encodeURIComponent(fm.filename)}`, fm.filename),
-          offsetStart: fm.offset_start,
-          size: fm.file_size,
-          filename: fm.filename,
-        }))
-      );
-      sourceReader = new MultiFileBlockReader(shards, tree.source.filename || 'dataset');
-    } else {
-      sourceReader = await HttpRangeReader.open(`/data/${encodeURIComponent(srcName)}`, srcName);
-    }
-    const indexReader = await HttpRangeReader.open(`/data/${encodeURIComponent(idxName)}`, idxName);
-    const mapReader =
-      tree.assignments?.storage === 'external-ltmap' && mapName
-        ? await HttpRangeReader.open(`/data/${encodeURIComponent(mapName)}`, mapName)
-        : null;
-
-    const modelLoaders = new Map();
-    for (const n of tree.nodes || []) {
-      if (n.codec?.model_file) {
-        const mf = n.codec.model_file;
-        modelLoaders.set(mf, async () => {
-          const r = await fetch(`/data/${mf}`);
-          return new Uint8Array(await r.arrayBuffer());
-        });
-      }
-    }
-
-    await activateDataset({ treeJson: tree, sourceReader, indexReader, mapReader, modelLoaders });
   } catch {
-    // Not running under `ecdc line-tree serve`; stay in local picker mode.
+    // No datasets.json catalog present.
+  }
+
+  // 2. Explicit ?manifest=... or ?dir=... query parameter
+  if (explicitManifest) {
+    try {
+      await loadFromManifestUrl(explicitManifest);
+      return;
+    } catch (err) {
+      setStatus(`Failed to load "${explicitManifest}": ${err.message}`, 'error');
+      return;
+    }
+  }
+
+  // 3. Self-contained static bundle (`./manifest.json`) or local `ecdc line-tree serve` (`/dataset/manifest.json`)
+  for (const candidate of ['./manifest.json', '/dataset/manifest.json']) {
+    try {
+      const probe = await fetch(candidate);
+      if (probe.ok) {
+        await loadFromManifestUrl(candidate);
+        return;
+      }
+    } catch {
+      // try next candidate
+    }
   }
 }
 
 function wireEvents() {
-  $('btn-open-folder').addEventListener('click', openFolder);
-  $('btn-open-files').addEventListener('click', () => $('file-input').click());
-  $('file-input').addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (!files.length) return;
+  $('btn-open-folder').addEventListener('click', () => $('folder-input').click());
+  $('folder-input').addEventListener('change', async (e) => {
+    const files = e.target.files;
+    if (!files || !files.length) return;
     try {
-      await loadFromFileList(files);
+      await loadFromLocalFolder(files);
     } catch (err) {
       setStatus(err.message, 'error');
     }
   });
 
-  // Drag-and-drop support
-  document.body.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    document.body.classList.add('drag-over');
-  });
-  document.body.addEventListener('dragleave', () => {
-    document.body.classList.remove('drag-over');
-  });
-  document.body.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    document.body.classList.remove('drag-over');
-    const files = Array.from(e.dataTransfer?.files || []);
-    if (!files.length) return;
+  $('btn-load-url').addEventListener('click', async () => {
+    const url = window.prompt(
+      'Enter URL to an exported folder or manifest.json (e.g. ./datasets/emails/manifest.json):',
+      state.activeManifestUrl || './manifest.json'
+    );
+    if (!url) return;
     try {
-      await loadFromFileList(files);
+      await loadFromManifestUrl(url);
+      const next = new URL(window.location.href);
+      next.searchParams.set('manifest', url);
+      window.history.replaceState(null, '', next.toString());
     } catch (err) {
-      setStatus(err.message, 'error');
+      setStatus(`Failed to load manifest: ${err.message}`, 'error');
+    }
+  });
+
+  $('dataset-select').addEventListener('change', async (e) => {
+    const manifestUrl = e.target.value;
+    if (!manifestUrl) return;
+    try {
+      const ds = state.catalog.find((d) => d.manifest === manifestUrl);
+      const next = new URL(window.location.href);
+      if (ds?.id) {
+        next.searchParams.set('dataset', ds.id);
+        next.searchParams.delete('manifest');
+      } else {
+        next.searchParams.set('manifest', manifestUrl);
+      }
+      next.hash = '';
+      window.history.pushState(null, '', next.toString());
+      await loadFromManifestUrl(manifestUrl);
+    } catch (err) {
+      setStatus(`Failed to switch dataset: ${err.message}`, 'error');
     }
   });
 
@@ -881,16 +953,19 @@ function wireEvents() {
     state.vizMode = 'tree';
     $('btn-viz-tree').classList.add('active');
     $('btn-viz-icicle').classList.remove('active');
+    writeUrlState(false);
     renderHierarchy();
   });
   $('btn-viz-icicle').addEventListener('click', () => {
     state.vizMode = 'icicle';
     $('btn-viz-icicle').classList.add('active');
     $('btn-viz-tree').classList.remove('active');
+    writeUrlState(false);
     renderHierarchy();
   });
   $('icicle-size-select').addEventListener('change', (e) => {
     state.icicleSizeBy = e.target.value;
+    writeUrlState(false);
     renderHierarchy();
   });
 
@@ -899,14 +974,113 @@ function wireEvents() {
     renderHierarchy();
   });
 
-  for (const tab of ['all', 'fields', 'exemplars', 'outliers']) {
+  for (const tab of ['all', 'fields', 'embeddings', 'exemplars', 'outliers']) {
     $(`tab-${tab}`).addEventListener('click', async () => {
       state.memberTab = tab;
       state.page = 0;
+      writeUrlState(true);
       renderNodeStats(state.nodeById.get(state.selectedId));
       await loadAndRenderMembers();
     });
   }
+
+  // Embeddings viewer controls
+  $('btn-load-ltemb').addEventListener('click', () => $('ltemb-file-input').click());
+  $('ltemb-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rangeReader = {
+        async readRange(offset, length) {
+          const end = Math.min(file.size, offset + length);
+          if (offset >= end) return new Uint8Array(0);
+          return new Uint8Array(await file.slice(offset, end).arrayBuffer());
+        },
+      };
+      const lr = new LtembReader(rangeReader);
+      await lr.open();
+      embCtrl.addSource(file.name, lr);
+      syncEmbeddingSourceSelect();
+      writeUrlState(false);
+      if (state.memberTab === 'embeddings') await embCtrl.recompute();
+    } catch (err) {
+      setStatus(`Failed to open .ltemb: ${err.message}`, 'error');
+    }
+  });
+  $('emb-source-select').addEventListener('change', async (e) => {
+    embCtrl.activeSourceKey = e.target.value;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('btn-emb-pca').addEventListener('click', async () => {
+    embCtrl.method = 'pca';
+    $('btn-emb-pca').classList.add('active');
+    $('btn-emb-tsne').classList.remove('active');
+    $('emb-pca-axes').hidden = false;
+    $('emb-loadings-wrap').hidden = false;
+    $('emb-perp-select').hidden = true;
+    $('btn-emb-pause').hidden = true;
+    writeUrlState(true);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('btn-emb-tsne').addEventListener('click', async () => {
+    embCtrl.method = 'tsne';
+    $('btn-emb-tsne').classList.add('active');
+    $('btn-emb-pca').classList.remove('active');
+    $('emb-pca-axes').hidden = true;
+    $('emb-loadings-wrap').hidden = true;
+    $('emb-perp-select').hidden = false;
+    $('btn-emb-pause').hidden = false;
+    $('btn-emb-pause').textContent = 'Pause';
+    writeUrlState(true);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-preprocess-select').addEventListener('change', async (e) => {
+    embCtrl.preprocess = e.target.value;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-scope-select').addEventListener('change', async (e) => {
+    embCtrl.scope = e.target.value;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-color-select').addEventListener('change', async (e) => {
+    embCtrl.colorBy = e.target.value;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-sample-select').addEventListener('change', async (e) => {
+    embCtrl.sampleSize = parseInt(e.target.value, 10) || 600;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-pca-axes').addEventListener('change', async (e) => {
+    embCtrl.pcaAxes = e.target.value.split(',').map((n) => parseInt(n, 10) || 0);
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-perp-select').addEventListener('change', async (e) => {
+    embCtrl.perplexity = parseInt(e.target.value, 10) || 30;
+    writeUrlState(false);
+    if (state.memberTab === 'embeddings') await embCtrl.recompute();
+  });
+  $('emb-loadings-toggle').addEventListener('change', (e) => {
+    embCtrl.showLoadings = e.target.checked;
+    embCtrl.draw();
+  });
+  $('btn-emb-pause').addEventListener('click', () => {
+    const paused = embCtrl.togglePause();
+    $('btn-emb-pause').textContent = paused ? 'Resume' : 'Pause';
+  });
+  $('btn-emb-rotate').addEventListener('click', () => {
+    const rotating = embCtrl.toggleAutoRotate();
+    $('btn-emb-rotate').classList.toggle('primary', rotating);
+  });
+  $('btn-emb-reset').addEventListener('click', () => embCtrl.resetView());
+  window.addEventListener('resize', () => {
+    if (state.memberTab === 'embeddings') embCtrl.resize();
+  });
 
   $('fields-filter-input').addEventListener('input', (e) => {
     state.fieldsFilter = e.target.value;
@@ -915,11 +1089,13 @@ function wireEvents() {
   });
   $('fields-sort-select').addEventListener('change', (e) => {
     state.fieldsSort = e.target.value;
+    writeUrlState(false);
     const key = `${state.selectedId}:${state.fieldsSampleSize}`;
     renderFieldsTable(state.fieldsProfileCache.get(key));
   });
   $('fields-sample-select').addEventListener('change', async (e) => {
     state.fieldsSampleSize = parseInt(e.target.value, 10) || 250;
+    writeUrlState(false);
     if (state.memberTab === 'fields') {
       await loadAndRenderFieldsTab();
     }
@@ -927,26 +1103,38 @@ function wireEvents() {
 
   $('view-format-select').addEventListener('change', async (e) => {
     state.viewFormat = e.target.value;
+    writeUrlState(false);
     await renderMemberRows(state.currentRows);
   });
 
   $('page-filter-input').addEventListener('input', async (e) => {
     state.pageFilter = e.target.value;
+    writeUrlState(false);
     await renderMemberRows(state.currentRows);
   });
 
   $('btn-prev-page').addEventListener('click', async () => {
     if (state.page > 0) {
       state.page -= 1;
+      writeUrlState(true);
       await loadAndRenderMembers();
     }
   });
   $('btn-next-page').addEventListener('click', async () => {
     state.page += 1;
+    writeUrlState(true);
     await loadAndRenderMembers();
   });
   $('btn-export-subtree').addEventListener('click', exportSelectedSubtree);
+
+  // Restore view state on browser Back/Forward or manual hash edits
+  window.addEventListener('popstate', () => {
+    if (state.tree) applyUrlState();
+  });
+  window.addEventListener('hashchange', () => {
+    if (state.tree && !suppressUrlWrite) applyUrlState();
+  });
 }
 
 wireEvents();
-tryAutoLoadFromServer();
+autoLoadManifest();

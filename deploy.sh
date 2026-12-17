@@ -4,6 +4,7 @@
 # Usage:
 #   ./deploy.sh                  # check, build wasm, deploy web/ + library/ + wiki/data/
 #   ./deploy.sh --build-library  # also rebuild prebuilt codec library before deploying
+#   ./deploy.sh --build-line-tree # also rebuild web/line-tree/datasets/ showcase trees
 #   ./deploy.sh --rebuild-wiki   # rebuild enwik9.ecar via rewrite_archive.py (interleaved+LZ77+EM)
 #   ./deploy.sh --force-wiki-data # force re-untar & sync of enwik9.ecar/.ecdc.tar even if unchanged
 #   ./deploy.sh --skip-wiki-data # skip unpacking & syncing enwik9.ecar/.ecdc.tar
@@ -36,6 +37,7 @@ WIKI_SOURCE="${WIKI_SOURCE:-./enwik9.zip}"
 WIKI_TMP_DIR=""
 RUN_INFRA=0
 BUILD_LIBRARY=0
+BUILD_LINE_TREE=0
 REBUILD_WIKI=0
 SKIP_WIKI_DATA=0
 FORCE_WIKI_DATA=0
@@ -51,6 +53,7 @@ for arg in "$@"; do
   case "$arg" in
     --infra) RUN_INFRA=1 ;;
     --build-library) BUILD_LIBRARY=1 ;;
+    --build-line-tree) BUILD_LINE_TREE=1 ;;
     --rebuild-wiki) REBUILD_WIKI=1; FORCE_WIKI_DATA=1 ;;
     --skip-wiki-data) SKIP_WIKI_DATA=1 ;;
     --force-wiki-data) FORCE_WIKI_DATA=1 ;;
@@ -104,6 +107,19 @@ build_library() {
   fi
   [[ -f ./library/catalog.json ]] || die "Missing ./library/catalog.json"
   [[ -f ./library/index.html ]] || die "Missing ./library/index.html"
+}
+
+build_line_tree_datasets() {
+  if [[ "$BUILD_LINE_TREE" == "1" || ! -f ./web/line-tree/datasets.json ]]; then
+    if [[ -d ./library/.cache ]]; then
+      log "Building Line-Tree showcase datasets (web/line-tree/datasets/)"
+      bash ./scripts/build-site-datasets.sh || die "Line-Tree showcase dataset build failed"
+    else
+      log "Skipping Line-Tree dataset build (library/.cache not present)"
+    fi
+  else
+    log "Using prebuilt Line-Tree datasets (web/line-tree/datasets.json)"
+  fi
 }
 
 rebuild_wiki_archive() {
@@ -174,7 +190,7 @@ deploy() {
     --cache-control "no-cache" \
     || die "Failed to upload web/ecdc.wasm"
 
-  # 2. Sync remaining static Studio UI assets (HTML, ES6 modules, CSS).
+  # 2. Sync remaining static Studio UI assets (HTML, ES6 modules, CSS, line-tree/datasets/).
   #    Exclude build-wasm.sh, ecdc.wasm (uploaded above), install.sh (uploaded below),
   #    error.html (managed by Terraform), library/* and wiki/data/* (synced separately below).
   aws s3 sync ./web/ "s3://${BUCKET}/" \
@@ -185,8 +201,27 @@ deploy() {
     --exclude "error.html" \
     --exclude "library/*" \
     --exclude "wiki/data/*" \
+    --exclude "line-tree/datasets/*" \
     --cache-control "no-cache" \
     || die "Failed to sync web/ to s3://${BUCKET}/"
+
+  # 2a. Sync static Line-Tree showcase datasets (manifest.json, tree.ltree.json, leaves/*.jsonl, embeddings/*.ltemb)
+  if [[ -d ./web/line-tree/datasets ]]; then
+    log "Uploading web/line-tree/datasets/ -> s3://${BUCKET}/line-tree/datasets/"
+    aws s3 sync ./web/line-tree/datasets/ "s3://${BUCKET}/line-tree/datasets/" \
+      --delete \
+      --exclude "*.ltemb" \
+      --exclude "*.ltmap" \
+      --cache-control "public, max-age=3600" \
+      || die "Failed to sync line-tree dataset manifests/leaves"
+    aws s3 sync ./web/line-tree/datasets/ "s3://${BUCKET}/line-tree/datasets/" \
+      --exclude "*" \
+      --include "*.ltemb" \
+      --include "*.ltmap" \
+      --content-type "application/octet-stream" \
+      --cache-control "public, max-age=3600" \
+      || die "Failed to sync line-tree binary embeddings/maps"
+  fi
 
   # 2b. Upload curl-to-shell installer script at https://${BUCKET}/install.sh
   aws s3 cp ./install.sh "s3://${BUCKET}/install.sh" \
@@ -481,12 +516,13 @@ main() {
   check
   build
   build_library
+  build_line_tree_datasets
   rebuild_wiki_archive
   if [[ "$RUN_INFRA" == "1" ]]; then
     infra
   fi
   deploy
-  log "Deployed to https://${BUCKET}/ (Studio UI + https://${BUCKET}/library/ + https://${BUCKET}/wiki/)"
+  log "Deployed to https://${BUCKET}/ (Studio UI + https://${BUCKET}/library/ + https://${BUCKET}/wiki/ + https://${BUCKET}/line-tree/)"
 }
 
 main

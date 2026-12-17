@@ -1,0 +1,150 @@
+if (document.readyState === "loading") {
+ecdc inspect <model.ecdc>
+for (let e = minExp; e <= maxExp; e++) {
+let parts: Vec<&str> = request_line.split_whitespace().collect();
+Tokenizer, WordDictionary,
+this.enabled = options?.enabled ?? process.env.DEMO_VIDEO !== "0";
+matrixSum[sample.lang][cand.code] += hist.mean_bits;
+['Smallest .ecdc', smallest ? fmtBytes(smallest.codec?.bytes) : '—'],
+const chipsHtml = (options.commands ?? [])
+objectives.push(SIZE_METRICS[state.sizeMetric]);
+if (isCorrect) correct += 1;
+.map((m) => ({ m, x: xScale.map(xm.get(m)), y: yScale.map(ym.get(m)) }))
+"{:<16} {:<6} {:<15} {:<7} {:>7.2}x {:>10.1} {:>10.1} {:>8.3} {:>9.2}",
+if (insertAfter) idx += 1;
+const res = await fetch(`${url}/api/health`);
+await page.goto(appUrl);
+if (ffmpegHasFlite()) return "ffmpeg-flite";
+curr.push(base_leaves[i]);
+popover.hidden = !opening;
+enc_us.sort_by(|a, b| a.partial_cmp(b).unwrap());
+$('lib-error').textContent = `Failed to load codec manifest (${manifestUrl}): ${err.message}`;
+title: "Episode 1 — Training & Inspecting Markov Codecs",
+let (l, r) = internal[(node as usize) - n];
+jsonLink.href = reportUrl;
+const rows: EpisodeRow[] = dirs.map((slug) => {
+'\n' => out.push_str("\\n"),
+console.log(`[exp] Using ecdc CLI: ${bin}`);
+const bpeRel = m.tokenizer?.merges_rel_path || null;
+'\r' => out.push_str("\\r"),
+const objectives = [METRICS[state.xMetric], METRICS[state.yMetric]];
+/// Output projection `hidden_dim -> leaves.len()`.
+for (const obj of objectives) {
+const seen = new Set(savedOrder);
+metrics.empirical_h_order,
+return this._fetchJson(`/api/inspect?handle=${handle}`);
+const label = entry ? `${entry.name}${entry.depth ? ` (n=${entry.depth})` : ''}` : relUrl;
+enc_us.sort_by(|a, b| a.partial_cmp(b).unwrap());
+const themePickerHtml = hasThemeJs
+toast('Clipboard write failed', true);
+/// If `out_ptr` is null or `out_cap` is too small, writes the required size into `*out_len`
+toast('Clipboard copy failed', true);
+const shortLabel = c.label.replace(/\s*\(.*\)/, '');
+const theme = options.theme ?? resolveEnvTheme();
+return explicitVoice || "default";
+const bpeRel = c.tokenizer?.merges_rel_path || null;
+grads.mlp_b[0][o] += dz;
+['Pareto Objective', state.paretoMode === '3d' ? `X, Y + ${SIZE_METRICS[state.sizeMetric].short}` : '2D (X & Y)'],
+"{{\"i\":{},\"s\":{},\"st\":{},\"b\":{},\"t\":\"{}\",\"oov\":{}}}",
+assert!(json.contains("\"total_tokens\":44"));
+} from "../fixtures/demoHarness";
+console.log(`[exp] Benchmarking ${strat.label} at Markov order k=${order}...`);
+const g = Math.round(c0[1] + (c1[1] - c0[1]) * u);
+match args[i].as_str() {
+activation: NeuralActivation::Silu,
+empirical_h0: metrics.empirical_h0,
+info = await this._fetchJson(`/api/attach-bpe?handle=${info.handle}`, {
+this.projectName = options.projectName ?? "Playwright Demo";
+import type { Page } from "@playwright/test";
+? models.reduce((b, m) => ((xm.get(m) - xm.get(b)) * xm.dir > 0 ? m : b), models[0])
+impl fmt::Display for CodecError {
+if (!ep) throw new Error("Episode context not initialized");
+resolveEffectiveVoice("openai", voice),
+toast(err.message, true);
+intervals.sort_unstable_by_key(|iv| iv.start);
+const ym = METRICS[state.yMetric];
+const textFile = outWavPath.replace(/\.wav$/, ".txt");
+: `idx=${e.i} sym=${e.s} state=${e.st} cost=${e.b} bits`;
+`/api/decode?handle=${handle}&eos=${useEos ? 1 : 0}&len=${expectedLen ?? 0}`,
+toast(err.message, true);
+if (!res.ok) throw new Error(`HTTP ${res.status} loading ${reportUrl}`);
+3 => Ok(NeuralActivation::Silu),
+$('ce-drop-overlay').hidden = false;
+toast(`Applied neural preset: ${btn.textContent}`);
+let has_attn = model.attention.is_some();
+let (path, query_str) = target.split_once('?').unwrap_or((target, ""));
+if (dragDepth === 0) $('ce-drop-overlay').hidden = true;
+if (requested !== "auto") {
+const blob = new Blob([bytes], { type: 'text/plain;charset=utf-8' });
+if (nn.hidden_dim != null) params.set('nn_hidden', String(nn.hidden_dim));
+function moveColumn(fromId, toId, insertAfter = false) {
+if let Ok(idx) = single_sym_states.binary_search_by_key(&sym, |&(s, _)| s) {
+import { existsSync } from "node:fs";
+Number.isFinite(parsed.durationMs) &&
+shiftColumn(colId, Number(btn.dataset.dir));
+const serverUs = Number(res.headers.get('X-Elapsed-Us') || 0);
+if (child.exitCode !== null || child.killed) return;
+"expected order=6 5-gram overlap ({:.3}) >> order=2 ({:.3})",
+const [item] = copy.splice(idx, 1);
+.ok_or_else(|| "BPE codec requires an attached .bpe.txt tokenizer".to_string())?;
+fmt: (v) => (v != null ? `${fmtNum(v, 2)} MB/s` : '—'),
+toast(err.message, true);
+if (bpb == null || !Number.isFinite(bpb)) return { text: '—', t: 1 };
+? `idx=${e.i} [OOV escape] (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
+private lastCueEndMs = 0;
+bpeUrl = `./${requestedBpe.replace(/^\.?\//, '')}`;
+const { audioPath, durationMs } = await this.resolveClip(text);
+const res = await fetch('./library/catalog.json');
+['Mean Out-of-Domain H', models.length ? `${meanOod.toFixed(2)} b/B` : '—'],
+['Best Ratio', `${bestRatio.toFixed(2)}x`],
+? `idx=${e.i} [OOV escape] (${JSON.stringify(e.t)}) state=${e.st} cost=${e.b} bits`
+let sym = start.saturating_add(offset);
+return Err("tokens codec requires --bpe <merges.txt>".into());
+"{{\"i\":{},\"s\":{},\"st\":{},\"b\":{:.3},\"t\":\"{}\",\"oov\":{}}}",
+const isDiag = rowL.code === colL.code;
+if (!ep || !reportServer) throw new Error("Episode context not initialized");
+import { expect, test } from "@playwright/test";
+b.setAttribute('aria-selected', String(active));
+const objectives = [METRICS[state.xMetric], METRICS[state.yMetric]];
+import http from "node:http";
+let span = (end as u64) - (start as u64) + 1;
+const span = document.createElement('span');
+const hasOverview = existsSync(path.join(DEMO_ROOT, "index.html"));
+stepSegs.push(`H${p.x.toFixed(1)}`);
+['Runtime RAM', fmtBytes(m.codec?.runtime_memory_bytes)],
+"Input: {} bytes ({} words) -> Encoded: {} bytes ({:.2}x)",
+redundancy_bits: metrics.redundancy_bits,
+// Hover over a high-surprisal token ('Z') to emphasize the heatmap
+if (requested !== "auto") {
+const outPath = path.join(SERIES_DIR, "index.html");
+['Compression', `${res.ratio.toFixed(2)}x`],
+populateSelect($('ce-depth'), data.models.map((m) => m.depth), {}, 'All Depths', true);
+if (requested !== "auto") {
+for start in 1..ctx.len() {
+['Redundancy', `${res.redundancy_bits >= 0 ? '+' : ''}${res.redundancy_bits.toFixed(3)} b`],
+let (path, query_str) = target.split_once('?').unwrap_or((target, ""));
+metrics.empirical_h_order
+[`Empirical H${activeCodec.order}`, `${res.empirical_h_order.toFixed(3)} b`],
+const [t1, c1] = stops[i + 1];
+const shortLabel = c.label.replace(/\s*\(.*\)/, '');
+btnCols.setAttribute('aria-expanded', 'false');
+return { map, ticks: ticks.slice(0, 12) };
+jsonLink.href = reportUrl;
+this.useCache = options?.useCache ?? process.env.DEMO_TTS_CACHE !== "0";
+$('lib-error').hidden = false;
+const res = await fetch('./catalog.json', { cache: 'no-store' });
+`/api/bench?handle=${handle}&iters=${iters}&eos=${useEos ? 1 : 0}`,
+? entry.output.split("\n").slice(0, 16).join("\n")
+toast(`Applied neural preset: ${btn.textContent}`);
+const byId = new Map(models.map((m) => [m.id, m]));
+import path from "node:path";
+get: (m) => m.codec?.runtime_memory_bytes ?? null,
+const a = document.createElement('a');
+$('ce-insp-studio').href = `../?codec=library/${encodeURIComponent(`${m.id}/${m.id}.ecdc`)}`;
+const [t0, c0] = stops[i];
+let mi = 0.9 * m[i] + 0.1 * g;
+intervals.sort_unstable_by_key(|iv| iv.start);
+ecdc generate --codec <model.ecdc> [--bpe <merges.txt>] [--symbols <N>] [--seed <U64>] [--random-in <file>] [--stop-on-eos] [-o <output>]
+let info = await this._fetchJson('/api/load', {
+"{{\"i\":{},\"s\":{},\"st\":{},\"b\":{:.3}{}}}",
+const splash = createSplashHelpers({

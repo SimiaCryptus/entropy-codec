@@ -223,6 +223,14 @@ pub fn serialize_tree_json(tree: &LineTree, external_map_file: Option<&str>) -> 
         "    \"min_leaf_records\": {},",
         tree.config.min_leaf_records
     );
+    let _ = writeln!(
+        out,
+        "    \"normalize_digits\": {},",
+        tree.config.normalize_digits
+    );
+    out.push_str("    \"merge_threshold_bpb\": ");
+    fmt_f64(&mut out, tree.config.merge_threshold_bpb);
+    out.push_str(",\n");
     let _ = writeln!(out, "    \"seed\": {}", tree.config.seed);
     out.push_str("  },\n");
 

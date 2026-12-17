@@ -171,6 +171,10 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
 
     let idx_path = out_dir.join("dump.ltidx");
     let tree_path = out_dir.join("dump.ltree.json");
+    let models_dir = out_dir.join("models");
+    let collections_dir = out_dir.join("collections");
+    let emb_ltemb = out_dir.join("dump.ltemb");
+    let emb_npy = out_dir.join("dump.npy");
     let extracted_path = out_dir.join("root.jsonl");
     let ecdc = env!("CARGO_BIN_EXE_ecdc");
 
@@ -185,6 +189,12 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
             idx_path.to_str().unwrap(),
             "-o",
             tree_path.to_str().unwrap(),
+            "--models-dir",
+            models_dir.to_str().unwrap(),
+            "--collections-dir",
+            collections_dir.to_str().unwrap(),
+            "--embeddings-out",
+            emb_ltemb.to_str().unwrap(),
             "--extractor",
             "jsonl",
             "--order",
@@ -195,8 +205,8 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
             "20",
             "--min-leaf-bytes",
             "512",
-            "--model-weight",
-            "0.05",
+            "--target-nodes",
+            "8",
         ])
         .output()
         .expect("run multi-file build");
@@ -205,6 +215,36 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
         "multi-file build failed: {}",
         String::from_utf8_lossy(&out.stderr)
     );
+    assert!(models_dir.join("node-0.ecdc").exists());
+    assert!(collections_dir.join("leaves").join("codecs.json").exists());
+    assert!(collections_dir.join("depth-1").join("codecs.json").exists());
+    assert!(collections_dir.join("above-leaf-1").join("codecs.json").exists());
+    assert!(emb_ltemb.exists());
+
+    // Standalone `embed` subcommand directly from a symlinked basis collection (--codec-dir)
+    let out = Command::new(ecdc)
+        .args([
+            "line-tree",
+            "embed",
+            dump_dir.to_str().unwrap(),
+            "--ext",
+            "jsonl",
+            "--index",
+            idx_path.to_str().unwrap(),
+            "--codec-dir",
+            collections_dir.join("depth-1").to_str().unwrap(),
+            "-o",
+            emb_npy.to_str().unwrap(),
+        ])
+        .output()
+        .expect("run multi-file embed");
+    assert!(
+        out.status.success(),
+        "multi-file embed failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let npy_bytes = fs::read(&emb_npy).unwrap();
+    assert!(npy_bytes.starts_with(b"\x93NUMPY\x01\x00"));
     let tree_json = fs::read_to_string(&tree_path).unwrap();
     assert!(tree_json.contains("\"files\": ["));
     assert!(tree_json.contains("message_headers.part-00000.jsonl"));
@@ -239,6 +279,84 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
     got.sort();
     all_expected.sort();
     assert_eq!(got, all_expected);
+
+    // Run `ecdc line-tree probe` on the built tree + leaf .ltemb embeddings.
+    let out = Command::new(ecdc)
+        .args([
+            "line-tree",
+            "probe",
+            "--tree",
+            tree_path.to_str().unwrap(),
+            "--embeddings",
+            emb_ltemb.to_str().unwrap(),
+            "--verbose",
+        ])
+        .output()
+        .expect("run line-tree probe");
+    assert!(
+        out.status.success(),
+        "line-tree probe failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let probe_stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        probe_stdout.contains("Split Predictability Probe"),
+        "unexpected probe output:\n{}",
+        probe_stdout
+    );
+    assert!(
+        probe_stdout.contains("Overall (record-weighted):"),
+        "missing summary line in probe output:\n{}",
+        probe_stdout
+    );
+
+    // Run `ecdc line-tree export` and verify static-site bundle layout + exact line count.
+    let export_dir = out_dir.join("static_site");
+    let out = Command::new(ecdc)
+        .args([
+            "line-tree",
+            "export",
+            dump_dir.to_str().unwrap(),
+            "--ext",
+            "jsonl",
+            "--index",
+            idx_path.to_str().unwrap(),
+            "--tree",
+            tree_path.to_str().unwrap(),
+            "-o",
+            export_dir.to_str().unwrap(),
+            "--name",
+            "Dump Demo",
+            "--description",
+            "Synthetic sharded JSONL demo",
+        ])
+        .output()
+        .expect("run line-tree export");
+    assert!(
+        out.status.success(),
+        "line-tree export failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let manifest_text = fs::read_to_string(export_dir.join("manifest.json")).unwrap();
+    assert!(manifest_text.contains("\"format\": \"ecdc-line-tree-export\""));
+    assert!(manifest_text.contains("\"name\": \"Dump Demo\""));
+    assert!(manifest_text.contains("\"embeddings\": ["));
+    assert!(export_dir.join("tree.ltree.json").exists());
+    assert!(export_dir.join("embeddings").join("dump.ltemb").exists());
+
+    // Sum all lines across exported `leaves/node-*.jsonl` files and verify exact match with input.
+    let mut exported_lines: Vec<String> = Vec::new();
+    for ent in fs::read_dir(export_dir.join("leaves")).unwrap() {
+        let p = ent.unwrap().path();
+        assert!(p.file_name().unwrap().to_str().unwrap().starts_with("node-"));
+        assert!(p.file_name().unwrap().to_str().unwrap().ends_with(".jsonl"));
+        let txt = fs::read_to_string(&p).unwrap();
+        for l in txt.lines() {
+            exported_lines.push(format!("{}\n", l));
+        }
+    }
+    exported_lines.sort();
+    assert_eq!(exported_lines, all_expected);
 
     let _ = fs::remove_dir_all(&tmp);
 }

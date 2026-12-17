@@ -9,12 +9,64 @@ use std::thread;
 use std::time::Instant;
 
 use entropy_codec::line_tree::{
-    build_line_tree, build_multi_index_file, fingerprint_file, load_index_file,
-    serialize_tree_json, EmRefinementMode, ExpansionOrder, FileLineSource, IndexedFileReader,
-    LineTreeConfig, LineTreeMap, MultiFileIndexedReader, MultiFileLineSource, SourceFileEntry,
-    SplitCriterion, WordExtractor, INLINE_ASSIGNMENT_LIMIT,
+    build_line_tree_interruptible, build_multi_index_file, fingerprint_file, load_index_file,
+    serialize_tree_json, write_bpb_embeddings_streaming, DigitNormalizedLineSource,
+    EmRefinementMode, EmbeddingFormat, EmbeddingMatrix, ExpansionOrder, FileLineSource,
+    IndexedFileReader, LineTreeConfig, LineTreeMap, MultiFileIndexedReader, MultiFileLineSource,
+    SeedStrategy, SourceFileEntry, SplitCriterion, WordExtractor, INLINE_ASSIGNMENT_LIMIT,
 };
-use entropy_codec::SmoothingStrategy;
+use entropy_codec::{CompiledCodec, SmoothingStrategy};
+
+#[cfg(unix)]
+mod sig {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    const SIGINT: i32 = 2;
+    const SIGTERM: i32 = 15;
+
+    static STOP: AtomicBool = AtomicBool::new(false);
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+
+    extern "C" {
+        fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+        fn _exit(status: i32) -> !;
+        fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+    }
+
+    extern "C" fn handle_signal(_sig: i32) {
+        let prev = COUNT.fetch_add(1, Ordering::SeqCst);
+        if prev == 0 {
+            STOP.store(true, Ordering::SeqCst);
+            let msg = b"\n[line-tree] Interrupt received: finishing current node and saving partial tree... (Ctrl+C again to force quit)\n";
+            unsafe {
+                let _ = write(2, msg.as_ptr(), msg.len());
+            }
+        } else {
+            unsafe { _exit(130) };
+        }
+    }
+
+    pub fn install() {
+        STOP.store(false, Ordering::SeqCst);
+        COUNT.store(0, Ordering::SeqCst);
+        unsafe {
+            signal(SIGINT, handle_signal);
+            signal(SIGTERM, handle_signal);
+        }
+    }
+
+    pub fn is_interrupted() -> bool {
+        STOP.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(not(unix))]
+mod sig {
+    pub fn install() {}
+    pub fn is_interrupted() -> bool {
+        false
+    }
+}
 
 pub fn cmd_line_tree(args: &[String]) -> Result<(), String> {
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
@@ -26,6 +78,10 @@ pub fn cmd_line_tree(args: &[String]) -> Result<(), String> {
         "build" => cmd_build(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
         "extract" => cmd_extract(&args[1..]),
+        "export" => cmd_export(&args[1..]),
+        "slice" => cmd_slice(&args[1..]),
+        "embed" => cmd_embed(&args[1..]),
+        "probe" => cmd_probe(&args[1..]),
         "serve" => cmd_serve(&args[1..]),
         other => Err(format!(
             "unknown `line-tree` subcommand '{}'. Run `ecdc line-tree --help`.",
@@ -44,6 +100,10 @@ USAGE:
   ecdc line-tree build <input|dir>... [OPTIONS]
   ecdc line-tree inspect <tree.ltree.json> [--depth <D>]
   ecdc line-tree extract <input|dir>... --index <in.ltidx> --tree <tree.ltree.json> [--map <in.ltmap>] [--ext <ext>] --node <id> [-o <out>]
+  ecdc line-tree export <input|dir>... --index <in.ltidx> --tree <tree.ltree.json> [--map <in.ltmap>] [--ext <ext>] -o <export_dir> [--name <title>] [--description <text>] [--leaf-ext <jsonl|txt>] [--max-leaf-lines <N>] [--embeddings <file.ltemb>...] [--models-dir <dir>] [--copy-ui]
+  ecdc line-tree slice --tree <tree.ltree.json> --models-dir <dir> --out-dir <collections_dir>
+  ecdc line-tree embed <input|dir>... --index <in.ltidx> (--codec-dir <dir> | --tree <tree.ltree.json> --models-dir <dir>) -o <out.ltemb|.npy|.csv> [--ext <ext>] [--normalize-digits] [--embed-max-line-bytes <B>] [--threads <T>]
+  ecdc line-tree probe --tree <tree.ltree.json> [--map <in.ltmap>] --embeddings <basis.ltemb> [--preprocess row-centered|zscore|raw] [--folds <K>] [--max-samples <N>] [-v]
   ecdc line-tree serve --dir <dataset_dir> [--source-dir <raw_data_dir>] [--host 127.0.0.1] [--port 7879]
 
 BUILD OPTIONS:
@@ -52,8 +112,15 @@ BUILD OPTIONS:
   -o, --out <path>                Output .ltree.json path (default: <input>.ltree.json)
   --map-out <path>                Output .ltmap path (default: <out_stem>.ltmap when N > 250k or flag given)
   --inline-assignments            Force inline leaf_order inside .ltree.json
-  --models-dir <dir>              Save compiled per-node .ecdc codecs into <dir>
+  --models-dir <dir>              Save all compiled per-node .ecdc codecs into <dir>
+  --collections-dir <dir>         Symlink basis collections (leaves/, above-leaf-N/, depth-N/, frontier-depth-N/) from --models-dir into <dir>
+  --leaf-models-dir <dir>         Save only leaf .ecdc codecs + leaf_codecs.json manifest into <dir>
+  --embeddings-out <path>         Compute N x L per-line x per-leaf-codec bpb matrix (.ltemb, .npy, or .csv)
+  --embeddings-format <fmt>       Override embedding format: ltemb | npy | csv (default: auto by extension)
+  --embed-max-line-bytes <B>      Max bytes per line when scoring embeddings (default: 4096; 0 = uncapped)
   --branching <K>                 Seed/child branching factor (default: 2)
+  --seed-strategy <mode>          exemplar-outlier | words (default: exemplar-outlier)
+  --seed-tail-fraction <F>        Exemplar/outlier tail fraction by total bytes (default: 0.10 = 10% lowest vs 10% highest bpb data)
   --extractor <spec>              ascii-word | unicode-word | jsonl | delim:<chars> | shingle:<n>
   --sig-bits <64|128|256>         Binary signature width (default: 64)
   --seed-sample-size <N>          Max randomly sampled lines for seed clustering (default: 512)
@@ -65,6 +132,7 @@ BUILD OPTIONS:
   --em-mode <hard|soft>           EM refinement mode (default: hard)
   --temperature <T>               Soft EM temperature (default: 1.0)
   --em-iters <N>                  Max EM iterations per node (default: 8)
+  --em-retries <N>                Over-cluster (K=3..5, random pair) retries on EM collapse (default: 3)
   --no-prior                      Disable -log2(pi_k) cluster prior in E-step
   --criterion <mode>              mdl | data-bits | heldout (default: mdl)
   --model-weight <W>              MDL dictionary-size weight (default: 1.0)
@@ -72,7 +140,7 @@ BUILD OPTIONS:
   --min-rel-gain <R>              Min relative bit gain (default: 0.02 for mdl, 0.05 for data-bits)
   --min-bpb-gain <G>              Min bits-per-byte gain (data-bits/heldout)
   --val-fraction <F>              Validation fraction for heldout criterion (default: 0.15)
-  --expansion <mode>              best-first | dfs | bfs (default: best-first)
+  --expansion <mode>              bfs | best-first | dfs (default: bfs)
   --max-depth <D>                 Max tree depth (default: 8; 16 when --target-nodes is set)
   --max-leaves <L>                Max leaf count (default: 256)
   --target-nodes <M>              Target total node count (best-first positive-gain splitting up to M nodes)
@@ -83,6 +151,8 @@ BUILD OPTIONS:
   --min-jsd-bpb <G>               Min symmetric cross-entropy separation in bpb (default: 0.05)
   --max-line-bytes <B>            Cap line bytes during training/extraction (default: 65536)
   --max-train-bytes <B>           Max bytes fed to MarkovTrainer per codec (default: 2097152 = 2 MiB)
+  --normalize-digits              Fold ASCII digits ('0'-'9' -> '0') during clustering/training/embedding (raw lines untouched)
+  --merge-threshold <bpb>         Bottom-up leaf consolidation threshold in symmetric cross-entropy bpb (default: 0 = off)
   --threads <T>                   Worker threads (default: available CPU parallelism)
   --seed <U64>                    Deterministic PRNG seed (default: 42)
   -v, --verbose                   Print per-node split diagnostics to stderr"
@@ -275,6 +345,11 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut map_out: Option<String> = None;
     let mut force_inline = false;
     let mut models_dir: Option<PathBuf> = None;
+    let mut collections_dir: Option<PathBuf> = None;
+    let mut leaf_models_dir: Option<PathBuf> = None;
+    let mut embeddings_out: Option<String> = None;
+    let mut embeddings_fmt: Option<EmbeddingFormat> = None;
+    let mut embed_max_line_bytes: usize = 4096;
 
     let mut cfg = LineTreeConfig::default();
     cfg.threads = thread::available_parallelism()
@@ -293,6 +368,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut val_fraction = 0.15f64;
     let mut em_mode_str = String::from("hard");
     let mut temperature = 1.0f64;
+    let mut seed_strategy_str = String::from("exemplar-outlier");
+    let mut seed_tail_fraction = 0.10f64;
 
     let mut i = 0;
     while i < args.len() {
@@ -305,10 +382,40 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             "--models-dir" => {
                 models_dir = Some(PathBuf::from(next_arg(args, &mut i, "--models-dir")?))
             }
+            "--collections-dir" => {
+                collections_dir = Some(PathBuf::from(next_arg(args, &mut i, "--collections-dir")?))
+            }
+            "--leaf-models-dir" => {
+                leaf_models_dir = Some(PathBuf::from(next_arg(args, &mut i, "--leaf-models-dir")?))
+            }
+            "--embeddings-out" => {
+                embeddings_out = Some(next_arg(args, &mut i, "--embeddings-out")?.to_string())
+            }
+            "--embeddings-format" => {
+                embeddings_fmt = Some(match next_arg(args, &mut i, "--embeddings-format")? {
+                    "ltemb" => EmbeddingFormat::Ltemb,
+                    "npy" => EmbeddingFormat::Npy,
+                    "csv" => EmbeddingFormat::Csv,
+                    other => return Err(format!("unknown --embeddings-format '{}'", other)),
+                });
+            }
+            "--embed-max-line-bytes" => {
+                embed_max_line_bytes = next_arg(args, &mut i, "--embed-max-line-bytes")?
+                    .parse()
+                    .map_err(|_| "invalid --embed-max-line-bytes")?;
+            }
             "--branching" => {
                 cfg.branching_factor = next_arg(args, &mut i, "--branching")?
                     .parse()
                     .map_err(|_| "invalid --branching")?;
+            }
+            "--seed-strategy" => {
+                seed_strategy_str = next_arg(args, &mut i, "--seed-strategy")?.to_string();
+            }
+            "--seed-tail-fraction" => {
+                seed_tail_fraction = next_arg(args, &mut i, "--seed-tail-fraction")?
+                    .parse()
+                    .map_err(|_| "invalid --seed-tail-fraction")?;
             }
             "--extractor" => {
                 cfg.extractor = parse_extractor(next_arg(args, &mut i, "--extractor")?)?;
@@ -361,6 +468,11 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 cfg.max_em_iters = next_arg(args, &mut i, "--em-iters")?
                     .parse()
                     .map_err(|_| "invalid --em-iters")?;
+            }
+            "--em-retries" => {
+                cfg.em_retry_attempts = next_arg(args, &mut i, "--em-retries")?
+                    .parse()
+                    .map_err(|_| "invalid --em-retries")?;
             }
             "--no-prior" => cfg.use_cluster_prior = false,
             "--criterion" => {
@@ -460,6 +572,12 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|_| "invalid --max-train-bytes")?;
             }
+            "--normalize-digits" => cfg.normalize_digits = true,
+            "--merge-threshold" => {
+                cfg.merge_threshold_bpb = next_arg(args, &mut i, "--merge-threshold")?
+                    .parse()
+                    .map_err(|_| "invalid --merge-threshold")?;
+            }
             "-v" | "--verbose" => cfg.verbose = true,
             "--threads" => {
                 cfg.threads = next_arg(args, &mut i, "--threads")?
@@ -477,6 +595,14 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         i += 1;
     }
 
+    cfg.seed_strategy = match seed_strategy_str.as_str() {
+        "exemplar-outlier" | "exemplars" | "tails" => SeedStrategy::ExemplarOutlier {
+            tail_fraction: seed_tail_fraction,
+        },
+        "words" | "kmodes" => SeedStrategy::WordKModes,
+        other => return Err(format!("unknown --seed-strategy '{}'", other)),
+    };
+
     cfg.em_mode = match em_mode_str.as_str() {
         "hard" => EmRefinementMode::Hard,
         "soft" => EmRefinementMode::Soft { temperature },
@@ -487,7 +613,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         cfg.max_nodes = Some(m.max(1));
         cfg.max_leaves = cfg.max_leaves.max(m);
         if !explicit_max_depth {
-            cfg.max_depth = cfg.max_depth.max(16);
+            cfg.max_depth = cfg.max_depth.max(32);
         }
         if !explicit_min_jsd {
             cfg.min_jsd_bpb = 0.01;
@@ -562,12 +688,16 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| idx_path.clone());
 
+    sig::install();
     let t0 = Instant::now();
-    let mut tree = if files.len() == 1 {
+    enum ActiveSource {
+        Single(FileLineSource),
+        Multi(MultiFileLineSource),
+    }
+    let active_source = if files.len() == 1 {
         let source = FileLineSource::new(files[0].clone(), index)
             .map_err(|e| format!("failed to open '{}': {}", files[0].display(), e))?;
-        build_line_tree(&source, &src_name, Some(idx_name), &cfg)
-            .map_err(|e| format!("line-tree build failed: {}", e))?
+        ActiveSource::Single(source)
     } else {
         let entries = match built_entries {
             Some(e) => e,
@@ -575,11 +705,39 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         };
         let source = MultiFileLineSource::new(files.clone(), entries, index)
             .map_err(|e| format!("failed to open multi-file source: {}", e))?;
-        build_line_tree(&source, &src_name, Some(idx_name), &cfg)
-            .map_err(|e| format!("line-tree build failed: {}", e))?
+        ActiveSource::Multi(source)
     };
 
-    // Optionally save per-node .ecdc codecs.
+    let mut tree = match &active_source {
+        ActiveSource::Single(s) => {
+            build_line_tree_interruptible(s, &src_name, Some(idx_name), &cfg, sig::is_interrupted)
+                .map_err(|e| format!("line-tree build failed: {}", e))?
+        }
+        ActiveSource::Multi(s) => {
+            build_line_tree_interruptible(s, &src_name, Some(idx_name), &cfg, sig::is_interrupted)
+                .map_err(|e| format!("line-tree build failed: {}", e))?
+        }
+    };
+    if tree.interrupted {
+        eprintln!(
+            "[line-tree] Gracefully stopped early with {} nodes ({} leaves); writing outputs...",
+            tree.nodes.len(),
+            tree.leaf_count()
+        );
+    }
+
+    // If --collections-dir is requested without --models-dir, default models_dir alongside it.
+    if collections_dir.is_some() && models_dir.is_none() {
+        let base = collections_dir
+            .as_ref()
+            .unwrap()
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        models_dir = Some(base.join("models"));
+    }
+
+    // Optionally save all per-node .ecdc codecs.
     if let Some(ref mdir) = models_dir {
         fs::create_dir_all(mdir)
             .map_err(|e| format!("failed to create models dir '{}': {}", mdir.display(), e))?;
@@ -594,6 +752,162 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("failed to write '{}': {}", full.display(), e))?;
             tree.nodes[nid].model_file = Some(format!("{}/{}", dir_label, fname));
         }
+    }
+
+    // Optionally build symlinked basis collections (leaves/, above-leaf-N/, depth-N/, frontier-depth-N/).
+    if let (Some(ref cdir), Some(ref mdir)) = (&collections_dir, &models_dir) {
+        let meta_nodes: Vec<ParsedNodeMeta> = tree
+            .nodes
+            .iter()
+            .map(|n| ParsedNodeMeta {
+                id: n.id,
+                depth: n.depth,
+                is_leaf: n.is_leaf,
+                children: n.children.clone(),
+                member_start: n.member_start,
+                record_count: n.record_count,
+                raw_bytes: n.raw_bytes,
+                bpb: n.bpb,
+                model_bytes: n.model_bytes,
+                top_words: n.top_words.iter().map(|w| w.word.clone()).collect(),
+            })
+            .collect();
+        let count = write_symlink_collections(&meta_nodes, mdir, cdir)?;
+        eprintln!(
+            "Created {} symlinked basis collection(s) -> {}",
+            count,
+            cdir.display()
+        );
+    }
+
+    // Collect ordered leaf node IDs & codecs.
+    let leaf_nodes: Vec<usize> = tree
+        .nodes
+        .iter()
+        .filter(|n| n.is_leaf)
+        .map(|n| n.id)
+        .collect();
+
+    // Optionally save all leaf .ecdc codecs + leaf_codecs.json manifest.
+    if let Some(ref ldir) = leaf_models_dir {
+        fs::create_dir_all(ldir)
+            .map_err(|e| format!("failed to create leaf models dir '{}': {}", ldir.display(), e))?;
+        let dir_label = ldir
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| String::from("leaf-models"));
+        let mut manifest = String::from("[\n");
+        for (col, &nid) in leaf_nodes.iter().enumerate() {
+            let fname = format!("node-{}.ecdc", nid);
+            let full = ldir.join(&fname);
+            fs::write(&full, tree.node_codecs[nid].to_bytes())
+                .map_err(|e| format!("failed to write '{}': {}", full.display(), e))?;
+            if tree.nodes[nid].model_file.is_none() {
+                tree.nodes[nid].model_file = Some(format!("{}/{}", dir_label, fname));
+            }
+            let n = &tree.nodes[nid];
+            let words_json: Vec<String> = n
+                .top_words
+                .iter()
+                .take(6)
+                .map(|w| format!("\"{}\"", w.word.replace('\\', "\\\\").replace('"', "\\\"")))
+                .collect();
+            manifest.push_str(&format!(
+                "  {{\"col\": {}, \"node_id\": {}, \"model_file\": \"{}\", \"record_count\": {}, \"raw_bytes\": {}, \"bpb\": {:.6}, \"top_words\": [{}]}}",
+                col,
+                nid,
+                fname,
+                n.record_count,
+                n.raw_bytes,
+                n.bpb,
+                words_json.join(", ")
+            ));
+            if col + 1 < leaf_nodes.len() {
+                manifest.push(',');
+            }
+            manifest.push('\n');
+        }
+        manifest.push_str("]\n");
+        fs::write(ldir.join("leaf_codecs.json"), manifest.as_bytes())
+            .map_err(|e| format!("failed to write leaf_codecs.json: {}", e))?;
+        eprintln!(
+            "Saved {} leaf codecs + leaf_codecs.json -> {}",
+            leaf_nodes.len(),
+            ldir.display()
+        );
+    }
+
+    // Optionally compute N x L per-line x per-leaf-codec BPB embedding matrix.
+    if let Some(ref emb_path) = embeddings_out {
+        let fmt = embeddings_fmt.unwrap_or_else(|| EmbeddingFormat::from_extension(emb_path));
+        let leaf_ids_u32: Vec<u32> = leaf_nodes.iter().map(|&id| id as u32).collect();
+        let leaf_codecs: Vec<CompiledCodec> = leaf_nodes
+            .iter()
+            .map(|&id| tree.node_codecs[id].clone())
+            .collect();
+        let te = Instant::now();
+        let out_file = File::create(emb_path)
+            .map_err(|e| format!("failed to create '{}': {}", emb_path, e))?;
+        let mut writer = BufWriter::with_capacity(1024 * 1024, out_file);
+        match &active_source {
+            ActiveSource::Single(s) => {
+                if cfg.normalize_digits {
+                    let norm = DigitNormalizedLineSource(s);
+                    write_bpb_embeddings_streaming(
+                        &norm,
+                        &leaf_ids_u32,
+                        &leaf_codecs,
+                        embed_max_line_bytes,
+                        cfg.threads,
+                        fmt,
+                        &mut writer,
+                    )
+                } else {
+                    write_bpb_embeddings_streaming(
+                        s,
+                        &leaf_ids_u32,
+                        &leaf_codecs,
+                        embed_max_line_bytes,
+                        cfg.threads,
+                        fmt,
+                        &mut writer,
+                    )
+                }
+            }
+            ActiveSource::Multi(s) => {
+                if cfg.normalize_digits {
+                    let norm = DigitNormalizedLineSource(s);
+                    write_bpb_embeddings_streaming(
+                        &norm,
+                        &leaf_ids_u32,
+                        &leaf_codecs,
+                        embed_max_line_bytes,
+                        cfg.threads,
+                        fmt,
+                        &mut writer,
+                    )
+                } else {
+                    write_bpb_embeddings_streaming(
+                        s,
+                        &leaf_ids_u32,
+                        &leaf_codecs,
+                        embed_max_line_bytes,
+                        cfg.threads,
+                        fmt,
+                        &mut writer,
+                    )
+                }
+            }
+        }
+        .map_err(|e| format!("failed to write embeddings '{}': {}", emb_path, e))?;
+        eprintln!(
+            "Computed {} x {} BPB embedding matrix ({}) in {:.2}s -> {}",
+            tree.line_count,
+            leaf_ids_u32.len(),
+            fmt.label(),
+            te.elapsed().as_secs_f64(),
+            emb_path
+        );
     }
 
     // Decide inline vs external .ltmap.
@@ -1069,6 +1383,1432 @@ fn cmd_extract(args: &[String]) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+// Static-site bundle export (`ecdc line-tree export`)
+// ---------------------------------------------------------------------------
+
+fn json_escape_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn read_ltemb_num_codecs(path: &Path) -> Option<u32> {
+    let mut f = File::open(path).ok()?;
+    let mut hdr = [0u8; 32];
+    f.read_exact(&mut hdr).ok()?;
+    if &hdr[0..4] != b"LTEM" {
+        return None;
+    }
+    Some(u32::from_le_bytes([hdr[16], hdr[17], hdr[18], hdr[19]]))
+}
+
+fn cmd_export(args: &[String]) -> Result<(), String> {
+    let mut inputs: Vec<String> = Vec::new();
+    let mut ext_filter: Option<String> = None;
+    let mut idx_path: Option<String> = None;
+    let mut tree_path: Option<String> = None;
+    let mut map_path: Option<String> = None;
+    let mut out_dir: Option<PathBuf> = None;
+    let mut name: Option<String> = None;
+    let mut description = String::new();
+    let mut leaf_ext = String::from("jsonl");
+    let mut max_leaf_lines: Option<usize> = None;
+    let mut models_dir: Option<PathBuf> = None;
+    let mut include_models = false;
+    let mut embedding_paths: Vec<PathBuf> = Vec::new();
+    let mut no_embeddings = false;
+    let mut copy_ui = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ext" => ext_filter = Some(next_arg(args, &mut i, "--ext")?.to_string()),
+            "--index" => idx_path = Some(next_arg(args, &mut i, "--index")?.to_string()),
+            "--tree" => tree_path = Some(next_arg(args, &mut i, "--tree")?.to_string()),
+            "--map" => map_path = Some(next_arg(args, &mut i, "--map")?.to_string()),
+            "-o" | "--out" | "--out-dir" => {
+                out_dir = Some(PathBuf::from(next_arg(args, &mut i, "-o")?))
+            }
+            "--name" => name = Some(next_arg(args, &mut i, "--name")?.to_string()),
+            "--description" => {
+                description = next_arg(args, &mut i, "--description")?.to_string()
+            }
+            "--leaf-ext" => {
+                leaf_ext = next_arg(args, &mut i, "--leaf-ext")?
+                    .trim_start_matches('.')
+                    .to_string()
+            }
+            "--max-leaf-lines" => {
+                let v: usize = next_arg(args, &mut i, "--max-leaf-lines")?
+                    .parse()
+                    .map_err(|_| "invalid --max-leaf-lines")?;
+                max_leaf_lines = if v > 0 { Some(v) } else { None };
+            }
+            "--models-dir" => {
+                models_dir = Some(PathBuf::from(next_arg(args, &mut i, "--models-dir")?));
+                include_models = true;
+            }
+            "--include-models" => include_models = true,
+            "--embeddings" => {
+                embedding_paths.push(PathBuf::from(next_arg(args, &mut i, "--embeddings")?))
+            }
+            "--no-embeddings" => no_embeddings = true,
+            "--copy-ui" => copy_ui = true,
+            a if !a.starts_with('-') => inputs.push(a.to_string()),
+            other => return Err(format!("unknown option '{}' for line-tree export", other)),
+        }
+        i += 1;
+    }
+
+    if inputs.is_empty() {
+        return Err("missing <input|dir> argument(s)".to_string());
+    }
+    let files = resolve_input_files(&inputs, ext_filter.as_deref())?;
+    let idx_file = idx_path.ok_or_else(|| "missing --index <in.ltidx>".to_string())?;
+    let tree_file = tree_path.ok_or_else(|| "missing --tree <tree.ltree.json>".to_string())?;
+    let export_dir = out_dir.ok_or_else(|| "missing -o / --out-dir <export_dir>".to_string())?;
+
+    let t0 = Instant::now();
+    let index = load_index_file(Path::new(&idx_file))
+        .map_err(|e| format!("failed to load index '{}': {}", idx_file, e))?;
+    let json = fs::read_to_string(&tree_file)
+        .map_err(|e| format!("failed to read tree '{}': {}", tree_file, e))?;
+    let meta = parse_tree_meta(&json)?;
+
+    let tree_parent = Path::new(&tree_file)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+
+    // Resolve leaf_order and optional external .ltmap path.
+    let (leaf_order, resolved_map_path): (Vec<u32>, Option<PathBuf>) =
+        if let Some(inline) = meta.inline_leaf_order.clone() {
+            (inline, None)
+        } else {
+            let mp = if let Some(mp) = map_path {
+                PathBuf::from(mp)
+            } else if let Some(ref mf) = meta.map_file {
+                tree_parent.join(mf)
+            } else {
+                return Err("tree has external assignments; pass --map <file.ltmap>".into());
+            };
+            let bytes = fs::read(&mp)
+                .map_err(|e| format!("failed to read map '{}': {}", mp.display(), e))?;
+            let order = LineTreeMap::decode(&bytes)
+                .map_err(|e| format!("invalid .ltmap: {}", e))?
+                .leaf_order;
+            (order, Some(mp))
+        };
+
+    // Create export directory structure.
+    let leaves_dir = export_dir.join("leaves");
+    fs::create_dir_all(&leaves_dir)
+        .map_err(|e| format!("failed to create '{}': {}", leaves_dir.display(), e))?;
+
+    // Copy tree.ltree.json (and tree.ltmap if external).
+    fs::write(export_dir.join("tree.ltree.json"), json.as_bytes())
+        .map_err(|e| format!("failed to write tree.ltree.json: {}", e))?;
+
+    let manifest_map: Option<String> = if let Some(ref mp) = resolved_map_path {
+        let dest = export_dir.join("tree.ltmap");
+        fs::copy(mp, &dest)
+            .map_err(|e| format!("failed to copy '{}' -> '{}': {}", mp.display(), dest.display(), e))?;
+        Some(String::from("tree.ltmap"))
+    } else {
+        None
+    };
+
+    // Export one file per leaf: leaves/node-<id>.<leaf_ext>
+    struct ExportedLeaf {
+        id: usize,
+        file: String,
+        record_count: usize,
+        exported_count: usize,
+        bytes: u64,
+    }
+
+    enum ExportReader {
+        Single(IndexedFileReader),
+        Multi(MultiFileIndexedReader),
+    }
+
+    let mut reader = if files.len() == 1 {
+        ExportReader::Single(
+            IndexedFileReader::open(&files[0], index.header.delimiter, usize::MAX)
+                .map_err(|e| format!("failed to open '{}': {}", files[0].display(), e))?,
+        )
+    } else {
+        let entries = build_entries_for_existing_index(&files, &index)?;
+        ExportReader::Multi(
+            MultiFileIndexedReader::open(&files, &entries, index.header.delimiter, usize::MAX)
+                .map_err(|e| format!("failed to open multi-file reader: {}", e))?,
+        )
+    };
+
+    let leaf_nodes: Vec<&ParsedNodeMeta> = meta.nodes.iter().filter(|n| n.is_leaf).collect();
+    let mut exported_leaves: Vec<ExportedLeaf> = Vec::with_capacity(leaf_nodes.len());
+    let mut line_buf: Vec<u8> = Vec::with_capacity(4096);
+    let mut total_exported_lines = 0usize;
+    let mut total_exported_bytes = 0u64;
+
+    for leaf in &leaf_nodes {
+        let start = leaf.member_start;
+        let end = (start + leaf.record_count).min(leaf_order.len());
+        let slice = &leaf_order[start..end];
+        let rel_file = format!("leaves/node-{}.{}", leaf.id, leaf_ext);
+        let full_path = export_dir.join(&rel_file);
+        let out_f = File::create(&full_path)
+            .map_err(|e| format!("failed to create '{}': {}", full_path.display(), e))?;
+        let mut w = BufWriter::with_capacity(256 * 1024, out_f);
+
+        let cap = max_leaf_lines.unwrap_or(slice.len()).min(slice.len());
+        let mut bytes_written = 0u64;
+
+        // If capped, sample uniformly across the leaf; otherwise write every line in order.
+        let step = if cap > 0 && cap < slice.len() {
+            (slice.len() as f64) / (cap as f64)
+        } else {
+            1.0
+        };
+        for k in 0..cap {
+            let idx_in_slice = if cap < slice.len() {
+                ((k as f64) * step) as usize
+            } else {
+                k
+            };
+            let line_id = slice[idx_in_slice.min(slice.len() - 1)] as usize;
+            match &mut reader {
+                ExportReader::Single(r) => r.read_raw_line_into(&index, line_id, &mut line_buf),
+                ExportReader::Multi(r) => r.read_raw_line_into(&index, line_id, &mut line_buf),
+            }
+            .map_err(|e| format!("failed reading line {}: {}", line_id, e))?;
+
+            w.write_all(&line_buf)
+                .map_err(|e| format!("write error: {}", e))?;
+            bytes_written += line_buf.len() as u64;
+            if !line_buf.ends_with(&[index.header.delimiter]) {
+                w.write_all(&[index.header.delimiter])
+                    .map_err(|e| format!("write error: {}", e))?;
+                bytes_written += 1;
+            }
+        }
+        w.flush().map_err(|e| format!("flush error: {}", e))?;
+
+        total_exported_lines += cap;
+        total_exported_bytes += bytes_written;
+        exported_leaves.push(ExportedLeaf {
+            id: leaf.id,
+            file: rel_file,
+            record_count: leaf.record_count,
+            exported_count: cap,
+            bytes: bytes_written,
+        });
+    }
+
+    // Optional embeddings (.ltemb)
+    if !no_embeddings && embedding_paths.is_empty() {
+        if let Ok(rd) = fs::read_dir(tree_parent) {
+            for ent in rd.flatten() {
+                let p = ent.path();
+                if p.is_file()
+                    && p.extension()
+                        .and_then(|s| s.to_str())
+                        .map(|s| s.eq_ignore_ascii_case("ltemb"))
+                        .unwrap_or(false)
+                {
+                    embedding_paths.push(p);
+                }
+            }
+        }
+        embedding_paths.sort();
+    }
+
+    struct ExportedEmb {
+        name: String,
+        file: String,
+        num_codecs: u32,
+    }
+    let mut exported_embs: Vec<ExportedEmb> = Vec::new();
+    if !no_embeddings && !embedding_paths.is_empty() {
+        let emb_dir = export_dir.join("embeddings");
+        fs::create_dir_all(&emb_dir)
+            .map_err(|e| format!("failed to create '{}': {}", emb_dir.display(), e))?;
+        for ep in &embedding_paths {
+            let Some(fname) = ep.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let dest = emb_dir.join(fname);
+            fs::copy(ep, &dest)
+                .map_err(|e| format!("failed to copy '{}' -> '{}': {}", ep.display(), dest.display(), e))?;
+            let stem = ep
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(fname)
+                .to_string();
+            let num_codecs = read_ltemb_num_codecs(&dest).unwrap_or(0);
+            exported_embs.push(ExportedEmb {
+                name: stem,
+                file: format!("embeddings/{}", fname),
+                num_codecs,
+            });
+        }
+    }
+
+    // Optional .ecdc models (for WASM surprisal heatmap)
+    let mut manifest_models_dir: Option<String> = None;
+    if include_models {
+        let src_mdir = models_dir.unwrap_or_else(|| tree_parent.join("models"));
+        if src_mdir.is_dir() {
+            let dst_mdir = export_dir.join("models");
+            fs::create_dir_all(&dst_mdir)
+                .map_err(|e| format!("failed to create '{}': {}", dst_mdir.display(), e))?;
+            let mut copied = 0usize;
+            if let Ok(rd) = fs::read_dir(&src_mdir) {
+                for ent in rd.flatten() {
+                    let p = ent.path();
+                    if p.is_file()
+                        && p.extension()
+                            .and_then(|s| s.to_str())
+                            .map(|s| s.eq_ignore_ascii_case("ecdc"))
+                            .unwrap_or(false)
+                    {
+                        if let Some(fname) = p.file_name() {
+                            fs::copy(&p, dst_mdir.join(fname)).map_err(|e| {
+                                format!("failed to copy model '{}': {}", p.display(), e)
+                            })?;
+                            copied += 1;
+                        }
+                    }
+                }
+            }
+            if copied > 0 {
+                manifest_models_dir = Some(String::from("models"));
+            }
+        }
+    }
+
+    // Dataset display name
+    let dataset_name = name.unwrap_or_else(|| {
+        Path::new(&tree_file)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.trim_end_matches(".ltree.json").to_string())
+            .unwrap_or_else(|| String::from("Line-Tree Dataset"))
+    });
+
+    // Write manifest.json
+    let mut mf = String::with_capacity(4096);
+    mf.push_str("{\n");
+    mf.push_str("  \"format\": \"ecdc-line-tree-export\",\n");
+    mf.push_str("  \"version\": 1,\n");
+    mf.push_str(&format!("  \"name\": {},\n", json_escape_str(&dataset_name)));
+    mf.push_str(&format!(
+        "  \"description\": {},\n",
+        json_escape_str(&description)
+    ));
+    mf.push_str("  \"tree\": \"tree.ltree.json\",\n");
+    match manifest_map {
+        Some(ref m) => mf.push_str(&format!("  \"map\": {},\n", json_escape_str(m))),
+        None => mf.push_str("  \"map\": null,\n"),
+    }
+    mf.push_str("  \"leaves_dir\": \"leaves\",\n");
+    mf.push_str(&format!("  \"leaf_ext\": {},\n", json_escape_str(&leaf_ext)));
+    mf.push_str(&format!("  \"total_records\": {},\n", meta.line_count));
+    mf.push_str(&format!("  \"leaf_count\": {},\n", exported_leaves.len()));
+    match max_leaf_lines {
+        Some(m) => mf.push_str(&format!("  \"max_leaf_lines\": {},\n", m)),
+        None => mf.push_str("  \"max_leaf_lines\": null,\n"),
+    }
+    match manifest_models_dir {
+        Some(ref d) => mf.push_str(&format!("  \"models_dir\": {},\n", json_escape_str(d))),
+        None => mf.push_str("  \"models_dir\": null,\n"),
+    }
+    mf.push_str("  \"embeddings\": [\n");
+    for (idx, emb) in exported_embs.iter().enumerate() {
+        mf.push_str(&format!(
+            "    {{\"name\": {}, \"file\": {}, \"num_codecs\": {}}}",
+            json_escape_str(&emb.name),
+            json_escape_str(&emb.file),
+            emb.num_codecs
+        ));
+        if idx + 1 < exported_embs.len() {
+            mf.push(',');
+        }
+        mf.push('\n');
+    }
+    mf.push_str("  ],\n");
+    mf.push_str("  \"leaves\": {\n");
+    for (idx, lf) in exported_leaves.iter().enumerate() {
+        mf.push_str(&format!(
+            "    \"{}\": {{\"file\": {}, \"record_count\": {}, \"exported_count\": {}, \"bytes\": {}}}",
+            lf.id,
+            json_escape_str(&lf.file),
+            lf.record_count,
+            lf.exported_count,
+            lf.bytes
+        ));
+        if idx + 1 < exported_leaves.len() {
+            mf.push(',');
+        }
+        mf.push('\n');
+    }
+    mf.push_str("  }\n");
+    mf.push_str("}\n");
+
+    fs::write(export_dir.join("manifest.json"), mf.as_bytes())
+        .map_err(|e| format!("failed to write manifest.json: {}", e))?;
+
+    // Optional --copy-ui: bundle static viewer HTML/CSS/JS directly into export_dir
+    if copy_ui {
+        let Some(web_root) = locate_web_dir() else {
+            return Err("could not locate web/line-tree/ directory for --copy-ui".to_string());
+        };
+        let ui_src = web_root.join("line-tree");
+        let ui_files = [
+            "index.html",
+            "styles.css",
+            "viewer.js",
+            "static-reader.js",
+            "tree-viz.js",
+            "jsonl-profiler.js",
+            "embeddings-view.js",
+        ];
+        for fname in ui_files {
+            let src = ui_src.join(fname);
+            if src.exists() {
+                fs::copy(&src, export_dir.join(fname))
+                    .map_err(|e| format!("failed to copy UI file '{}': {}", fname, e))?;
+            }
+        }
+    }
+
+    eprintln!(
+        "Exported static bundle in {:.2}s: {} leaves ({} lines, {} B), {} embedding(s){} -> {}",
+        t0.elapsed().as_secs_f64(),
+        exported_leaves.len(),
+        total_exported_lines,
+        total_exported_bytes,
+        exported_embs.len(),
+        if copy_ui { " + UI" } else { "" },
+        export_dir.display()
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Symlinked basis collections (`ecdc line-tree slice`)
+// ---------------------------------------------------------------------------
+
+fn compute_node_heights(nodes: &[ParsedNodeMeta]) -> std::collections::BTreeMap<usize, usize> {
+    let by_id: std::collections::BTreeMap<usize, &ParsedNodeMeta> =
+        nodes.iter().map(|n| (n.id, n)).collect();
+    let mut memo: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
+
+    fn dfs(
+        id: usize,
+        by_id: &std::collections::BTreeMap<usize, &ParsedNodeMeta>,
+        memo: &mut std::collections::BTreeMap<usize, usize>,
+    ) -> usize {
+        if let Some(&h) = memo.get(&id) {
+            return h;
+        }
+        let Some(n) = by_id.get(&id) else {
+            return 0;
+        };
+        let h = if n.is_leaf || n.children.is_empty() {
+            0
+        } else {
+            1 + n
+                .children
+                .iter()
+                .map(|&cid| dfs(cid, by_id, memo))
+                .max()
+                .unwrap_or(0)
+        };
+        memo.insert(id, h);
+        h
+    }
+
+    for n in nodes {
+        dfs(n.id, &by_id, &mut memo);
+    }
+    memo
+}
+
+fn create_codec_link(target: &Path, link_path: &Path) -> io::Result<()> {
+    if link_path.exists() || link_path.symlink_metadata().is_ok() {
+        let _ = fs::remove_file(link_path);
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link_path)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::copy(target, link_path).map(|_| ())
+    }
+}
+
+fn write_one_collection(
+    col_dir: &Path,
+    models_dir_abs: &Path,
+    selected: &[&ParsedNodeMeta],
+    heights: &std::collections::BTreeMap<usize, usize>,
+) -> Result<(), String> {
+    if col_dir.exists() {
+        let _ = fs::remove_dir_all(col_dir);
+    }
+    fs::create_dir_all(col_dir)
+        .map_err(|e| format!("failed to create '{}': {}", col_dir.display(), e))?;
+
+    let mut manifest = String::from("[\n");
+    for (col, node) in selected.iter().enumerate() {
+        let fname = format!("node-{}.ecdc", node.id);
+        let target = models_dir_abs.join(&fname);
+        let link = col_dir.join(&fname);
+        create_codec_link(&target, &link)
+            .map_err(|e| format!("failed to link '{}' -> '{}': {}", link.display(), target.display(), e))?;
+
+        let h = *heights.get(&node.id).unwrap_or(&0);
+        let words_json: Vec<String> = node
+            .top_words
+            .iter()
+            .take(6)
+            .map(|w| format!("\"{}\"", w.replace('\\', "\\\\").replace('"', "\\\"")))
+            .collect();
+        manifest.push_str(&format!(
+            "  {{\"col\": {}, \"node_id\": {}, \"depth\": {}, \"height\": {}, \"is_leaf\": {}, \"model_file\": \"{}\", \"record_count\": {}, \"raw_bytes\": {}, \"bpb\": {:.6}, \"top_words\": [{}]}}",
+            col,
+            node.id,
+            node.depth,
+            h,
+            node.is_leaf,
+            fname,
+            node.record_count,
+            node.raw_bytes,
+            node.bpb,
+            words_json.join(", ")
+        ));
+        if col + 1 < selected.len() {
+            manifest.push(',');
+        }
+        manifest.push('\n');
+    }
+    manifest.push_str("]\n");
+    fs::write(col_dir.join("codecs.json"), manifest.as_bytes())
+        .map_err(|e| format!("failed to write codecs.json in '{}': {}", col_dir.display(), e))?;
+    Ok(())
+}
+
+/// Builds symlinked basis collections under `out_dir`:
+/// - `leaves/`: all leaf nodes (`height == 0`)
+/// - `above-leaf-<h>/`: all nodes exactly `h` levels above their deepest descendant leaf (`height == h`, for `h >= 1`)
+/// - `depth-<d>/`: all nodes at exact depth `d` (`d >= 1`)
+/// - `frontier-depth-<d>/`: complete partition cut at depth `<= d` (depth `d` nodes + shallower leaves)
+fn write_symlink_collections(
+    nodes: &[ParsedNodeMeta],
+    models_dir: &Path,
+    out_dir: &Path,
+) -> Result<usize, String> {
+    fs::create_dir_all(out_dir)
+        .map_err(|e| format!("failed to create '{}': {}", out_dir.display(), e))?;
+    let models_abs = fs::canonicalize(models_dir).unwrap_or_else(|_| models_dir.to_path_buf());
+    let heights = compute_node_heights(nodes);
+
+    let max_depth = nodes.iter().map(|n| n.depth).max().unwrap_or(0);
+    let max_height = heights.values().copied().max().unwrap_or(0);
+    let mut created = 0usize;
+
+    // 1. leaves/
+    let leaves: Vec<&ParsedNodeMeta> = nodes.iter().filter(|n| n.is_leaf).collect();
+    if !leaves.is_empty() {
+        write_one_collection(&out_dir.join("leaves"), &models_abs, &leaves, &heights)?;
+        created += 1;
+    }
+
+    // 2. above-leaf-<h>/ (exact height == h)
+    for h in 1..=max_height {
+        let group: Vec<&ParsedNodeMeta> = nodes
+            .iter()
+            .filter(|n| *heights.get(&n.id).unwrap_or(&0) == h)
+            .collect();
+        if !group.is_empty() {
+            write_one_collection(
+                &out_dir.join(format!("above-leaf-{}", h)),
+                &models_abs,
+                &group,
+                &heights,
+            )?;
+            created += 1;
+        }
+    }
+
+    // 3. depth-<d>/ (exact depth == d) and frontier-depth-<d>/ (complete partition at depth <= d)
+    for d in 1..=max_depth {
+        let exact: Vec<&ParsedNodeMeta> = nodes.iter().filter(|n| n.depth == d).collect();
+        if !exact.is_empty() {
+            write_one_collection(
+                &out_dir.join(format!("depth-{}", d)),
+                &models_abs,
+                &exact,
+                &heights,
+            )?;
+            created += 1;
+        }
+        let frontier: Vec<&ParsedNodeMeta> = nodes
+            .iter()
+            .filter(|n| n.depth == d || (n.depth < d && n.is_leaf))
+            .collect();
+        if !frontier.is_empty() && frontier.len() != exact.len() {
+            write_one_collection(
+                &out_dir.join(format!("frontier-depth-{}", d)),
+                &models_abs,
+                &frontier,
+                &heights,
+            )?;
+            created += 1;
+        }
+    }
+
+    Ok(created)
+}
+
+fn cmd_slice(args: &[String]) -> Result<(), String> {
+    let mut tree_path: Option<String> = None;
+    let mut models_dir: Option<PathBuf> = None;
+    let mut out_dir: Option<PathBuf> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--tree" => tree_path = Some(next_arg(args, &mut i, "--tree")?.to_string()),
+            "--models-dir" => {
+                models_dir = Some(PathBuf::from(next_arg(args, &mut i, "--models-dir")?))
+            }
+            "-o" | "--out-dir" | "--collections-dir" => {
+                out_dir = Some(PathBuf::from(next_arg(args, &mut i, "--out-dir")?))
+            }
+            a if !a.starts_with('-') && tree_path.is_none() => tree_path = Some(a.to_string()),
+            other => return Err(format!("unknown option '{}' for line-tree slice", other)),
+        }
+        i += 1;
+    }
+
+    let tf = tree_path.ok_or_else(|| "missing --tree <tree.ltree.json>".to_string())?;
+    let mdir = models_dir.ok_or_else(|| "missing --models-dir <dir>".to_string())?;
+    let odir = out_dir.unwrap_or_else(|| {
+        Path::new(&tf)
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("collections")
+    });
+
+    let json = fs::read_to_string(&tf).map_err(|e| format!("failed to read '{}': {}", tf, e))?;
+    let meta = parse_tree_meta(&json)?;
+    let count = write_symlink_collections(&meta.nodes, &mdir, &odir)?;
+    eprintln!(
+        "Created {} symlinked basis collection(s) from {} nodes -> {}",
+        count,
+        meta.nodes.len(),
+        odir.display()
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Standalone BPB embedding matrix computation (`ecdc line-tree embed`)
+// ---------------------------------------------------------------------------
+
+fn load_codecs_from_collection_dir(dir: &Path) -> Result<(Vec<u32>, Vec<CompiledCodec>), String> {
+    let mut entries: Vec<(u32, PathBuf)> = Vec::new();
+    let rd = fs::read_dir(dir)
+        .map_err(|e| format!("failed to read codec dir '{}': {}", dir.display(), e))?;
+    for ent in rd {
+        let ent = ent.map_err(|e| e.to_string())?;
+        let path = ent.path();
+        // Follow symlinks via fs::metadata
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let name = ent.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".ecdc") {
+            continue;
+        }
+        let parsed_id = name
+            .strip_prefix("node-")
+            .and_then(|s| s.strip_suffix(".ecdc"))
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(u32::MAX);
+        entries.push((parsed_id, path));
+    }
+    if entries.is_empty() {
+        return Err(format!("no .ecdc codecs found in '{}'", dir.display()));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+
+    let mut ids = Vec::with_capacity(entries.len());
+    let mut codecs = Vec::with_capacity(entries.len());
+    for (idx, (parsed_id, path)) in entries.into_iter().enumerate() {
+        let raw = fs::read(&path)
+            .map_err(|e| format!("failed to read codec '{}': {}", path.display(), e))?;
+        let codec = CompiledCodec::from_bytes(&raw)
+            .map_err(|e| format!("invalid codec '{}': {}", path.display(), e))?;
+        ids.push(if parsed_id == u32::MAX {
+            idx as u32
+        } else {
+            parsed_id
+        });
+        codecs.push(codec);
+    }
+    Ok((ids, codecs))
+}
+
+fn cmd_embed(args: &[String]) -> Result<(), String> {
+    let mut inputs: Vec<String> = Vec::new();
+    let mut ext_filter: Option<String> = None;
+    let mut idx_path: Option<String> = None;
+    let mut tree_path: Option<String> = None;
+    let mut models_dir: Option<PathBuf> = None;
+    let mut codec_dir: Option<PathBuf> = None;
+    let mut out_path: Option<String> = None;
+    let mut fmt_override: Option<EmbeddingFormat> = None;
+    let mut max_line_bytes: usize = 4096;
+    let mut normalize_digits = false;
+    let mut threads = thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ext" => ext_filter = Some(next_arg(args, &mut i, "--ext")?.to_string()),
+            "--index" => idx_path = Some(next_arg(args, &mut i, "--index")?.to_string()),
+            "--tree" => tree_path = Some(next_arg(args, &mut i, "--tree")?.to_string()),
+            "--codec-dir" => {
+                codec_dir = Some(PathBuf::from(next_arg(args, &mut i, "--codec-dir")?))
+            }
+            "--models-dir" | "--leaf-models-dir" => {
+                models_dir = Some(PathBuf::from(next_arg(args, &mut i, "--models-dir")?))
+            }
+            "-o" | "--out" => out_path = Some(next_arg(args, &mut i, "-o")?.to_string()),
+            "--format" | "--embeddings-format" => {
+                fmt_override = Some(match next_arg(args, &mut i, "--format")? {
+                    "ltemb" => EmbeddingFormat::Ltemb,
+                    "npy" => EmbeddingFormat::Npy,
+                    "csv" => EmbeddingFormat::Csv,
+                    other => return Err(format!("unknown format '{}'", other)),
+                });
+            }
+            "--embed-max-line-bytes" | "--max-line-bytes" => {
+                max_line_bytes = next_arg(args, &mut i, "--embed-max-line-bytes")?
+                    .parse()
+                    .map_err(|_| "invalid --embed-max-line-bytes")?;
+            }
+            "--normalize-digits" => normalize_digits = true,
+            "--threads" => {
+                threads = next_arg(args, &mut i, "--threads")?
+                    .parse()
+                    .map_err(|_| "invalid --threads")?;
+            }
+            a if !a.starts_with('-') => inputs.push(a.to_string()),
+            other => return Err(format!("unknown option '{}' for line-tree embed", other)),
+        }
+        i += 1;
+    }
+
+    if inputs.is_empty() {
+        return Err("missing <input|dir> argument(s)".to_string());
+    }
+    let files = resolve_input_files(&inputs, ext_filter.as_deref())?;
+    let idx_file = idx_path.ok_or_else(|| "missing --index <in.ltidx>".to_string())?;
+    let out = out_path.ok_or_else(|| "missing -o <out.ltemb|.npy|.csv>".to_string())?;
+    let fmt = fmt_override.unwrap_or_else(|| EmbeddingFormat::from_extension(&out));
+
+    let index = load_index_file(Path::new(&idx_file))
+        .map_err(|e| format!("failed to load index '{}': {}", idx_file, e))?;
+    let total_lines = index.line_count();
+
+    let (codec_ids, codecs) = if let Some(ref cdir) = codec_dir {
+        load_codecs_from_collection_dir(cdir)?
+    } else {
+        let tree_file = tree_path.ok_or_else(|| {
+            "pass either --codec-dir <collection_dir> or --tree <tree.ltree.json> --models-dir <dir>"
+                .to_string()
+        })?;
+        let mdir = models_dir.ok_or_else(|| "missing --models-dir <dir>".to_string())?;
+        let json = fs::read_to_string(&tree_file)
+            .map_err(|e| format!("failed to read tree '{}': {}", tree_file, e))?;
+        let meta = parse_tree_meta(&json)?;
+        let leaf_ids: Vec<u32> = meta
+            .nodes
+            .iter()
+            .filter(|n| n.is_leaf)
+            .map(|n| n.id as u32)
+            .collect();
+        if leaf_ids.is_empty() {
+            return Err("no leaf nodes found in tree".to_string());
+        }
+        let mut leaf_codecs = Vec::with_capacity(leaf_ids.len());
+        for &nid in &leaf_ids {
+            let cpath = mdir.join(format!("node-{}.ecdc", nid));
+            let raw = fs::read(&cpath)
+                .map_err(|e| format!("failed to read leaf codec '{}': {}", cpath.display(), e))?;
+            let codec = CompiledCodec::from_bytes(&raw)
+                .map_err(|e| format!("invalid codec '{}': {}", cpath.display(), e))?;
+            leaf_codecs.push(codec);
+        }
+        (leaf_ids, leaf_codecs)
+    };
+
+    let t0 = Instant::now();
+    let out_file = File::create(&out).map_err(|e| format!("failed to create '{}': {}", out, e))?;
+    let mut writer = BufWriter::with_capacity(1024 * 1024, out_file);
+
+    if files.len() == 1 {
+        let source = FileLineSource::new(files[0].clone(), index)
+            .map_err(|e| format!("failed to open '{}': {}", files[0].display(), e))?;
+        if normalize_digits {
+            let norm = DigitNormalizedLineSource(&source);
+            write_bpb_embeddings_streaming(
+                &norm,
+                &codec_ids,
+                &codecs,
+                max_line_bytes,
+                threads,
+                fmt,
+                &mut writer,
+            )
+        } else {
+            write_bpb_embeddings_streaming(
+                &source,
+                &codec_ids,
+                &codecs,
+                max_line_bytes,
+                threads,
+                fmt,
+                &mut writer,
+            )
+        }
+        .map_err(|e| format!("embedding write failed: {}", e))?;
+    } else {
+        let entries = build_entries_for_existing_index(&files, &index)?;
+        let source = MultiFileLineSource::new(files.clone(), entries, index)
+            .map_err(|e| format!("failed to open multi-file source: {}", e))?;
+        if normalize_digits {
+            let norm = DigitNormalizedLineSource(&source);
+            write_bpb_embeddings_streaming(
+                &norm,
+                &codec_ids,
+                &codecs,
+                max_line_bytes,
+                threads,
+                fmt,
+                &mut writer,
+            )
+        } else {
+            write_bpb_embeddings_streaming(
+                &source,
+                &codec_ids,
+                &codecs,
+                max_line_bytes,
+                threads,
+                fmt,
+                &mut writer,
+            )
+        }
+        .map_err(|e| format!("embedding write failed: {}", e))?;
+    }
+
+    eprintln!(
+        "Computed {} x {} BPB embedding matrix ({}) in {:.2}s -> {}",
+        total_lines,
+        codec_ids.len(),
+        fmt.label(),
+        t0.elapsed().as_secs_f64(),
+        out
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Next-Level Split Predictability Probe (`ecdc line-tree probe`)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy)]
+enum ProbePreprocess {
+    RowCentered,
+    ZScore,
+    Raw,
+}
+
+struct NodeProbeResult {
+    node_id: usize,
+    depth: usize,
+    record_count: usize,
+    sampled: usize,
+    majority_acc: f64,
+    centroid_acc: f64,
+    linear_acc: f64,
+    linear_macro_f1: f64,
+}
+
+fn preprocess_probe_matrix(
+    raw: &[f32],
+    n: usize,
+    d: usize,
+    mode: ProbePreprocess,
+) -> Vec<f64> {
+    let mut x = vec![0.0f64; n * d];
+    for i in 0..n * d {
+        x[i] = raw[i] as f64;
+    }
+    match mode {
+        ProbePreprocess::Raw => {}
+        ProbePreprocess::RowCentered => {
+            for r in 0..n {
+                let row = &mut x[r * d..(r + 1) * d];
+                let mean: f64 = row.iter().sum::<f64>() / (d.max(1) as f64);
+                for v in row.iter_mut() {
+                    *v -= mean;
+                }
+            }
+        }
+        ProbePreprocess::ZScore => {
+            for c in 0..d {
+                let mut sum = 0.0f64;
+                for r in 0..n {
+                    sum += x[r * d + c];
+                }
+                let mean = sum / (n.max(1) as f64);
+                let mut var = 0.0f64;
+                for r in 0..n {
+                    let diff = x[r * d + c] - mean;
+                    var += diff * diff;
+                }
+                let inv_std = 1.0 / ((var / (n.max(1) as f64)).sqrt().max(1e-8));
+                for r in 0..n {
+                    x[r * d + c] = (x[r * d + c] - mean) * inv_std;
+                }
+            }
+        }
+    }
+    x
+}
+
+/// Solves symmetric positive-definite linear system `A x = b` via Cholesky decomposition `L L^T = A`.
+fn cholesky_solve(a: &[f64], b: &[f64], dim: usize) -> Option<Vec<f64>> {
+    let mut l = vec![0.0f64; dim * dim];
+    for i in 0..dim {
+        for j in 0..=i {
+            let mut sum = a[i * dim + j];
+            for k in 0..j {
+                sum -= l[i * dim + k] * l[j * dim + k];
+            }
+            if i == j {
+                if sum <= 1e-12 {
+                    return None;
+                }
+                l[i * dim + j] = sum.sqrt();
+            } else {
+                l[i * dim + j] = sum / l[j * dim + j];
+            }
+        }
+    }
+    // Forward substitution: L y = b
+    let mut y = vec![0.0f64; dim];
+    for i in 0..dim {
+        let mut sum = b[i];
+        for k in 0..i {
+            sum -= l[i * dim + k] * y[k];
+        }
+        y[i] = sum / l[i * dim + i];
+    }
+    // Back substitution: L^T x = y
+    let mut x = vec![0.0f64; dim];
+    for i in (0..dim).rev() {
+        let mut sum = y[i];
+        for k in (i + 1)..dim {
+            sum -= l[k * dim + i] * x[k];
+        }
+        x[i] = sum / l[i * dim + i];
+    }
+    Some(x)
+}
+
+fn evaluate_split_probe(
+    x: &[f64],
+    n: usize,
+    d: usize,
+    labels: &[usize],
+    num_classes: usize,
+    k_folds: usize,
+) -> (f64, f64, f64, f64) {
+    let mut class_counts = vec![0usize; num_classes];
+    for &y in labels {
+        class_counts[y] += 1;
+    }
+    let maj = (*class_counts.iter().max().unwrap_or(&0) as f64) / (n.max(1) as f64);
+
+    // Deterministic stratified-like fold assignment via splitmix64 permutation.
+    let mut perm: Vec<usize> = (0..n).collect();
+    let mut state = 0x9E37_79B9_7F4A_7C15u64 ^ (n as u64);
+    for i in (1..n).rev() {
+        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        let j = (z as usize) % (i + 1);
+        perm.swap(i, j);
+    }
+    let folds = k_folds.clamp(2, n.max(2));
+    let mut fold_of = vec![0usize; n];
+    for (pos, &idx) in perm.iter().enumerate() {
+        fold_of[idx] = pos % folds;
+    }
+
+    let mut cent_correct = 0usize;
+    let mut lin_correct = 0usize;
+    let mut tp = vec![0usize; num_classes];
+    let mut fp = vec![0usize; num_classes];
+    let mut fn_c = vec![0usize; num_classes];
+
+    // Augmented dimension `d + 1` for intercept term in Ridge linear probe.
+    let dim = d + 1;
+    let lambda = 1.0f64;
+
+    for f in 0..folds {
+        // 1. Nearest-Centroid on training folds
+        let mut centroids = vec![0.0f64; num_classes * d];
+        let mut counts = vec![0usize; num_classes];
+        for i in 0..n {
+            if fold_of[i] == f {
+                continue;
+            }
+            let c = labels[i];
+            counts[c] += 1;
+            let row = &x[i * d..(i + 1) * d];
+            let cent = &mut centroids[c * d..(c + 1) * d];
+            for j in 0..d {
+                cent[j] += row[j];
+            }
+        }
+        for c in 0..num_classes {
+            if counts[c] > 0 {
+                let inv = 1.0 / (counts[c] as f64);
+                for j in 0..d {
+                    centroids[c * d + j] *= inv;
+                }
+            }
+        }
+
+        // 2. Ridge One-vs-Rest Linear Probe: (X^T X + lambda I) w_c = X^T y_c
+        let mut gram = vec![0.0f64; dim * dim];
+        let mut xty = vec![0.0f64; num_classes * dim];
+        for i in 0..n {
+            if fold_of[i] == f {
+                continue;
+            }
+            let row = &x[i * d..(i + 1) * d];
+            let c = labels[i];
+            for a in 0..d {
+                let va = row[a];
+                for b in a..d {
+                    gram[a * dim + b] += va * row[b];
+                }
+                gram[a * dim + d] += va;
+                xty[c * dim + a] += va;
+            }
+            gram[d * dim + d] += 1.0;
+            xty[c * dim + d] += 1.0;
+        }
+        for a in 0..dim {
+            for b in (a + 1)..dim {
+                gram[b * dim + a] = gram[a * dim + b];
+            }
+            if a < d {
+                gram[a * dim + a] += lambda;
+            } else {
+                gram[a * dim + a] += 1e-6;
+            }
+        }
+        let mut weights: Vec<Vec<f64>> = Vec::with_capacity(num_classes);
+        let mut ridge_ok = true;
+        for c in 0..num_classes {
+            if let Some(w) = cholesky_solve(&gram, &xty[c * dim..(c + 1) * dim], dim) {
+                weights.push(w);
+            } else {
+                ridge_ok = false;
+                break;
+            }
+        }
+
+        // Evaluate validation fold
+        for i in 0..n {
+            if fold_of[i] != f {
+                continue;
+            }
+            let row = &x[i * d..(i + 1) * d];
+            let truth = labels[i];
+
+            // Nearest-Centroid prediction
+            let mut best_c = 0usize;
+            let mut best_dist = f64::INFINITY;
+            for c in 0..num_classes {
+                if counts[c] == 0 {
+                    continue;
+                }
+                let cent = &centroids[c * d..(c + 1) * d];
+                let mut dist = 0.0f64;
+                for j in 0..d {
+                    let diff = row[j] - cent[j];
+                    dist += diff * diff;
+                }
+                if dist < best_dist {
+                    best_dist = dist;
+                    best_c = c;
+                }
+            }
+            if best_c == truth {
+                cent_correct += 1;
+            }
+
+            // Linear probe prediction
+            let pred_lin = if ridge_ok {
+                let mut best_lc = 0usize;
+                let mut best_score = f64::NEG_INFINITY;
+                for c in 0..num_classes {
+                    let w = &weights[c];
+                    let mut s = w[d];
+                    for j in 0..d {
+                        s += w[j] * row[j];
+                    }
+                    if s > best_score {
+                        best_score = s;
+                        best_lc = c;
+                    }
+                }
+                best_lc
+            } else {
+                best_c
+            };
+            if pred_lin == truth {
+                lin_correct += 1;
+                tp[truth] += 1;
+            } else {
+                fp[pred_lin] += 1;
+                fn_c[truth] += 1;
+            }
+        }
+    }
+
+    let cent_acc = (cent_correct as f64) / (n.max(1) as f64);
+    let lin_acc = (lin_correct as f64) / (n.max(1) as f64);
+    let mut f1_sum = 0.0f64;
+    let mut active_cls = 0usize;
+    for c in 0..num_classes {
+        if class_counts[c] == 0 {
+            continue;
+        }
+        active_cls += 1;
+        let denom = 2 * tp[c] + fp[c] + fn_c[c];
+        if denom > 0 {
+            f1_sum += (2.0 * tp[c] as f64) / (denom as f64);
+        }
+    }
+    let macro_f1 = if active_cls > 0 {
+        f1_sum / (active_cls as f64)
+    } else {
+        0.0
+    };
+    (maj, cent_acc, lin_acc, macro_f1)
+}
+
+fn cmd_probe(args: &[String]) -> Result<(), String> {
+    let mut tree_path: Option<String> = None;
+    let mut map_path: Option<String> = None;
+    let mut emb_path: Option<String> = None;
+    let mut preprocess = ProbePreprocess::RowCentered;
+    let mut k_folds: usize = 5;
+    let mut max_samples: usize = 2048;
+    let mut max_depth: usize = usize::MAX;
+    let mut verbose = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--tree" => tree_path = Some(next_arg(args, &mut i, "--tree")?.to_string()),
+            "--map" => map_path = Some(next_arg(args, &mut i, "--map")?.to_string()),
+            "--embeddings" | "--ltemb" => {
+                emb_path = Some(next_arg(args, &mut i, "--embeddings")?.to_string())
+            }
+            "--preprocess" => {
+                preprocess = match next_arg(args, &mut i, "--preprocess")? {
+                    "row-centered" => ProbePreprocess::RowCentered,
+                    "zscore" => ProbePreprocess::ZScore,
+                    "raw" => ProbePreprocess::Raw,
+                    other => return Err(format!("unknown --preprocess '{}'", other)),
+                };
+            }
+            "--folds" => {
+                k_folds = next_arg(args, &mut i, "--folds")?
+                    .parse()
+                    .map_err(|_| "invalid --folds")?;
+            }
+            "--max-samples" => {
+                max_samples = next_arg(args, &mut i, "--max-samples")?
+                    .parse()
+                    .map_err(|_| "invalid --max-samples")?;
+            }
+            "--depth" => {
+                max_depth = next_arg(args, &mut i, "--depth")?
+                    .parse()
+                    .map_err(|_| "invalid --depth")?;
+            }
+            "-v" | "--verbose" => verbose = true,
+            other => return Err(format!("unknown option '{}' for line-tree probe", other)),
+        }
+        i += 1;
+    }
+
+    let tf = tree_path.ok_or_else(|| "missing --tree <tree.ltree.json>".to_string())?;
+    let ef = emb_path.ok_or_else(|| "missing --embeddings <basis.ltemb>".to_string())?;
+
+    let json = fs::read_to_string(&tf).map_err(|e| format!("failed to read '{}': {}", tf, e))?;
+    let meta = parse_tree_meta(&json)?;
+
+    let leaf_order: Vec<u32> = if let Some(ref mp) = map_path {
+        let bytes = fs::read(mp).map_err(|e| format!("failed to read '{}': {}", mp, e))?;
+        LineTreeMap::decode(&bytes)
+            .map_err(|e| format!("invalid ltmap '{}': {}", mp, e))?
+            .leaf_order
+    } else if let Some(inline) = meta.inline_leaf_order.clone() {
+        inline
+    } else if let Some(ref mf) = meta.map_file {
+        let mp = Path::new(&tf)
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(mf);
+        let bytes =
+            fs::read(&mp).map_err(|e| format!("failed to read '{}': {}", mp.display(), e))?;
+        LineTreeMap::decode(&bytes)
+            .map_err(|e| format!("invalid ltmap '{}': {}", mp.display(), e))?
+            .leaf_order
+    } else {
+        return Err("no leaf_order in .ltree.json and no .ltmap found".to_string());
+    };
+
+    let emb_bytes = fs::read(&ef).map_err(|e| format!("failed to read '{}': {}", ef, e))?;
+    let emb = EmbeddingMatrix::decode_ltemb(&emb_bytes)
+        .map_err(|e| format!("invalid .ltemb '{}': {}", ef, e))?;
+    let d = emb.num_codecs();
+    if d == 0 {
+        return Err("embedding matrix has 0 columns".to_string());
+    }
+
+    // Build fast id -> node lookup.
+    let max_id = meta.nodes.iter().map(|n| n.id).max().unwrap_or(0);
+    let mut node_by_id: Vec<Option<&ParsedNodeMeta>> = vec![None; max_id + 1];
+    for n in &meta.nodes {
+        node_by_id[n.id] = Some(n);
+    }
+
+    let mut results: Vec<NodeProbeResult> = Vec::new();
+    for node in &meta.nodes {
+        if node.is_leaf || node.children.len() < 2 || node.depth > max_depth {
+            continue;
+        }
+        // Gather (line_id, child_class_idx) across children, striding uniformly if > max_samples.
+        let total = node.record_count;
+        if total < k_folds * 2 {
+            continue;
+        }
+        let step = if total > max_samples && max_samples > 0 {
+            (total as f64) / (max_samples as f64)
+        } else {
+            1.0
+        };
+
+        let mut sampled_raw: Vec<f32> = Vec::new();
+        let mut labels: Vec<usize> = Vec::new();
+        let mut active_classes = 0usize;
+        for (ci, &cid) in node.children.iter().enumerate() {
+            let Some(child) = node_by_id.get(cid).and_then(|o| *o) else {
+                continue;
+            };
+            if child.record_count == 0 {
+                continue;
+            }
+            let c_start = child.member_start;
+            let c_end = (child.member_start + child.record_count).min(leaf_order.len());
+            if c_start >= c_end {
+                continue;
+            }
+            let mut picked_this = 0usize;
+            let mut pos = 0.0f64;
+            while (pos as usize) < (c_end - c_start) {
+                let lid = leaf_order[c_start + (pos as usize)] as usize;
+                if lid < emb.num_lines {
+                    sampled_raw.extend_from_slice(emb.row(lid));
+                    labels.push(ci);
+                    picked_this += 1;
+                }
+                pos += step;
+            }
+            if picked_this >= 2 {
+                active_classes += 1;
+            }
+        }
+        let n_samp = labels.len();
+        if active_classes < 2 || n_samp < k_folds * 2 {
+            continue;
+        }
+
+        let x = preprocess_probe_matrix(&sampled_raw, n_samp, d, preprocess);
+        let (maj, cent_acc, lin_acc, lin_f1) =
+            evaluate_split_probe(&x, n_samp, d, &labels, node.children.len(), k_folds);
+        results.push(NodeProbeResult {
+            node_id: node.id,
+            depth: node.depth,
+            record_count: node.record_count,
+            sampled: n_samp,
+            majority_acc: maj,
+            centroid_acc: cent_acc,
+            linear_acc: lin_acc,
+            linear_macro_f1: lin_f1,
+        });
+    }
+
+    if results.is_empty() {
+        println!("No internal nodes with >= 2 children found to probe.");
+        return Ok(());
+    }
+
+    println!(
+        "Split Predictability Probe ({}-fold CV, basis: {} dims, {} internal nodes)",
+        k_folds,
+        d,
+        results.len()
+    );
+    println!(
+        "  Tree:       {}\n  Embeddings: {}\n",
+        tf, ef
+    );
+
+    if verbose {
+        println!(
+            "{:<8} {:<6} {:<8} {:<8} {:<9} {:<9} {:<9} {:<9} {:<8}",
+            "Node", "Depth", "Lines", "Sampled", "Baseline", "Centroid", "Linear", "Macro-F1", "Lift"
+        );
+        for r in &results {
+            println!(
+                "node[{:<2}] {:<6} {:<8} {:<8} {:>7.2}% {:>7.2}% {:>7.2}% {:>7.2}% {:>+6.2}%",
+                r.node_id,
+                r.depth,
+                r.record_count,
+                r.sampled,
+                r.majority_acc * 100.0,
+                r.centroid_acc * 100.0,
+                r.linear_acc * 100.0,
+                r.linear_macro_f1 * 100.0,
+                (r.linear_acc - r.majority_acc) * 100.0
+            );
+        }
+        println!();
+    }
+
+    // Aggregate per depth.
+    let max_d = results.iter().map(|r| r.depth).max().unwrap_or(0);
+    println!(
+        "{:<6} {:<6} {:<10} {:<10} {:<10} {:<10} {:<10} {:<9}",
+        "Depth", "Nodes", "Lines", "Baseline", "Centroid", "Linear", "Macro-F1", "Lin-Lift"
+    );
+    let mut tot_lines = 0.0f64;
+    let mut tot_maj = 0.0f64;
+    let mut tot_cent = 0.0f64;
+    let mut tot_lin = 0.0f64;
+    let mut tot_f1 = 0.0f64;
+
+    for depth in 0..=max_d {
+        let mut cnt = 0usize;
+        let mut w_sum = 0.0f64;
+        let mut w_maj = 0.0f64;
+        let mut w_cent = 0.0f64;
+        let mut w_lin = 0.0f64;
+        let mut w_f1 = 0.0f64;
+        for r in results.iter().filter(|r| r.depth == depth) {
+            cnt += 1;
+            let w = r.record_count as f64;
+            w_sum += w;
+            w_maj += w * r.majority_acc;
+            w_cent += w * r.centroid_acc;
+            w_lin += w * r.linear_acc;
+            w_f1 += w * r.linear_macro_f1;
+        }
+        if cnt == 0 {
+            continue;
+        }
+        tot_lines += w_sum;
+        tot_maj += w_maj;
+        tot_cent += w_cent;
+        tot_lin += w_lin;
+        tot_f1 += w_f1;
+        println!(
+            "{:<6} {:<6} {:<10} {:>8.2}% {:>8.2}% {:>8.2}% {:>8.2}% {:>+7.2}%",
+            depth,
+            cnt,
+            w_sum as u64,
+            (w_maj / w_sum) * 100.0,
+            (w_cent / w_sum) * 100.0,
+            (w_lin / w_sum) * 100.0,
+            (w_f1 / w_sum) * 100.0,
+            ((w_lin - w_maj) / w_sum) * 100.0
+        );
+    }
+
+    let unweighted_lin =
+        results.iter().map(|r| r.linear_acc).sum::<f64>() / (results.len() as f64);
+    let unweighted_cent =
+        results.iter().map(|r| r.centroid_acc).sum::<f64>() / (results.len() as f64);
+    let unweighted_maj =
+        results.iter().map(|r| r.majority_acc).sum::<f64>() / (results.len() as f64);
+
+    println!(
+        "\nOverall (record-weighted): linear {:.2}% · centroid {:.2}% · macro-F1 {:.2}% vs {:.2}% baseline ({:+.2}% lift)",
+        (tot_lin / tot_lines) * 100.0,
+        (tot_cent / tot_lines) * 100.0,
+        (tot_f1 / tot_lines) * 100.0,
+        (tot_maj / tot_lines) * 100.0,
+        ((tot_lin - tot_maj) / tot_lines) * 100.0
+    );
+    println!(
+        "Overall (node-averaged):   linear {:.2}% · centroid {:.2}% vs {:.2}% baseline ({:+.2}% lift)",
+        unweighted_lin * 100.0,
+        unweighted_cent * 100.0,
+        unweighted_maj * 100.0,
+        (unweighted_lin - unweighted_maj) * 100.0
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // HTTP Range-capable static + dataset server (`ecdc line-tree serve`)
 // ---------------------------------------------------------------------------
 
@@ -1136,10 +2876,16 @@ fn cmd_serve(args: &[String]) -> Result<(), String> {
 }
 
 fn locate_web_dir() -> Option<PathBuf> {
-    let candidates = [
+    let mut candidates = vec![
         PathBuf::from("web"),
         PathBuf::from("Tools/tools/entropy-codec/web"),
     ];
+    if let Ok(exe) = std::env::current_exe() {
+        // target/release/ecdc -> ../../web
+        if let Some(repo_root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
+            candidates.push(repo_root.join("web"));
+        }
+    }
     for c in candidates {
         if c.join("line-tree").join("index.html").exists() {
             return Some(c);
@@ -1244,7 +2990,10 @@ fn handle_http(
         );
     }
 
-    if let Some(sub) = target.strip_prefix("/data/") {
+    if let Some(sub) = target
+        .strip_prefix("/dataset/")
+        .or_else(|| target.strip_prefix("/data/"))
+    {
         let Some(rel) = sanitize_rel_path(sub) else {
             return send_bytes(&mut stream, "400 Bad Request", "text/plain", b"Bad path", false);
         };
@@ -1269,6 +3018,22 @@ fn handle_http(
         );
     }
 
+    // Check data_dir directly for static-site files (e.g. manifest.json, datasets.json, datasets/*, leaves/*).
+    let path_only = target.split('?').next().unwrap_or("/");
+    if path_only != "/" && path_only != "/index.html" {
+        if let Some(rel) = sanitize_rel_path(path_only) {
+            let candidate = data_dir.join(&rel);
+            if candidate.is_file() {
+                return serve_file_with_range(
+                    &mut stream,
+                    &candidate,
+                    range_header.as_deref(),
+                    method == "HEAD",
+                );
+            }
+        }
+    }
+
     // Serve viewer assets from web_dir.
     if let Some(wd) = web_dir {
         let rel_str = match target.split('?').next().unwrap_or("/") {
@@ -1278,12 +3043,14 @@ fn handle_http(
             other => other.trim_start_matches('/'),
         };
         if let Some(rel) = sanitize_rel_path(rel_str) {
-            let direct = wd.join(&rel);
+            // Check `web/line-tree/<rel>` FIRST so `styles.css` resolves to `web/line-tree/styles.css`
+            // rather than the parent Studio `web/styles.css`.
             let nested = wd.join("line-tree").join(&rel);
-            let chosen = if direct.is_file() {
-                Some(direct)
-            } else if nested.is_file() {
+            let direct = wd.join(&rel);
+            let chosen = if nested.is_file() {
                 Some(nested)
+            } else if direct.is_file() {
+                Some(direct)
             } else {
                 None
             };

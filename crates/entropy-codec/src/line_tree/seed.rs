@@ -169,19 +169,29 @@ where
     }
 
     // Rank words by Bernoulli entropy H_b(p) descending (ties broken lexicographically).
+    // If too few features pass `cfg.min_word_entropy`, automatically relax the threshold
+    // so lower-frequency sender/template tokens (1-5%) still contribute signature bits.
     let n_f = num_lines as f64;
-    let min_df = ((cfg.min_df_fraction * n_f) as u32).max(2);
-    let max_df = (num_lines as u32).saturating_sub(min_df);
-
     let mut candidates: Vec<(f64, Vec<u8>)> = Vec::new();
-    for (w, &df) in &word_df {
-        if df < min_df || df > max_df {
-            continue;
+    for &(ent_floor, df_frac) in &[
+        (cfg.min_word_entropy, cfg.min_df_fraction),
+        (cfg.min_word_entropy.min(0.03), 0.0),
+    ] {
+        candidates.clear();
+        let min_df = ((df_frac * n_f) as u32).max(2);
+        let max_df = (num_lines as u32).saturating_sub(min_df);
+        for (w, &df) in &word_df {
+            if df < min_df || df > max_df {
+                continue;
+            }
+            let p = (df as f64) / n_f;
+            let h = bernoulli_entropy(p);
+            if h >= ent_floor {
+                candidates.push((h, w.clone()));
+            }
         }
-        let p = (df as f64) / n_f;
-        let h = bernoulli_entropy(p);
-        if h >= cfg.min_word_entropy {
-            candidates.push((h, w.clone()));
+        if candidates.len() >= 8 {
+            break;
         }
     }
     candidates.sort_by(|a, b| {

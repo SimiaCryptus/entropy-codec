@@ -1,0 +1,19 @@
+{
+  "datasets": [
+    {
+      "id": "cloud-logs",
+      "name": "Cloud Microservice Logs (JSONL)",
+      "manifest": "./datasets/cloud-logs/manifest.json"
+    },
+    {
+      "id": "multilingual-prose",
+      "name": "Multilingual Prose (EN · FR · DE · ES)",
+      "manifest": "./datasets/multilingual-prose/manifest.json"
+    },
+    {
+      "id": "polyglot-stream",
+      "name": "Polyglot Mixed Stream (5 Formats)",
+      "manifest": "./datasets/polyglot-stream/manifest.json"
+    }
+  ]
+}

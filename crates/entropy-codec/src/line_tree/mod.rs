@@ -3,6 +3,7 @@
 //! See `line-tree.md` for the full architectural specification.
 
 pub mod em;
+pub mod embed;
 pub mod format;
 pub mod index;
 pub mod seed;
@@ -12,6 +13,12 @@ pub mod words;
 pub use em::{
     compute_routing_bits, line_surprisal_bits, refine_clusters_em, train_ppm_codec,
     EmRefinementMode, EmSplitResult, PpmEmConfig,
+};
+#[cfg(feature = "std")]
+pub use embed::write_bpb_embeddings_streaming;
+pub use embed::{
+    compute_bpb_embeddings, encode_csv_header, encode_ltemb_header, encode_npy_header,
+    EmbeddingFormat, EmbeddingMatrix, LTEMB_HEADER_LEN, LTEMB_MAGIC, LTEMB_VERSION,
 };
 pub use format::{
     serialize_tree_json, LineTreeMap, INLINE_ASSIGNMENT_LIMIT, LTMAP_FLAG_HAS_BPB,
@@ -33,7 +40,9 @@ pub use seed::{
 #[cfg(feature = "std")]
 pub use tree::{FileLineSource, MultiFileLineSource};
 pub use tree::{
-    build_line_tree, ExpansionOrder, LineBytesStats, LineSource, LineTree, LineTreeConfig,
-    LineTreeNode, SliceLineSource, SplitCriterion, SplitTelemetry, WordStat,
+    build_line_tree, build_line_tree_interruptible, normalize_digits_in_place,
+    DigitNormalizedLineSource, ExpansionOrder, LineBytesStats, LineSource, LineTree,
+    LineTreeConfig, LineTreeNode, SeedStrategy, SliceLineSource, SplitCriterion, SplitTelemetry,
+    WordStat,
 };
 pub use words::WordExtractor;

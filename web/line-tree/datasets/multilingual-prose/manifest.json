@@ -1,0 +1,36 @@
+{
+  "format": "ecdc-line-tree-export",
+  "version": 1,
+  "name": "Multilingual Prose (EN · FR · DE · ES)",
+  "description": "4,000 unlabeled English, French, German, and Spanish sentences discovered unsupervisedly",
+  "tree": "tree.ltree.json",
+  "map": null,
+  "leaves_dir": "leaves",
+  "leaf_ext": "txt",
+  "total_records": 4000,
+  "leaf_count": 16,
+  "max_leaf_lines": null,
+  "models_dir": null,
+  "embeddings": [
+    {"name": "leaves", "file": "embeddings/leaves.ltemb", "num_codecs": 16},
+    {"name": "above-leaf-1", "file": "embeddings/above-leaf-1.ltemb", "num_codecs": 8}
+  ],
+  "leaves": {
+    "15": {"file": "leaves/node-15.txt", "record_count": 232, "exported_count": 232, "bytes": 15977},
+    "16": {"file": "leaves/node-16.txt", "record_count": 415, "exported_count": 415, "bytes": 28931},
+    "17": {"file": "leaves/node-17.txt", "record_count": 251, "exported_count": 251, "bytes": 17627},
+    "18": {"file": "leaves/node-18.txt", "record_count": 285, "exported_count": 285, "bytes": 19828},
+    "19": {"file": "leaves/node-19.txt", "record_count": 239, "exported_count": 239, "bytes": 17620},
+    "20": {"file": "leaves/node-20.txt", "record_count": 305, "exported_count": 305, "bytes": 22032},
+    "21": {"file": "leaves/node-21.txt", "record_count": 217, "exported_count": 217, "bytes": 15370},
+    "22": {"file": "leaves/node-22.txt", "record_count": 243, "exported_count": 243, "bytes": 17342},
+    "23": {"file": "leaves/node-23.txt", "record_count": 219, "exported_count": 219, "bytes": 14949},
+    "24": {"file": "leaves/node-24.txt", "record_count": 271, "exported_count": 271, "bytes": 18214},
+    "25": {"file": "leaves/node-25.txt", "record_count": 245, "exported_count": 245, "bytes": 17233},
+    "26": {"file": "leaves/node-26.txt", "record_count": 261, "exported_count": 261, "bytes": 18058},
+    "27": {"file": "leaves/node-27.txt", "record_count": 185, "exported_count": 185, "bytes": 13014},
+    "28": {"file": "leaves/node-28.txt", "record_count": 282, "exported_count": 282, "bytes": 19856},
+    "29": {"file": "leaves/node-29.txt", "record_count": 202, "exported_count": 202, "bytes": 13752},
+    "30": {"file": "leaves/node-30.txt", "record_count": 148, "exported_count": 148, "bytes": 9936}
+  }
+}

@@ -7,40 +7,51 @@
   <title>Line-Tree Explorer — ecdc</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <a href="../" class="btn" title="Back to Entropy Codec Studio">&larr; Studio</a>
+      <a href="../" class="btn btn-ghost" title="Back to Entropy Codec Studio">&larr; Studio</a>
       <div>
         <h1>Line-Tree Explorer</h1>
-        <div class="subtitle">Block-Level Hierarchical Entropy-Codec Cluster Browser</div>
+        <div class="subtitle">Static Entropy-Codec Cluster &amp; 3D Embedding Browser</div>
       </div>
     </div>
     <div class="topbar-actions">
-      <input type="file" id="file-input" multiple hidden />
-      <button type="button" class="btn primary" id="btn-open-folder">Open Folder</button>
-      <button type="button" class="btn" id="btn-open-files">Open Files…</button>
+      <select id="dataset-select" class="select" aria-label="Select dataset" hidden></select>
+      <input type="file" id="folder-input" webkitdirectory multiple hidden />
+      <input type="file" id="ltemb-file-input" accept=".ltemb" hidden />
+      <button type="button" class="btn primary" id="btn-open-folder">Open Export Folder</button>
+      <button type="button" class="btn" id="btn-load-url">Load Manifest URL…</button>
     </div>
   </header>
 
   <div id="status-banner" class="status-banner status-info" hidden></div>
 
   <div class="dataset-bar">
-    <div id="dataset-meta">No dataset loaded. Open a folder or drop <code>.ltree.json</code> + <code>.ltidx</code> + source file.</div>
-    <div id="io-stats"></div>
+    <div id="dataset-meta">No dataset loaded. Open an exported folder or pass <code>?manifest=…</code> in the URL.</div>
+    <div id="io-stats" class="io-stats"></div>
   </div>
 
   <section id="empty-state" class="empty-state">
     <div class="empty-card">
-      <h2>Browse Multi-Gigabyte Line Clusters at the Block Level</h2>
+      <h2>Browse Static Line-Tree Datasets &amp; 3D BPB Embeddings</h2>
       <p>
-        Open a dataset folder containing your source file, <code>.ltidx</code> line-position index,
-        <code>.ltree.json</code> tree definition, and optional <code>.ltmap</code> / <code>models/*.ecdc</code>.
-        Only visible lines are read on demand via <code>File.slice()</code> or HTTP <code>Range</code> requests.
+        Open an exported bundle folder containing <code>manifest.json</code>, <code>tree.ltree.json</code>,
+        per-leaf <code>leaves/node-&lt;id&gt;.jsonl</code> files, and optional <code>embeddings/*.ltemb</code>
+        matrices — or host the exported folder directly on AWS S3 / CloudFront and open with
+        <code>?manifest=./datasets/my-data/manifest.json</code>.
       </p>
-      <pre>ecdc line-tree build events.jsonl -o events.ltree.json --models-dir ./models
-ecdc line-tree serve --dir . --port 7879</pre>
+      <pre>ecdc line-tree export data/ --index data.ltidx --tree data.ltree.json -o ./site --copy-ui
+aws s3 sync ./site s3://my-bucket/line-tree-demo/</pre>
     </div>
   </section>
 
@@ -48,10 +59,12 @@ ecdc line-tree serve --dir . --port 7879</pre>
     <aside class="sidebar">
       <div class="sidebar-toolbar">
         <div class="toolbar-row">
-          <button type="button" class="btn active" id="btn-viz-tree">Tree</button>
-          <button type="button" class="btn" id="btn-viz-icicle">Icicle</button>
+          <div class="segmented" role="group" aria-label="Hierarchy view">
+            <button type="button" class="seg-btn active" id="btn-viz-tree">Tree</button>
+            <button type="button" class="seg-btn" id="btn-viz-icicle">Icicle</button>
+          </div>
           <span id="icicle-controls" hidden>
-            <select id="icicle-size-select" class="input" aria-label="Icicle sizing">
+            <select id="icicle-size-select" class="select" aria-label="Icicle sizing">
               <option value="records">By Lines</option>
               <option value="bytes">By Bytes</option>
             </select>
@@ -67,23 +80,28 @@ ecdc line-tree serve --dir . --port 7879</pre>
     <main class="main-pane">
       <section class="node-header">
         <div class="node-title-row">
-          <h2 id="node-title">Node #0</h2>
-          <button type="button" class="btn" id="btn-export-subtree">Export Subtree…</button>
+          <div class="node-title-group">
+            <h2 id="node-title">Node #0</h2>
+          </div>
+          <div class="node-actions">
+            <button type="button" class="btn btn-sm" id="btn-export-subtree">Export Subtree…</button>
+          </div>
         </div>
         <div id="node-stats-row" class="node-stats-row"></div>
         <div id="node-words-row" class="node-words-row"></div>
       </section>
 
       <div class="member-toolbar">
-        <div class="tab-group">
-          <button type="button" class="btn active" id="tab-all">All Members</button>
-          <button type="button" class="btn" id="tab-fields" hidden>Fields (JSONL)</button>
-          <button type="button" class="btn" id="tab-exemplars">Exemplars</button>
-          <button type="button" class="btn" id="tab-outliers">Outliers</button>
-        </div>
-        <div class="toolbar-row">
+        <nav class="tab-bar" role="tablist" aria-label="Node inspection views">
+          <button type="button" class="tab-btn active" id="tab-all" role="tab">All Members</button>
+          <button type="button" class="tab-btn" id="tab-fields" role="tab" hidden>Fields (JSONL)</button>
+          <button type="button" class="tab-btn" id="tab-embeddings" role="tab">3D Embeddings (PCA / t-SNE)</button>
+          <button type="button" class="tab-btn" id="tab-exemplars" role="tab">Exemplars</button>
+          <button type="button" class="tab-btn" id="tab-outliers" role="tab">Outliers</button>
+        </nav>
+        <div class="toolbar-row member-filter-controls" id="member-filter-controls">
           <input type="search" id="page-filter-input" class="input" placeholder="Filter current page…" />
-          <select id="view-format-select" class="input" aria-label="Record display mode">
+          <select id="view-format-select" class="select" aria-label="Record display mode">
             <option value="auto">Auto (JSON / Raw)</option>
             <option value="raw">Raw Line</option>
             <option value="json">Pretty JSON</option>
@@ -95,17 +113,17 @@ ecdc line-tree serve --dir . --port 7879</pre>
       <div id="member-list" class="member-list"></div>
 
       <div id="fields-panel" class="fields-panel" hidden>
-        <div class="fields-toolbar">
-          <div id="fields-summary" class="fields-summary"></div>
+        <div class="sub-toolbar">
+          <div id="fields-summary" class="sub-summary"></div>
           <div class="toolbar-row">
             <input type="search" id="fields-filter-input" class="input" placeholder="Filter fields or values…" />
-            <select id="fields-sort-select" class="input" aria-label="Sort fields">
+            <select id="fields-sort-select" class="select" aria-label="Sort fields">
               <option value="presence">Sort: Presence</option>
               <option value="distinct-asc">Sort: Fewest Distinct</option>
               <option value="distinct-desc">Sort: Most Distinct</option>
               <option value="name">Sort: Field Name</option>
             </select>
-            <select id="fields-sample-select" class="input" aria-label="Sample size">
+            <select id="fields-sample-select" class="select" aria-label="Sample size">
               <option value="100">Sample: 100</option>
               <option value="250" selected>Sample: 250</option>
               <option value="1000">Sample: 1,000</option>
@@ -115,10 +133,74 @@ ecdc line-tree serve --dir . --port 7879</pre>
         <div id="fields-table-wrap" class="fields-table-wrap"></div>
       </div>
 
+      <div id="embeddings-panel" class="embeddings-panel" hidden>
+        <div class="sub-toolbar emb-toolbar">
+          <div class="toolbar-row">
+            <select id="emb-source-select" class="select" aria-label="Embedding matrix file">
+              <option value="">No .ltemb loaded</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="btn-load-ltemb">Load .ltemb…</button>
+            <div class="segmented" role="group" aria-label="Projection method">
+              <button type="button" class="seg-btn active" id="btn-emb-pca">PCA</button>
+              <button type="button" class="seg-btn" id="btn-emb-tsne">t-SNE</button>
+            </div>
+            <select id="emb-preprocess-select" class="select" aria-label="Preprocessing">
+              <option value="row-centered" selected>Row-Centered</option>
+              <option value="zscore">Z-Score</option>
+              <option value="raw">Raw BPB</option>
+            </select>
+          </div>
+          <div class="toolbar-row">
+            <select id="emb-scope-select" class="select" aria-label="Sampling scope">
+              <option value="subtree" selected>Scope: Selected Subtree</option>
+              <option value="all">Scope: Whole Dataset</option>
+            </select>
+            <select id="emb-color-select" class="select" aria-label="Color points by">
+              <option value="children" selected>Color: Child Splits</option>
+              <option value="leaf">Color: Leaf Cluster</option>
+              <option value="bpb">Color: BPB Entropy</option>
+            </select>
+            <select id="emb-sample-select" class="select" aria-label="Point sample size">
+              <option value="300">300 pts</option>
+              <option value="600" selected>600 pts</option>
+              <option value="1200">1,200 pts</option>
+              <option value="2000">2,000 pts</option>
+            </select>
+            <select id="emb-pca-axes" class="select" aria-label="3D PCA axes">
+              <option value="0,1,2" selected>PC1 · PC2 · PC3</option>
+              <option value="0,1,3">PC1 · PC2 · PC4</option>
+              <option value="1,2,3">PC2 · PC3 · PC4</option>
+            </select>
+            <select id="emb-perp-select" class="select" aria-label="t-SNE perplexity" hidden>
+              <option value="15">Perp: 15</option>
+              <option value="30" selected>Perp: 30</option>
+              <option value="50">Perp: 50</option>
+            </select>
+            <button type="button" class="btn btn-sm" id="btn-emb-pause" hidden>Pause</button>
+            <button type="button" class="btn btn-sm" id="btn-emb-rotate">Auto-Rotate</button>
+            <button type="button" class="btn btn-sm" id="btn-emb-reset">Reset View</button>
+          </div>
+        </div>
+        <div class="emb-meta-bar">
+          <span id="emb-status" class="sub-summary">Select or load a .ltemb file to project BPB embeddings.</span>
+          <span id="emb-probe" class="emb-probe-badge" hidden></span>
+          <label class="checkbox-label" id="emb-loadings-wrap">
+            <input type="checkbox" id="emb-loadings-toggle" checked />
+            <span>Codec vectors</span>
+          </label>
+        </div>
+        <div class="emb-canvas-wrap">
+          <canvas id="emb-canvas" class="emb-canvas"></canvas>
+          <div id="emb-tooltip" class="emb-tooltip" hidden></div>
+        </div>
+        <div id="emb-legend" class="emb-legend"></div>
+        <div id="emb-inspector" class="emb-inspector" hidden></div>
+      </div>
+
       <div class="pagination-bar" id="pagination-bar">
-        <button type="button" class="btn" id="btn-prev-page">&larr; Previous</button>
+        <button type="button" class="btn btn-sm" id="btn-prev-page">&larr; Previous</button>
         <span id="page-info">Page 1 / 1</span>
-        <button type="button" class="btn" id="btn-next-page">Next &rarr;</button>
+        <button type="button" class="btn btn-sm" id="btn-next-page">Next &rarr;</button>
       </div>
     </main>
   </div>

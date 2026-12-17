@@ -15,17 +15,26 @@ ECDC_BIN="${ECDC_BIN:-$REPO_ROOT/target/release/ecdc}"
 OUT_DIR=""
 EXT="jsonl"
 EXTRACTOR="jsonl"
-TARGET_NODES="8000"
+TARGET_NODES="1000"
 CRITERION=""
 MODEL_WEIGHT="0.0001"
 ORDER="6"
-MAX_STATES="1024"
+MAX_STATES="1000"
 MAX_DEPTH=""
 MAX_LEAVES=""
-MIN_LEAF_RECORDS="16"
-SEED_SAMPLE_SIZE="512"
+MIN_LEAF_RECORDS="64"
+SEED_SAMPLE_SIZE="1024"
 SEED_MAX_LINE_BYTES="1024"
 EM_SAMPLE_SIZE="4096"
+EMBED_FORMAT="ltemb"
+EMBED_MAX_LINE_BYTES="4096"
+NORMALIZE_DIGITS="0"
+MERGE_THRESHOLD=""
+NO_EMBED="0"
+EXPORT_DIR=""
+NO_EXPORT="0"
+MAX_LEAF_LINES=""
+COPY_UI="0"
 SERVE="0"
 PORT="7879"
 HOST="127.0.0.1"
@@ -54,6 +63,15 @@ Options:
   --seed-sample-size <N>     Max random lines for seed clustering (default: 512)
   --seed-max-line-bytes <B>  Max bytes per line for seed clustering (default: 1024)
   --em-sample-size <N>       Max random lines for EM refinement (default: 4096)
+  --embed-format <fmt>       BPB embedding matrix format: ltemb | npy | csv (default: ltemb)
+  --embed-max-line-bytes <B> Max bytes per line when scoring embeddings (default: 4096; 0 = uncapped)
+  --normalize-digits         Fold ASCII digits ('0'-'9' -> '0') during clustering/training/embedding
+  --merge-threshold <bpb>    Bottom-up leaf consolidation threshold in symmetric cross-entropy bpb
+  --no-embed                 Skip computing the N x L BPB embedding matrix
+  --export-dir <dir>         Directory for static-site export bundle (default: <out-dir>/export)
+  --max-leaf-lines <N>       Cap exported lines per leaf JSONL file (optional, for compact web demos)
+  --copy-ui                  Copy static viewer HTML/CSS/JS into export dir for direct S3 hosting
+  --no-export                Skip generating the static-site export bundle
   --reindex                  Force rebuilding .ltidx even if it already exists
   --serve                    Launch interactive web viewer after analysis
   --host <addr>              Viewer bind host (default: 127.0.0.1)
@@ -78,6 +96,15 @@ while [[ $# -gt 0 ]]; do
     --seed-sample-size) SEED_SAMPLE_SIZE="$2"; shift 2 ;;
     --seed-max-line-bytes) SEED_MAX_LINE_BYTES="$2"; shift 2 ;;
     --em-sample-size) EM_SAMPLE_SIZE="$2"; shift 2 ;;
+    --embed-format) EMBED_FORMAT="$2"; shift 2 ;;
+    --embed-max-line-bytes) EMBED_MAX_LINE_BYTES="$2"; shift 2 ;;
+    --normalize-digits) NORMALIZE_DIGITS="1"; shift ;;
+    --merge-threshold) MERGE_THRESHOLD="$2"; shift 2 ;;
+    --no-embed) NO_EMBED="1"; shift ;;
+    --export-dir) EXPORT_DIR="$2"; shift 2 ;;
+    --max-leaf-lines) MAX_LEAF_LINES="$2"; shift 2 ;;
+    --copy-ui) COPY_UI="1"; shift ;;
+    --no-export) NO_EXPORT="1"; shift ;;
     --reindex) REINDEX="1"; shift ;;
     --serve) SERVE="1"; shift ;;
     --host) HOST="$2"; shift 2 ;;
@@ -123,6 +150,8 @@ mkdir -p "$OUT_DIR"
 IDX_FILE="$OUT_DIR/${STEM}.ltidx"
 TREE_FILE="$OUT_DIR/${STEM}.ltree.json"
 MODELS_DIR="$OUT_DIR/models"
+COLLECTIONS_DIR="$OUT_DIR/collections"
+EMBED_FILE="$OUT_DIR/${STEM}.${EMBED_FORMAT}"
 
 EXT_FLAGS=()
 if [[ -n "$EXT" ]]; then
@@ -145,6 +174,7 @@ BUILD_CMD=(
   --index "$IDX_FILE"
   -o "$TREE_FILE"
   --models-dir "$MODELS_DIR"
+  --collections-dir "$COLLECTIONS_DIR"
   --extractor "$EXTRACTOR"
   --order "$ORDER"
   --max-states "$MAX_STATES"
@@ -169,6 +199,15 @@ fi
 if [[ -n "$MAX_LEAVES" ]]; then
   BUILD_CMD+=(--max-leaves "$MAX_LEAVES")
 fi
+if [[ "$NORMALIZE_DIGITS" == "1" ]]; then
+  BUILD_CMD+=(--normalize-digits)
+fi
+if [[ -n "$MERGE_THRESHOLD" ]]; then
+  BUILD_CMD+=(--merge-threshold "$MERGE_THRESHOLD")
+fi
+if [[ "$NO_EMBED" != "1" ]]; then
+  BUILD_CMD+=(--embeddings-out "$EMBED_FILE" --embeddings-format "$EMBED_FORMAT" --embed-max-line-bytes "$EMBED_MAX_LINE_BYTES")
+fi
 if [[ ${#EXTRA_ARGS[@]} -gt 0 ]]; then
   BUILD_CMD+=("${EXTRA_ARGS[@]}")
 fi
@@ -176,24 +215,58 @@ fi
 
 # 3. Inspect summary
 echo ""
-echo "==> [3/3] Tree Summary"
+echo "==> [3/4] Tree Summary"
 "$ECDC_BIN" line-tree inspect "$TREE_FILE"
+
+EXPORT_DIR="${EXPORT_DIR:-$OUT_DIR/export}"
+if [[ "$NO_EXPORT" != "1" ]]; then
+  echo ""
+  echo "==> [4/4] Exporting static-site bundle -> $EXPORT_DIR" >&2
+  EXPORT_CMD=(
+    "$ECDC_BIN" line-tree export "${INPUTS[@]}"
+    "${EXT_FLAGS[@]}"
+    --index "$IDX_FILE"
+    --tree "$TREE_FILE"
+    -o "$EXPORT_DIR"
+    --name "$STEM"
+  )
+  if [[ -n "$MAX_LEAF_LINES" ]]; then
+    EXPORT_CMD+=(--max-leaf-lines "$MAX_LEAF_LINES")
+  fi
+  if [[ "$COPY_UI" == "1" ]]; then
+    EXPORT_CMD+=(--copy-ui)
+  fi
+  "${EXPORT_CMD[@]}"
+fi
 
 echo ""
 echo "Artifacts written to: $OUT_DIR"
-echo "  Index : $IDX_FILE"
-echo "  Tree  : $TREE_FILE"
-echo "  Models: $MODELS_DIR"
+echo "  Index      : $IDX_FILE"
+echo "  Tree       : $TREE_FILE"
+echo "  Models     : $MODELS_DIR (all node-<id>.ecdc codecs)"
+echo "  Collections: $COLLECTIONS_DIR (symlinks: leaves/, above-leaf-N/, depth-N/, frontier-depth-N/)"
+if [[ "$NO_EMBED" != "1" ]]; then
+  echo "  Embeddings : $EMBED_FILE (N x L float32 BPB matrix over leaves)"
+fi
+if [[ "$NO_EXPORT" != "1" ]]; then
+  echo "  Static Site: $EXPORT_DIR (manifest.json + leaves/node-<id>.jsonl + embeddings/)"
+fi
+echo ""
+echo "To compute a BPB embedding matrix for any basis collection (e.g. depth-2 or above-leaf-1):"
+echo "  $ECDC_BIN line-tree embed ${INPUTS[*]} ${EXT_FLAGS[*]} --index \"$IDX_FILE\" --codec-dir \"$COLLECTIONS_DIR/above-leaf-1\" -o \"$OUT_DIR/${STEM}.above-leaf-1.ltemb\""
+echo ""
+echo "To probe how well any .ltemb basis predicts next-level splits across the tree:"
+echo "  $ECDC_BIN line-tree probe --tree \"$TREE_FILE\" --embeddings \"$EMBED_FILE\""
 echo ""
 echo "To extract any node <ID>:"
 echo "  $ECDC_BIN line-tree extract ${INPUTS[*]} ${EXT_FLAGS[*]} --index \"$IDX_FILE\" --tree \"$TREE_FILE\" --node <ID> -o cluster_<ID>.jsonl"
 echo ""
-echo "To open the interactive viewer:"
-echo "  $ECDC_BIN line-tree serve --dir \"$OUT_DIR\" --source-dir \"$SOURCE_DIR\" --host $HOST --port $PORT"
+echo "To open the interactive viewer (serving the static export bundle):"
+echo "  $ECDC_BIN line-tree serve --dir \"$EXPORT_DIR\" --host $HOST --port $PORT"
 
 if [[ "$SERVE" == "1" ]]; then
   echo ""
   echo "==> Starting Line-Tree Explorer at http://${HOST}:${PORT}"
   cd "$REPO_ROOT"
-  exec "$ECDC_BIN" line-tree serve --dir "$OUT_DIR" --source-dir "$SOURCE_DIR" --host "$HOST" --port "$PORT"
+  exec "$ECDC_BIN" line-tree serve --dir "$EXPORT_DIR" --host "$HOST" --port "$PORT"
 fi
