@@ -6,6 +6,7 @@ import { connectBackend } from './backend.js';
 import { WasmBackend } from './wasm-bridge.js';
 import { ActiveCodecStore } from './active-codec-store.js';
 import { HttpTreeFolder, LocalTreeFolder, WikiTreeStore } from './tree/wiki-tree-store.js';
+import { DatasetFolderSource, detectFolderManifest } from './data/corpus-source.js';
 import { renderTreeList, renderIcicleChart, formatBytes, formatCount, bpbToColor } from './tree/tree-viz.js';
 import { LtembReader, EmbeddingsViewController } from './tree/embeddings-view.js';
 import { ExplodedUrlSource, createLocalArchiveSource } from './wiki/tar-reader.js';
@@ -392,17 +393,31 @@ async function renderExplorerArticleList() {
   }
 
   const filter = state.expPageFilter.trim().toLowerCase();
+  if (typeof src.readRecordBytes === 'function') {
+    await Promise.all(
+      rows.map(async (r) => {
+        if (!r.article._hydrated) {
+          try {
+            await src.readRecordBytes(r.idx, ts);
+          } catch {
+            // Keep fallback title
+          }
+        }
+      })
+    );
+  }
   if (filter) {
     rows = rows.filter((r) => r.article.title.toLowerCase().includes(filter));
   }
 
+  const unit = isWikiMode() ? 'articles' : 'records';
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  $('page-info').textContent = `Page ${state.expPage + 1} / ${totalPages} (${totalCount.toLocaleString()} articles)`;
+  $('page-info').textContent = `Page ${state.expPage + 1} / ${totalPages} (${totalCount.toLocaleString()} ${unit})`;
   $('btn-prev-page').disabled = state.expPage <= 0;
   $('btn-next-page').disabled = state.expPage + 1 >= totalPages;
 
   if (!rows.length) {
-    listEl.innerHTML = '<div class="empty-hint">No articles match this view/filter.</div>';
+    listEl.innerHTML = `<div class="empty-hint">No ${unit} match this view/filter.</div>`;
     return;
   }
 
@@ -410,7 +425,7 @@ async function renderExplorerArticleList() {
     .map((r, i) => {
       const art = r.article;
       const bpbStr = r.bpb != null ? ` · ${r.bpb.toFixed(2)} bpb` : '';
-      const szStr = art.sfxBytes ? fmtBytes(art.sfxBytes) : '';
+      const szStr = art.sfxBytes ? fmtBytes(art.sfxBytes) : (art.rawBytes ? fmtBytes(art.rawBytes) : '');
       const inPos = workshopCtrl?.hasArticle(art);
       const inNeg = workshopCtrl?.hasNegative(art);
       return `<div class="exp-art-row">
@@ -472,8 +487,46 @@ function setArticleTab(tab) {
   syncUrlHash();
 }
 
+function isWikiMode() {
+  const fmt = state.wikiSource?.recordFormat;
+  if (fmt) return fmt === 'wikitext';
+  return state.wikiSource?.kind === 'url' || state.wikiSource?.kind === 'tar' || state.wikiSource?.kind === 'ecar';
+}
+
+function syncDatasetChrome() {
+  const wiki = isWikiMode();
+  const count = state.wikiSource?.articles?.length ?? 0;
+  const label = state.wikiSource?.label || 'Entropy Codec Studio';
+  const nounSing = wiki ? 'Article' : 'Record';
+  const nounPlur = wiki ? 'Articles' : 'Records';
+
+  document.title = state.wikiSource ? `ecdc — ${label}` : 'ecdc — Entropy Codec Studio';
+  if ($('nav-ws-article')) $('nav-ws-article').textContent = nounSing;
+  if ($('exp-tab-records')) $('exp-tab-records').textContent = nounPlur;
+  if ($('emb-scope-all-opt')) {
+    $('emb-scope-all-opt').textContent = wiki ? 'Scope: Whole Wikipedia' : 'Scope: Whole Dataset';
+  }
+  if ($('search-input')) {
+    $('search-input').placeholder = count
+      ? `Search ${count.toLocaleString()} ${nounPlur.toLowerCase()} (press /)…`
+      : `Search ${nounPlur.toLowerCase()} (press /)…`;
+  }
+  if ($('record-empty-title')) $('record-empty-title').textContent = `No ${nounSing} Selected`;
+  if ($('btn-empty-random')) $('btn-empty-random').textContent = `Open Random ${nounSing}`;
+
+  const banner = $('demo-banner');
+  if (banner) {
+    const dismissed = sessionStorage.getItem('ecdc_demo_banner_dismissed') === '1';
+    banner.hidden = !(state.wikiSource?.isReferenceDemo && !dismissed);
+  }
+}
+
 async function decodeArticlePayload(article) {
-  if (!state.wikiSource || !state.decoder) throw new Error('Archive not ready');
+  if (!state.wikiSource) throw new Error('Dataset not ready');
+  if (typeof state.wikiSource.decodeRecord === 'function') {
+    return state.wikiSource.decodeRecord(article, state.treeStore);
+  }
+  if (!state.decoder) throw new Error('Archive decoder not ready');
   return state.decoder.decodeArticle(state.wikiSource, article);
 }
 
@@ -537,10 +590,13 @@ async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } 
 
     const ratio = dec.sfxBytes > 0 ? dec.bytes.length / dec.sfxBytes : 0;
     $('article-telemetry').textContent =
-      `${fmtBytes(dec.bytes.length)} raw · ${fmtBytes(dec.sfxBytes || article.sfxBytes || 0)} compressed` +
-      (ratio > 0 ? ` (${ratio.toFixed(2)}×)` : '') +
-      (state.currentArticle.codecId ? ` · codec: ${state.currentArticle.codecId}` : '') +
-      ` · ${dt.toFixed(1)} ms`;
+      dec.sfxBytes > 0
+        ? `${fmtBytes(dec.bytes.length)} raw · ${fmtBytes(dec.sfxBytes)} compressed (${ratio.toFixed(2)}×)` +
+          (state.currentArticle.codecId ? ` · codec: ${state.currentArticle.codecId}` : '') +
+          ` · ${dt.toFixed(1)} ms`
+        : `${fmtBytes(dec.bytes.length)} raw` +
+          (leafId >= 0 ? ` · cluster #${leafId}` : '') +
+          ` · ${dt.toFixed(1)} ms`;
 
     const redirEl = $('redirect-banner');
     if (redirectedFrom) {
@@ -553,35 +609,70 @@ async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } 
     const rawText = textDec.decode(dec.bytes);
     $('article-raw').textContent = rawText;
 
-    const parsed = wikitextToMarkdown(rawText);
     const bodyEl = $('article-body');
-    bodyEl.innerHTML = renderMarkdownToHtml(parsed.markdown);
-    bodyEl.querySelectorAll('a[href^="#"]').forEach((a) => {
-      a.addEventListener('click', (e) => {
-        e.preventDefault();
-        const target = decodeURIComponent(a.getAttribute('href').slice(1)).replace(/_/g, ' ');
-        openArticleByTitle(target);
-      });
-    });
-
     const ibEl = $('article-infobox');
-    if (parsed.infobox && parsed.infobox.length) {
-      ibEl.innerHTML =
-        `<h3>${escHtml(article.title)}</h3><table>` +
-        parsed.infobox.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('') +
-        `</table>`;
-      ibEl.hidden = false;
-    } else {
-      ibEl.hidden = true;
-    }
-
     const catEl = $('article-categories');
-    if (parsed.categories && parsed.categories.length) {
-      catEl.innerHTML =
-        `<strong>Categories:</strong> ` +
-        parsed.categories.map((c) => `<span class="stat-pill">${escHtml(c)}</span>`).join(' ');
-      catEl.hidden = false;
+    const fmt = state.wikiSource.recordFormat || (isWikiMode() ? 'wikitext' : 'text');
+
+    if (fmt === 'wikitext') {
+      const parsed = wikitextToMarkdown(rawText);
+      bodyEl.innerHTML = renderMarkdownToHtml(parsed.markdown);
+      bodyEl.querySelectorAll('a[href^="#"]').forEach((a) => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          const target = decodeURIComponent(a.getAttribute('href').slice(1)).replace(/_/g, ' ');
+          openArticleByTitle(target);
+        });
+      });
+
+      if (parsed.infobox && parsed.infobox.length) {
+        ibEl.innerHTML =
+          `<h3>${escHtml(article.title)}</h3><table>` +
+          parsed.infobox.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('') +
+          `</table>`;
+        ibEl.hidden = false;
+      } else {
+        ibEl.hidden = true;
+      }
+
+      if (parsed.categories && parsed.categories.length) {
+        catEl.innerHTML =
+          `<strong>Categories:</strong> ` +
+          parsed.categories.map((c) => `<span class="stat-pill">${escHtml(c)}</span>`).join(' ');
+        catEl.hidden = false;
+      } else {
+        catEl.hidden = true;
+      }
+    } else if (fmt === 'jsonl' || fmt === 'json') {
+      catEl.hidden = true;
+      try {
+        const obj = JSON.parse(rawText);
+        bodyEl.innerHTML = `<pre class="record-pre">${escHtml(JSON.stringify(obj, null, 2))}</pre>`;
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          const rows = Object.entries(obj)
+            .slice(0, 24)
+            .map(([k, v]) => {
+              const val = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '');
+              const shortVal = val.length > 80 ? `${val.slice(0, 77)}…` : val;
+              return `<tr><th>${escHtml(k)}</th><td>${escHtml(shortVal)}</td></tr>`;
+            })
+            .join('');
+          ibEl.innerHTML = `<h3>Fields</h3><table>${rows}</table>`;
+          ibEl.hidden = !rows;
+        } else {
+          ibEl.hidden = true;
+        }
+      } catch {
+        bodyEl.innerHTML = `<pre class="record-pre">${escHtml(rawText)}</pre>`;
+        ibEl.hidden = true;
+      }
+    } else if (fmt === 'markdown') {
+      bodyEl.innerHTML = renderMarkdownToHtml(rawText);
+      ibEl.hidden = true;
+      catEl.hidden = true;
     } else {
+      bodyEl.innerHTML = `<pre class="record-pre">${escHtml(rawText)}</pre>`;
+      ibEl.hidden = true;
       catEl.hidden = true;
     }
 
@@ -607,14 +698,51 @@ async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } 
 
 // --- Source Loading (Wiki Archive + Tree Overlay) ---
 
-async function activateWikiSource(newSource, { treeFolder = null, silentOnMissing = false } = {}) {
+async function activateDatasetFolder(folder, { label = null, silentOnMissing = false } = {}) {
   try {
+    const src = new DatasetFolderSource(folder, { label });
+    showProgress(`Opening ${src.label}…`, 0.15);
+    const info = await src.open();
+    state.wikiSource = src;
+    state.currentArticle = null;
+    state.articleIndexByPath.clear();
+    for (let i = 0; i < src.articles.length; i++) {
+      state.articleIndexByPath.set(src.articles[i].path, i);
+    }
+
+    $('search-input').disabled = !src.articles.length;
+    $('btn-random').disabled = !src.articles.length;
+    $('source-badge').textContent = `${info.articleCount.toLocaleString()} records`;
+    $('source-badge').hidden = false;
+    $('source-info').innerHTML =
+      `<strong>${escHtml(src.label)}</strong><br/>` +
+      `${info.articleCount.toLocaleString()} records · format: ${escHtml(src.recordFormat)}` +
+      (info.codecCount ? ` · ${info.codecCount} node codecs` : '');
+
+    workshopCtrl?.resetForNewSource();
+    syncDatasetChrome();
+    await activateTreeOverlay(folder, { silent: false });
+    hideProgress();
+    return true;
+  } catch (err) {
+    hideProgress();
+    if (!silentOnMissing) toast(`Dataset load failed: ${err.message}`, true);
+    log.warn('Dataset load failed', { error: err.message });
+    return false;
+  }
+}
+
+async function activateWikiSource(newSource, { treeFolder = null, silentOnMissing = false, isReferenceDemo = false } = {}) {
+  try {
+    newSource.isReferenceDemo = isReferenceDemo;
+    newSource.recordFormat = newSource.recordFormat || 'wikitext';
     showProgress(`Opening ${newSource.label}…`, 0.1);
     const info = await newSource.open(({ scanned, offset, totalSize }) => {
       const pct = totalSize > 0 ? offset / totalSize : 0.6;
       showProgress(`Indexing ${newSource.label}: ${scanned.toLocaleString()} entries…`, pct);
     });
     state.wikiSource = newSource;
+    state.currentArticle = null;
     state.decoder.clearCache();
     if (typeof newSource.loadCompressedRedirects === 'function') {
       info.redirectCount = await newSource.loadCompressedRedirects(state.decoder);
@@ -635,6 +763,7 @@ async function activateWikiSource(newSource, { treeFolder = null, silentOnMissin
       (info.redirectCount ? ` · ${info.redirectCount.toLocaleString()} redirects` : '');
 
     workshopCtrl?.resetForNewSource();
+    syncDatasetChrome();
 
     // Attempt to load Tree Overlay automatically
     if (treeFolder) {
@@ -671,12 +800,14 @@ async function activateTreeOverlay(folder, { silent = false } = {}) {
     embCtrl.setSources(new Map(store.embeddings));
     syncEmbSourceSelect();
 
-    $('source-badge').textContent = `${summary.articleCount.toLocaleString()} articles · ${summary.leafCount} clusters`;
+    const unit = isWikiMode() ? 'articles' : 'records';
+    $('source-badge').textContent = `${summary.articleCount.toLocaleString()} ${unit} · ${summary.leafCount} clusters`;
     renderTreeSidebar();
     renderExplorerNodeHeader();
     renderExplorerArticleList();
     if (!silent) {
-      toast(`Loaded Wikipedia tree (${summary.leafCount} leaves, ${summary.embeddingCount} embeddings, ${summary.modelCount} node codecs)`);
+      const dsName = store.manifest?.name || 'Entropy tree';
+      toast(`Loaded ${dsName} (${summary.leafCount} leaves, ${summary.embeddingCount} embeddings, ${summary.modelCount} node codecs)`);
     }
   } catch (err) {
     state.treeStore = null;
@@ -921,8 +1052,47 @@ async function boot() {
   bindSearch();
   initAboutAndPwa();
 
-  // Auto-load default exploded Wikipedia archive + tree overlay
-  await activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), { silentOnMissing: true });
+  // Auto-discover dataset in priority order:
+  // 1. Explicit `?dataset=<url>` query param
+  // 2. Native `ecdc ui --dataset <dir>` server mount (`/api/dataset`)
+  // 3. Co-located static export bundle (`./manifest.json`)
+  // 4. Hosted Wikipedia reference demo (`./wiki/data`)
+  let loaded = false;
+  const qs = new URLSearchParams(window.location.search);
+  const queryDataset = qs.get('dataset');
+  if (queryDataset) {
+    loaded = await activateDatasetFolder(new HttpTreeFolder(queryDataset));
+  }
+  if (!loaded && state.backend?.mode === 'native') {
+    try {
+      const res = await fetch('/api/dataset');
+      if (res.ok) {
+        const dsInfo = await res.json();
+        if (dsInfo?.mounted) {
+          loaded = await activateDatasetFolder(new HttpTreeFolder(dsInfo.baseUrl || '/dataset'));
+        }
+      }
+    } catch {
+      // Fall through
+    }
+  }
+  if (!loaded) {
+    try {
+      const probeFolder = new HttpTreeFolder('.');
+      const detected = await detectFolderManifest(probeFolder);
+      if (detected.kind === 'dataset') {
+        loaded = await activateDatasetFolder(probeFolder, { silentOnMissing: true });
+      }
+    } catch {
+      // No root manifest.json; fall back to Wikipedia reference demo
+    }
+  }
+  if (!loaded) {
+    await activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), {
+      silentOnMissing: true,
+      isReferenceDemo: true,
+    });
+  }
   applyHashFromUrl();
   window.addEventListener('hashchange', () => applyHashFromUrl());
 }
@@ -1152,7 +1322,21 @@ function bindUiEvents() {
     const url = $('modal-url-input').value.trim();
     if (!url) return;
     dlg.close();
+    try {
+      const folder = new HttpTreeFolder(url);
+      const detected = await detectFolderManifest(folder);
+      if (detected.kind === 'dataset') {
+        await activateDatasetFolder(folder);
+        return;
+      }
+    } catch {
+      // Not a generic dataset manifest; try ExplodedUrlSource
+    }
     await activateWikiSource(new ExplodedUrlSource(url));
+  });
+  $('modal-load-wiki-demo')?.addEventListener('click', async () => {
+    dlg.close();
+    await activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), { isReferenceDemo: true });
   });
   $('modal-pick-tar').addEventListener('click', () => {
     dlg.close();
@@ -1176,8 +1360,46 @@ function bindUiEvents() {
   });
   $('tree-folder-input').addEventListener('change', async (e) => {
     if (!e.target.files?.length) return;
-    await activateTreeOverlay(new LocalTreeFolder(e.target.files));
+    const folder = new LocalTreeFolder(e.target.files);
+    try {
+      const detected = await detectFolderManifest(folder);
+      if (detected.kind === 'dataset') {
+        await activateDatasetFolder(folder);
+      } else {
+        await activateTreeOverlay(folder);
+      }
+    } catch {
+      await activateTreeOverlay(folder);
+    }
     e.target.value = '';
+  });
+
+  // Onboarding / Agent Kit modal & Reference Demo banner
+  const kitDlg = $('kit-dialog');
+  $('btn-kit-modal')?.addEventListener('click', () => kitDlg?.showModal());
+  $('btn-kit-close')?.addEventListener('click', () => kitDlg?.close());
+  $('btn-kit-open-folder')?.addEventListener('click', () => {
+    kitDlg?.close();
+    $('tree-folder-input').click();
+  });
+  $('btn-copy-install')?.addEventListener('click', async () => {
+    const text = $('kit-cmd-install')?.textContent?.trim() || '';
+    if (text) {
+      await navigator.clipboard.writeText(text);
+      toast('Copied install.sh command');
+    }
+  });
+  $('btn-copy-analyze')?.addEventListener('click', async () => {
+    const text = $('kit-cmd-analyze')?.textContent?.trim() || '';
+    if (text) {
+      await navigator.clipboard.writeText(text);
+      toast('Copied ecdc-analyze.mjs commands');
+    }
+  });
+  $('btn-demo-analyze')?.addEventListener('click', () => kitDlg?.showModal());
+  $('btn-demo-dismiss')?.addEventListener('click', () => {
+    sessionStorage.setItem('ecdc_demo_banner_dismissed', '1');
+    if ($('demo-banner')) $('demo-banner').hidden = true;
   });
 }
 

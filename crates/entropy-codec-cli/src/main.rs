@@ -53,7 +53,7 @@ USAGE:
   ecdc mix-encode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length-declared]
   ecdc mix-decode (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] [input] [-o <output>] [--format <binary|hex|sorted-base64>] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>] [--length <N>]
   ecdc mix-trace (--codec <bundle.ecmc> | --codecs <a.ecdc,b.ecdc,...>) [--bpe <merges.txt>] <input> [--json] [--coder <auto|range|arithmetic>] [--temperature <T>] [--decay <G>]
-  ecdc ui [--host 127.0.0.1] [--port 7878] [--codec <model.ecdc>]
+  ecdc ui [--host 127.0.0.1] [--port 7878] [--dataset <dir>] [--source-dir <dir>] [--codec <model.ecdc>] [--web-dir <dir>]
   ecdc line-tree <index|build|inspect|extract|serve> [OPTIONS]
 
 TRAIN OPTIONS:
@@ -2053,20 +2053,18 @@ fn cmd_generate(args: &[String]) -> Result<(), String> {
 }
 
 fn cmd_ui(args: &[String]) -> Result<(), String> {
-    let mut host = String::from("127.0.0.1");
-    let mut port = 7878u16;
-    let mut codec_path: Option<String> = None;
+    let mut cfg = server::UiServerConfig::default();
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--host" => {
                 i += 1;
-                host = args.get(i).ok_or("missing --host")?.clone();
+                cfg.host = args.get(i).ok_or("missing --host")?.clone();
             }
             "--port" | "-p" => {
                 i += 1;
-                port = args
+                cfg.port = args
                     .get(i)
                     .ok_or("missing --port")?
                     .parse()
@@ -2074,14 +2072,35 @@ fn cmd_ui(args: &[String]) -> Result<(), String> {
             }
             "--codec" | "-c" => {
                 i += 1;
-                codec_path = Some(args.get(i).ok_or("missing --codec")?.clone());
+                cfg.preload_codec = Some(args.get(i).ok_or("missing --codec")?.clone());
+            }
+            "--dataset" | "-d" | "--dir" => {
+                i += 1;
+                cfg.dataset_dir = Some(std::path::PathBuf::from(
+                    args.get(i).ok_or("missing --dataset")?,
+                ));
+            }
+            "--source-dir" => {
+                i += 1;
+                cfg.source_dir = Some(std::path::PathBuf::from(
+                    args.get(i).ok_or("missing --source-dir")?,
+                ));
+            }
+            "--web-dir" => {
+                i += 1;
+                cfg.web_dir = Some(std::path::PathBuf::from(
+                    args.get(i).ok_or("missing --web-dir")?,
+                ));
+            }
+            arg if !arg.starts_with('-') && cfg.dataset_dir.is_none() => {
+                cfg.dataset_dir = Some(std::path::PathBuf::from(arg));
             }
             flag => return Err(format!("unknown flag '{}'", flag)),
         }
         i += 1;
     }
 
-    server::run_ui_server(&host, port, codec_path.as_deref())
+    server::run_ui_server_with_config(cfg)
 }
 
 pub(crate) fn parse_context_policy(s: &str) -> Result<InterleaveContextPolicy, String> {

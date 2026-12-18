@@ -185,17 +185,43 @@ deploy() {
     --exclude "build-wasm.sh" \
     --exclude "ecdc.wasm" \
     --exclude "install.sh" \
+    --exclude "ecdc-analyze.mjs" \
+    --exclude "onboarding.md" \
+    --exclude "docs/*" \
     --exclude "error.html" \
     --exclude "library/*" \
     --exclude "wiki/data/*" \
     --cache-control "no-cache" \
     || die "Failed to sync web/ to s3://${BUCKET}/"
 
-  # 2b. Upload curl-to-shell installer script at https://${BUCKET}/install.sh
+  # 2b. Upload curl-to-shell installer script, zero-dep Node.js Agent Kit, and onboarding/docs markdown.
   aws s3 cp ./install.sh "s3://${BUCKET}/install.sh" \
     --content-type "text/plain; charset=utf-8" \
     --cache-control "no-cache" \
     || die "Failed to upload install.sh"
+
+  if [[ -f ./scripts/ecdc-analyze.mjs ]]; then
+    aws s3 cp ./scripts/ecdc-analyze.mjs "s3://${BUCKET}/ecdc-analyze.mjs" \
+      --content-type "application/javascript; charset=utf-8" \
+      --cache-control "no-cache" \
+      || die "Failed to upload ecdc-analyze.mjs"
+  fi
+
+  if [[ -f ./docs/onboarding.md ]]; then
+    aws s3 cp ./docs/onboarding.md "s3://${BUCKET}/onboarding.md" \
+      --content-type "text/markdown; charset=utf-8" \
+      --cache-control "no-cache" \
+      || die "Failed to upload onboarding.md"
+  fi
+
+  if [[ -d ./docs ]]; then
+    aws s3 sync ./docs/ "s3://${BUCKET}/docs/" \
+      --exclude "*" \
+      --include "*.md" \
+      --content-type "text/markdown; charset=utf-8" \
+      --cache-control "no-cache" \
+      || die "Failed to sync docs/*.md to s3://${BUCKET}/docs/"
+  fi
 
   # 3. Publish prebuilt codec library (.ecdc/.ecic files, metadata.json, fetch.sh scripts, catalog.json, index.html).
   log "Uploading library/ -> s3://${BUCKET}/library/"

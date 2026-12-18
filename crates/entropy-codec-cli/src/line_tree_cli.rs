@@ -1,10 +1,8 @@
 //! CLI commands and HTTP Range-capable viewer server for `ecdc line-tree`.
 
 use std::fs::{self, File};
-use std::io::{self, BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
 
@@ -1772,27 +1770,17 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
     fs::write(export_dir.join("manifest.json"), mf.as_bytes())
         .map_err(|e| format!("failed to write manifest.json: {}", e))?;
 
-    // Optional --copy-ui: bundle static viewer HTML/CSS/JS directly into export_dir
+    // Optional --copy-ui: bundle the full embedded Studio UI directly into export_dir
     if copy_ui {
-        let Some(web_root) = locate_web_dir() else {
-            return Err("could not locate web/line-tree/ directory for --copy-ui".to_string());
-        };
-        let ui_src = web_root.join("line-tree");
-        let ui_files = [
-            "index.html",
-            "styles.css",
-            "viewer.js",
-            "static-reader.js",
-            "tree-viz.js",
-            "jsonl-profiler.js",
-            "embeddings-view.js",
-        ];
-        for fname in ui_files {
-            let src = ui_src.join(fname);
-            if src.exists() {
-                fs::copy(&src, export_dir.join(fname))
-                    .map_err(|e| format!("failed to copy UI file '{}': {}", fname, e))?;
+        for &(rel_path, _mime, bytes) in crate::server::all_embedded_web_assets() {
+            let dst = export_dir.join(rel_path);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|e| {
+                    format!("failed to create UI dir '{}': {}", parent.display(), e)
+                })?;
             }
+            fs::write(&dst, bytes)
+                .map_err(|e| format!("failed to write UI file '{}': {}", rel_path, e))?;
         }
     }
 
@@ -2813,332 +2801,40 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 fn cmd_serve(args: &[String]) -> Result<(), String> {
-    let mut dir: Option<PathBuf> = None;
-    let mut source_dir: Option<PathBuf> = None;
-    let mut host = String::from("127.0.0.1");
-    let mut port: u16 = 7879;
+    let mut cfg = crate::server::UiServerConfig {
+        port: 7879,
+        ..crate::server::UiServerConfig::default()
+    };
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--dir" => dir = Some(PathBuf::from(next_arg(args, &mut i, "--dir")?)),
-            "--source-dir" => {
-                source_dir = Some(PathBuf::from(next_arg(args, &mut i, "--source-dir")?))
+            "--dir" | "--dataset" => {
+                cfg.dataset_dir = Some(PathBuf::from(next_arg(args, &mut i, "--dir")?))
             }
-            "--host" => host = next_arg(args, &mut i, "--host")?.to_string(),
+            "--source-dir" => {
+                cfg.source_dir = Some(PathBuf::from(next_arg(args, &mut i, "--source-dir")?))
+            }
+            "--web-dir" => {
+                cfg.web_dir = Some(PathBuf::from(next_arg(args, &mut i, "--web-dir")?))
+            }
+            "--host" => cfg.host = next_arg(args, &mut i, "--host")?.to_string(),
             "--port" => {
-                port = next_arg(args, &mut i, "--port")?
+                cfg.port = next_arg(args, &mut i, "--port")?
                     .parse()
                     .map_err(|_| "invalid --port")?;
             }
-            a if !a.starts_with('-') && dir.is_none() => dir = Some(PathBuf::from(a)),
+            a if !a.starts_with('-') && cfg.dataset_dir.is_none() => {
+                cfg.dataset_dir = Some(PathBuf::from(a))
+            }
             other => return Err(format!("unknown option '{}' for line-tree serve", other)),
         }
         i += 1;
     }
 
-    let data_dir = dir.unwrap_or_else(|| PathBuf::from("."));
-    let web_dir = locate_web_dir();
-    let addr = format!("{}:{}", host, port);
-    let listener =
-        TcpListener::bind(&addr).map_err(|e| format!("failed to bind {}: {}", addr, e))?;
-
-    if let Some(ref sd) = source_dir {
-        eprintln!(
-            "ecdc line-tree viewer listening at http://{} (artifacts: {}, source: {})",
-            addr,
-            data_dir.display(),
-            sd.display()
-        );
-    } else {
-        eprintln!(
-            "ecdc line-tree viewer listening at http://{} (data dir: {})",
-            addr,
-            data_dir.display()
-        );
-    }
-    eprintln!("Press Ctrl+C to stop.");
-
-    let data_dir = Arc::new(data_dir);
-    let source_dir = Arc::new(source_dir);
-    let web_dir = Arc::new(web_dir);
-
-    for incoming in listener.incoming() {
-        let Ok(stream) = incoming else { continue };
-        let dd = Arc::clone(&data_dir);
-        let sd = Arc::clone(&source_dir);
-        let wd = Arc::clone(&web_dir);
-        thread::spawn(move || {
-            let _ = handle_http(stream, &dd, sd.as_deref(), wd.as_deref());
-        });
-    }
-    Ok(())
-}
-
-fn locate_web_dir() -> Option<PathBuf> {
-    let mut candidates = vec![
-        PathBuf::from("web"),
-        PathBuf::from("Tools/tools/entropy-codec/web"),
-    ];
-    if let Ok(exe) = std::env::current_exe() {
-        // target/release/ecdc -> ../../web
-        if let Some(repo_root) = exe.parent().and_then(|p| p.parent()).and_then(|p| p.parent()) {
-            candidates.push(repo_root.join("web"));
-        }
-    }
-    for c in candidates {
-        if c.join("line-tree").join("index.html").exists() {
-            return Some(c);
-        }
-    }
-    None
-}
-
-fn sanitize_rel_path(raw: &str) -> Option<PathBuf> {
-    let clean = raw.split('?').next().unwrap_or(raw).trim_start_matches('/');
-    let mut pb = PathBuf::new();
-    for comp in clean.split('/') {
-        if comp.is_empty() || comp == "." {
-            continue;
-        }
-        if comp == ".." || comp.contains('\\') {
-            return None;
-        }
-        pb.push(comp);
-    }
-    Some(pb)
-}
-
-fn content_type_for(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" => "application/javascript; charset=utf-8",
-        "json" => "application/json; charset=utf-8",
-        "wasm" => "application/wasm",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jsonl" | "log" | "txt" => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
-
-fn handle_http(
-    mut stream: TcpStream,
-    data_dir: &Path,
-    source_dir: Option<&Path>,
-    web_dir: Option<&Path>,
-) -> io::Result<()> {
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut req_line = String::new();
-    if reader.read_line(&mut req_line)? == 0 {
-        return Ok(());
-    }
-    let mut parts = req_line.split_whitespace();
-    let method = parts.next().unwrap_or("GET");
-    let target = parts.next().unwrap_or("/");
-
-    let mut range_header: Option<String> = None;
-    loop {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line)?;
-        if n == 0 || line == "\r\n" || line == "\n" {
-            break;
-        }
-        if let Some((k, v)) = line.split_once(':') {
-            if k.eq_ignore_ascii_case("Range") {
-                range_header = Some(v.trim().to_string());
-            }
-        }
+    if cfg.dataset_dir.is_none() {
+        cfg.dataset_dir = Some(PathBuf::from("."));
     }
 
-    if target == "/api/manifest" {
-        let mut files = Vec::new();
-        for dir_opt in [Some(data_dir), source_dir] {
-            if let Some(d) = dir_opt {
-                if let Ok(rd) = fs::read_dir(d) {
-                    for ent in rd.flatten() {
-                        if let Ok(ft) = ent.file_type() {
-                            if ft.is_file() {
-                                if let Some(name) = ent.file_name().to_str() {
-                                    files.push(name.to_string());
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        files.sort();
-        files.dedup();
-        let mut body = String::from("{\"files\":[");
-        for (i, f) in files.iter().enumerate() {
-            if i > 0 {
-                body.push(',');
-            }
-            body.push('"');
-            body.push_str(&f.replace('\\', "\\\\").replace('"', "\\\""));
-            body.push('"');
-        }
-        body.push_str("]}");
-        return send_bytes(
-            &mut stream,
-            "200 OK",
-            "application/json; charset=utf-8",
-            body.as_bytes(),
-            method == "HEAD",
-        );
-    }
-
-    if let Some(sub) = target
-        .strip_prefix("/dataset/")
-        .or_else(|| target.strip_prefix("/data/"))
-    {
-        let Some(rel) = sanitize_rel_path(sub) else {
-            return send_bytes(&mut stream, "400 Bad Request", "text/plain", b"Bad path", false);
-        };
-        let primary = data_dir.join(&rel);
-        let chosen = if primary.is_file() {
-            primary
-        } else if let Some(sd) = source_dir {
-            let alt = sd.join(&rel);
-            if alt.is_file() {
-                alt
-            } else {
-                primary
-            }
-        } else {
-            primary
-        };
-        return serve_file_with_range(
-            &mut stream,
-            &chosen,
-            range_header.as_deref(),
-            method == "HEAD",
-        );
-    }
-
-    // Check data_dir directly for static-site files (e.g. manifest.json, datasets.json, datasets/*, leaves/*).
-    let path_only = target.split('?').next().unwrap_or("/");
-    if path_only != "/" && path_only != "/index.html" {
-        if let Some(rel) = sanitize_rel_path(path_only) {
-            let candidate = data_dir.join(&rel);
-            if candidate.is_file() {
-                return serve_file_with_range(
-                    &mut stream,
-                    &candidate,
-                    range_header.as_deref(),
-                    method == "HEAD",
-                );
-            }
-        }
-    }
-
-    // Serve viewer assets from web_dir.
-    if let Some(wd) = web_dir {
-        let rel_str = match target.split('?').next().unwrap_or("/") {
-            "/" | "/index.html" => "line-tree/index.html",
-            "/ecdc.wasm" => "ecdc.wasm",
-            "/wasm-bridge.js" => "wasm-bridge.js",
-            other => other.trim_start_matches('/'),
-        };
-        if let Some(rel) = sanitize_rel_path(rel_str) {
-            // Check `web/line-tree/<rel>` FIRST so `styles.css` resolves to `web/line-tree/styles.css`
-            // rather than the parent Studio `web/styles.css`.
-            let nested = wd.join("line-tree").join(&rel);
-            let direct = wd.join(&rel);
-            let chosen = if nested.is_file() {
-                Some(nested)
-            } else if direct.is_file() {
-                Some(direct)
-            } else {
-                None
-            };
-            if let Some(path) = chosen {
-                return serve_file_with_range(
-                    &mut stream,
-                    &path,
-                    range_header.as_deref(),
-                    method == "HEAD",
-                );
-            }
-        }
-    }
-
-    send_bytes(&mut stream, "404 Not Found", "text/plain", b"Not Found", false)
-}
-
-fn send_bytes(
-    stream: &mut TcpStream,
-    status: &str,
-    ctype: &str,
-    body: &[u8],
-    head_only: bool,
-) -> io::Result<()> {
-    let hdr = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-        status,
-        ctype,
-        body.len()
-    );
-    stream.write_all(hdr.as_bytes())?;
-    if !head_only {
-        stream.write_all(body)?;
-    }
-    stream.flush()
-}
-
-fn serve_file_with_range(
-    stream: &mut TcpStream,
-    path: &Path,
-    range_hdr: Option<&str>,
-    head_only: bool,
-) -> io::Result<()> {
-    let Ok(mut f) = File::open(path) else {
-        return send_bytes(stream, "404 Not Found", "text/plain", b"Not Found", head_only);
-    };
-    let total = f.metadata()?.len();
-    let ctype = content_type_for(path);
-
-    if let Some(r) = range_hdr.and_then(|h| h.strip_prefix("bytes=")) {
-        if let Some((s_str, e_str)) = r.split_once('-') {
-            let start: u64 = s_str.trim().parse().unwrap_or(0);
-            let end: u64 = if e_str.trim().is_empty() {
-                total.saturating_sub(1)
-            } else {
-                e_str
-                    .trim()
-                    .parse::<u64>()
-                    .unwrap_or(total.saturating_sub(1))
-                    .min(total.saturating_sub(1))
-            };
-            if start < total && start <= end {
-                let len = (end - start + 1) as usize;
-                let mut buf = vec![0u8; len];
-                if !head_only {
-                    f.seek(SeekFrom::Start(start))?;
-                    f.read_exact(&mut buf)?;
-                }
-                let hdr = format!(
-                    "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-                    ctype, len, start, end, total
-                );
-                stream.write_all(hdr.as_bytes())?;
-                if !head_only {
-                    stream.write_all(&buf)?;
-                }
-                return stream.flush();
-            }
-        }
-    }
-
-    let hdr = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-        ctype, total
-    );
-    stream.write_all(hdr.as_bytes())?;
-    if !head_only {
-        io::copy(&mut f, stream)?;
-    }
-    stream.flush()
+    crate::server::run_ui_server_with_config(cfg)
 }

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Onboarding &amp; Docs — Entropy Codec Studio</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="alternate" type="text/markdown" href="./onboarding.md" title="Raw Onboarding Markdown (for Agents)" />
+  <link rel="stylesheet" href="./wiki/wiki.css" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+  <style>
+    .docs-shell {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: calc(100vh - 54px);
+    }
+    .docs-sidebar {
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .docs-sidebar-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 4px 8px 6px;
+      font-weight: 700;
+    }
+    .docs-nav-link {
+      display: flex;
+      flex-direction: column;
+      padding: 8px 10px;
+      border-radius: 8px;
+      text-decoration: none;
+      color: var(--text);
+      border: 1px solid transparent;
+      font-size: 0.86rem;
+    }
+    .docs-nav-link:hover {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border);
+    }
+    .docs-nav-link.active {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+    }
+    .docs-nav-link small {
+      color: var(--muted);
+      font-size: 0.75rem;
+      margin-top: 2px;
+    }
+    .docs-main {
+      padding: 24px 32px 64px;
+      max-width: 960px;
+      width: 100%;
+    }
+    .docs-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .docs-content {
+      line-height: 1.65;
+      font-size: 0.95rem;
+    }
+    .docs-content h1, .docs-content h2, .docs-content h3 {
+      margin-top: 1.5em;
+      margin-bottom: 0.5em;
+    }
+    .docs-content h1:first-child { margin-top: 0; }
+    .docs-content pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.48;
+    }
+    .docs-content code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .docs-content pre code {
+      background: none;
+      padding: 0;
+    }
+    .docs-content blockquote {
+      margin: 14px 0;
+      padding: 8px 14px;
+      border-left: 3px solid var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+      border-radius: 0 8px 8px 0;
+    }
+    .docs-content table {
+      margin: 14px 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    @media (max-width: 820px) {
+      .docs-shell { grid-template-columns: 1fr; }
+      .docs-sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .docs-main { padding: 18px 16px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar studio-topbar">
+    <div class="brand">
+      <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
+      <h1><a href="./" style="color:inherit;text-decoration:none">ecdc &middot; Docs</a></h1>
+      <span id="doc-file-badge" class="badge">onboarding.md</span>
+    </div>
+    <div class="codec-pill-bar">
+      <a class="btn small" href="./">&larr; Back to Studio</a>
+      <button type="button" class="btn small primary" id="btn-copy-quickstart">Copy Quickstart</button>
+      <button type="button" class="btn small" id="btn-copy-md">Copy Markdown</button>
+      <a class="btn small" id="raw-md-link" href="./onboarding.md" target="_blank" rel="noopener noreferrer">Raw .md &#8599;</a>
+    </div>
+  </header>
+
+  <div class="docs-shell">
+    <aside class="docs-sidebar" id="docs-nav" aria-label="Documentation"></aside>
+    <main class="docs-main">
+      <div class="docs-toolbar">
+        <div>
+          <strong id="doc-title">Onboarding &amp; Agent Kit</strong>
+          <span class="muted" id="doc-subtitle" style="margin-left:8px;font-size:0.84rem"></span>
+        </div>
+        <div class="btn-row" style="margin:0">
+          <a class="btn small" href="./ecdc-analyze.mjs" download>Download ecdc-analyze.mjs</a>
+          <a class="btn small" href="./install.sh" target="_blank" rel="noopener noreferrer">install.sh</a>
+        </div>
+      </div>
+      <article id="doc-body" class="docs-content">
+        <p class="muted">Loading documentation…</p>
+      </article>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module">
+    const DOCS = [
+      { id: 'onboarding', title: 'Onboarding & Agent Kit', subtitle: 'Quickstart, Node.js kit & agent loop', file: './onboarding.md' },
+      { id: 'line-tree', title: 'Line-Tree Spec', subtitle: 'Clustering, .ltidx, .ltmap & .ltemb', file: './docs/line-tree.md' },
+      { id: 'cli', title: 'CLI Reference', subtitle: 'ecdc subcommands & flags', file: './docs/cli.md' },
+      { id: 'model', title: 'Model & Algorithms', subtitle: 'Markov, Huffman, Range, LZ77 & Neural', file: './docs/model.md' },
+      { id: 'composable-architecture', title: 'Composable Architecture', subtitle: '8 strategy slots & Pareto tradeoffs', file: './docs/composable-architecture.md' },
+      { id: 'use-cases', title: 'Use Cases', subtitle: 'Practical recipes & benchmarks', file: './docs/use-cases.md' },
+    ];
+
+    const QUICKSTART = [
+      'curl -fsSL https://ecdc.cognotik.com/install.sh | sh',
+      'curl -fsSL https://ecdc.cognotik.com/ecdc-analyze.mjs -o ecdc-analyze.mjs',
+      'node ecdc-analyze.mjs ./my-data.jsonl -o ./analysis',
+    ].join('\n');
+
+    let currentMarkdown = '';
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.hidden = false;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.hidden = true; }, 2600);
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderMarkdown(md) {
+      if (window.marked && typeof window.marked.parse === 'function') {
+        return window.marked.parse(md, { gfm: true, breaks: false });
+      }
+      return `<pre>${escapeHtml(md)}</pre>`;
+    }
+
+    async function loadDoc() {
+      const id = (new URLSearchParams(window.location.search).get('doc') || 'onboarding').toLowerCase();
+      const doc = DOCS.find((d) => d.id === id) || DOCS[0];
+
+      const nav = document.getElementById('docs-nav');
+      nav.innerHTML = '<div class="docs-sidebar-title">Documentation</div>';
+      for (const d of DOCS) {
+        const a = document.createElement('a');
+        a.className = `docs-nav-link ${d.id === doc.id ? 'active' : ''}`;
+        a.href = `./docs.html?doc=${encodeURIComponent(d.id)}`;
+        a.innerHTML = `<span>${escapeHtml(d.title)}</span><small>${escapeHtml(d.subtitle)}</small>`;
+        nav.appendChild(a);
+      }
+
+      document.title = `${doc.title} — Entropy Codec Studio`;
+      document.getElementById('doc-title').textContent = doc.title;
+      document.getElementById('doc-subtitle').textContent = doc.subtitle;
+      document.getElementById('doc-file-badge').textContent = doc.file.replace(/^\.\//, '');
+      document.getElementById('raw-md-link').href = doc.file;
+
+      const body = document.getElementById('doc-body');
+      try {
+        const res = await fetch(doc.file);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        currentMarkdown = await res.text();
+        body.innerHTML = renderMarkdown(currentMarkdown);
+      } catch (err) {
+        body.innerHTML = `<p class="muted">Could not load <code>${escapeHtml(doc.file)}</code>: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    document.getElementById('btn-copy-quickstart').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(QUICKSTART);
+      toast('Copied quickstart commands');
+    });
+
+    document.getElementById('btn-copy-md').addEventListener('click', async () => {
+      if (!currentMarkdown) return;
+      await navigator.clipboard.writeText(currentMarkdown);
+      toast('Copied raw Markdown');
+    });
+
+    // Wait briefly for deferred marked.js if still loading
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', loadDoc);
+    } else {
+      loadDoc();
+    }
+  </script>
+</body>
+</html>

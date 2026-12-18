@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -14,17 +15,42 @@ use entropy_codec::{
     NeuralConfig, Tokenizer, WordDictionary,
 };
 
-const INDEX_HTML: &str = include_str!("../../../web/index.html");
-const STYLES_CSS: &str = include_str!("../../../web/styles.css");
-const APP_JS: &str = include_str!("../../../web/app.js");
-const BACKEND_JS: &str = include_str!("../../../web/backend.js");
-const WASM_BRIDGE_JS: &str = include_str!("../../../web/wasm-bridge.js");
-const FAVICON_SVG: &[u8] = include_bytes!("../../../web/favicon.svg");
-const FAVICON_32_PNG: &[u8] = include_bytes!("../../../web/favicon-32.png");
-const APPLE_TOUCH_ICON_PNG: &[u8] = include_bytes!("../../../web/apple-touch-icon.png");
-const ICON_192_PNG: &[u8] = include_bytes!("../../../web/icon-192.png");
-const ICON_512_PNG: &[u8] = include_bytes!("../../../web/icon-512.png");
-const MASKABLE_512_PNG: &[u8] = include_bytes!("../../../web/maskable-512.png");
+include!(concat!(env!("OUT_DIR"), "/embedded_web_assets.rs"));
+
+/// Return all embedded `web/` assets (`(rel_path, mime, bytes)`) for static bundling (`--copy-ui`).
+pub fn all_embedded_web_assets() -> &'static [(&'static str, &'static str, &'static [u8])] {
+    EMBEDDED_WEB_FILES
+}
+
+#[derive(Clone, Debug)]
+pub struct UiServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub preload_codec: Option<String>,
+    pub dataset_dir: Option<PathBuf>,
+    pub source_dir: Option<PathBuf>,
+    pub web_dir: Option<PathBuf>,
+}
+
+impl Default for UiServerConfig {
+    fn default() -> Self {
+        Self {
+            host: String::from("127.0.0.1"),
+            port: 7878,
+            preload_codec: None,
+            dataset_dir: None,
+            source_dir: None,
+            web_dir: None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ServerMount {
+    dataset_dir: Option<PathBuf>,
+    source_dir: Option<PathBuf>,
+    web_dir: Option<PathBuf>,
+}
 
 #[derive(Clone)]
 struct CodecEntry {
@@ -70,14 +96,24 @@ fn format_bpe_merges(bpe: &ByteBpeTokenizer) -> String {
     out
 }
 
+#[allow(dead_code)]
 pub fn run_ui_server(host: &str, port: u16, preload_codec: Option<&str>) -> Result<(), String> {
+    run_ui_server_with_config(UiServerConfig {
+        host: host.to_string(),
+        port,
+        preload_codec: preload_codec.map(|s| s.to_string()),
+        ..UiServerConfig::default()
+    })
+}
+
+pub fn run_ui_server_with_config(cfg: UiServerConfig) -> Result<(), String> {
     let mut initial = ServerState {
         next_handle: 1,
         codecs: BTreeMap::new(),
         preloaded_handle: None,
     };
 
-    if let Some(path) = preload_codec {
+    if let Some(ref path) = cfg.preload_codec {
         let raw = fs::read(path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
         let codec = CompiledCodec::from_bytes(&raw).map_err(|e| e.to_string())?;
         let bpe = path
@@ -92,12 +128,38 @@ pub fn run_ui_server(host: &str, port: u16, preload_codec: Option<&str>) -> Resu
         eprintln!("Preloaded codec '{}' as handle #{}", path, h);
     }
 
-    let addr = format!("{}:{}", host, port);
+    if let Some(ref ds) = cfg.dataset_dir {
+        if !ds.is_dir() {
+            return Err(format!("dataset directory not found: {}", ds.display()));
+        }
+    }
+
+    let addr = format!("{}:{}", cfg.host, cfg.port);
     let listener =
         TcpListener::bind(&addr).map_err(|e| format!("failed to bind {}: {}", addr, e))?;
+    let bound_addr = listener
+        .local_addr()
+        .map(|a| a.to_string())
+        .unwrap_or_else(|_| addr.clone());
     let state = Arc::new(Mutex::new(initial));
+    let mount = Arc::new(ServerMount {
+        dataset_dir: cfg.dataset_dir.clone(),
+        source_dir: cfg.source_dir.clone(),
+        web_dir: cfg.web_dir.clone(),
+    });
 
-    eprintln!("ecdc native UI server listening at http://{}", addr);
+    eprintln!("ecdc native UI server listening at http://{}", bound_addr);
+    if let Some(ref ds) = cfg.dataset_dir {
+        if let Some(ref sd) = cfg.source_dir {
+            eprintln!(
+                "Mounted dataset: {} (source: {})",
+                ds.display(),
+                sd.display()
+            );
+        } else {
+            eprintln!("Mounted dataset: {}", ds.display());
+        }
+    }
     eprintln!("Press Ctrl+C to stop.");
 
     for incoming in listener.incoming() {
@@ -105,14 +167,19 @@ pub fn run_ui_server(host: &str, port: u16, preload_codec: Option<&str>) -> Resu
             continue;
         };
         let st = Arc::clone(&state);
+        let mt = Arc::clone(&mount);
         thread::spawn(move || {
-            let _ = handle_connection(stream, st);
+            let _ = handle_connection(stream, st, mt);
         });
     }
     Ok(())
 }
 
-fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> std::io::Result<()> {
+fn handle_connection(
+    mut stream: TcpStream,
+    state: Arc<Mutex<ServerState>>,
+    mount: Arc<ServerMount>,
+) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
     if reader.read_line(&mut request_line)? == 0 {
@@ -126,6 +193,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
     let target = parts[1];
 
     let mut content_length = 0usize;
+    let mut range_header: Option<String> = None;
     loop {
         let mut line = String::new();
         let n = reader.read_line(&mut line)?;
@@ -135,6 +203,8 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
         if let Some((k, v)) = line.split_once(':') {
             if k.eq_ignore_ascii_case("content-length") {
                 content_length = v.trim().parse().unwrap_or(0);
+            } else if k.eq_ignore_ascii_case("range") {
+                range_header = Some(v.trim().to_string());
             }
         }
     }
@@ -150,85 +220,49 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
 
     let (path, query_str) = target.split_once('?').unwrap_or((target, ""));
     let params = parse_query(query_str);
+    let is_head = method == "HEAD";
+
+    // Mounted dataset endpoints (GET / HEAD with Range support)
+    if matches!(method, "GET" | "HEAD") {
+        if path == "/api/dataset" {
+            let json = build_dataset_api_json(&mount);
+            return write_response_maybe_head(
+                &mut stream,
+                200,
+                "application/json; charset=utf-8",
+                json.as_bytes(),
+                &[],
+                is_head,
+            );
+        }
+        if path == "/api/manifest" {
+            let json = build_legacy_manifest_json(&mount);
+            return write_response_maybe_head(
+                &mut stream,
+                200,
+                "application/json; charset=utf-8",
+                json.as_bytes(),
+                &[],
+                is_head,
+            );
+        }
+        if let Some(sub) = path.strip_prefix("/dataset/") {
+            return serve_dataset_file(&mut stream, &mount, sub, range_header.as_deref(), is_head);
+        }
+        if let Some(sub) = path.strip_prefix("/data/") {
+            if get_embedded_asset(path).is_none() {
+                return serve_dataset_file(
+                    &mut stream,
+                    &mount,
+                    sub,
+                    range_header.as_deref(),
+                    is_head,
+                );
+            }
+        }
+    }
 
     match (method, path) {
-        ("GET", "/" | "/index.html") => write_response(
-            &mut stream,
-            200,
-            "text/html; charset=utf-8",
-            INDEX_HTML.as_bytes(),
-            &[],
-        ),
-        ("GET", "/styles.css") => write_response(
-            &mut stream,
-            200,
-            "text/css; charset=utf-8",
-            STYLES_CSS.as_bytes(),
-            &[],
-        ),
-        ("GET", "/app.js") => write_response(
-            &mut stream,
-            200,
-            "application/javascript; charset=utf-8",
-            APP_JS.as_bytes(),
-            &[],
-        ),
-        ("GET", "/backend.js") => write_response(
-            &mut stream,
-            200,
-            "application/javascript; charset=utf-8",
-            BACKEND_JS.as_bytes(),
-            &[],
-        ),
-        ("GET", "/wasm-bridge.js") => write_response(
-            &mut stream,
-            200,
-            "application/javascript; charset=utf-8",
-            WASM_BRIDGE_JS.as_bytes(),
-            &[],
-        ),
-        ("GET", "/favicon.svg") => {
-            write_response(&mut stream, 200, "image/svg+xml", FAVICON_SVG, &[])
-        }
-        ("GET", "/favicon-32.png") => {
-            write_response(&mut stream, 200, "image/png", FAVICON_32_PNG, &[])
-        }
-        ("GET", "/apple-touch-icon.png") => {
-            write_response(&mut stream, 200, "image/png", APPLE_TOUCH_ICON_PNG, &[])
-        }
-        ("GET", "/icon-192.png") => {
-            write_response(&mut stream, 200, "image/png", ICON_192_PNG, &[])
-        }
-        ("GET", "/icon-512.png") => {
-            write_response(&mut stream, 200, "image/png", ICON_512_PNG, &[])
-        }
-        ("GET", "/maskable-512.png") => {
-            write_response(&mut stream, 200, "image/png", MASKABLE_512_PNG, &[])
-        }
-        ("GET", "/ecdc.wasm") => match std::fs::read("web/ecdc.wasm") {
-            Ok(bytes) => write_response(&mut stream, 200, "application/wasm", &bytes, &[]),
-            Err(_) => write_response(&mut stream, 404, "text/plain", b"ecdc.wasm not found", &[]),
-        },
-        ("GET", "/active-codec-store.js") => match std::fs::read("web/active-codec-store.js") {
-            Ok(bytes) => write_response(&mut stream, 200, "application/javascript; charset=utf-8", &bytes, &[]),
-            Err(_) => write_response(&mut stream, 404, "text/plain", b"not found", &[]),
-        },
-        ("GET", "/logger.js") => match std::fs::read("web/logger.js") {
-            Ok(bytes) => write_response(&mut stream, 200, "application/javascript; charset=utf-8", &bytes, &[]),
-            Err(_) => write_response(&mut stream, 404, "text/plain", b"not found", &[]),
-        },
-        ("GET", p) if p == "/wiki" || p.starts_with("/wiki/") => {
-            serve_static_dir(&mut stream, p, "/wiki", "web/wiki")
-        }
-        ("GET", p) if p == "/tree" || p.starts_with("/tree/") => {
-            serve_static_dir(&mut stream, p, "/tree", "web/tree")
-        }
-        ("GET", p) if p == "/bench" || p.starts_with("/bench/") => {
-            serve_static_dir(&mut stream, p, "/bench", "web/bench")
-        }
-        ("GET", p) if p == "/library" || p.starts_with("/library/") => {
-            serve_static_dir(&mut stream, p, "/library", "library")
-        }
         ("GET", "/api/health") => {
             let st = state.lock().unwrap();
             let preloaded = match st.preloaded_handle {
@@ -240,7 +274,8 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
                 None => "null".to_string(),
             };
             let json = format!(
-                "{{\"mode\":\"native\",\"version\":\"0.1.0\",\"threads\":true,\"preloaded_codec\":{}}}",
+                "{{\"mode\":\"native\",\"version\":\"0.1.0\",\"threads\":true,\"dataset_mounted\":{},\"preloaded_codec\":{}}}",
+                mount.dataset_dir.is_some(),
                 preloaded
             );
             write_response(&mut stream, 200, "application/json", json.as_bytes(), &[])
@@ -337,8 +372,266 @@ fn handle_connection(mut stream: TcpStream, state: Arc<Mutex<ServerState>>) -> s
         ("GET", p) if p == "/library" || p.starts_with("/library/") => {
             serve_static_dir(&mut stream, p, "/library", "library")
         }
+        ("GET" | "HEAD", p) => serve_ui_asset(&mut stream, &mount, p, range_header.as_deref(), is_head),
         _ => write_response(&mut stream, 404, "text/plain", b"Not Found", &[]),
     }
+}
+
+fn sanitize_rel_path(raw: &str) -> Option<PathBuf> {
+    let clean = raw.split('?').next().unwrap_or(raw).trim_start_matches('/');
+    let mut pb = PathBuf::new();
+    for comp in clean.split('/') {
+        if comp.is_empty() || comp == "." {
+            continue;
+        }
+        if comp == ".." || comp.contains('\\') {
+            return None;
+        }
+        pb.push(comp);
+    }
+    Some(pb)
+}
+
+fn mime_for_path(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "html" => "text/html; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json",
+        "wasm" => "application/wasm",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "md" => "text/markdown; charset=utf-8",
+        "jsonl" | "ndjson" | "log" | "txt" | "csv" | "tsv" | "sh" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+fn list_dir_files(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    if let Ok(rd) = fs::read_dir(dir) {
+        for ent in rd.flatten() {
+            if let Ok(ft) = ent.file_type() {
+                if ft.is_file() {
+                    if let Some(name) = ent.file_name().to_str() {
+                        files.push(name.to_string());
+                    }
+                }
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+fn build_legacy_manifest_json(mount: &ServerMount) -> String {
+    let mut files = Vec::new();
+    if let Some(ref d) = mount.dataset_dir {
+        files.extend(list_dir_files(d));
+    }
+    if let Some(ref sd) = mount.source_dir {
+        files.extend(list_dir_files(sd));
+    }
+    files.sort();
+    files.dedup();
+    let mut body = String::from("{\"files\":[");
+    for (i, f) in files.iter().enumerate() {
+        if i > 0 {
+            body.push(',');
+        }
+        body.push('"');
+        body.push_str(&escape_json(f));
+        body.push('"');
+    }
+    body.push_str("]}");
+    body
+}
+
+fn build_dataset_api_json(mount: &ServerMount) -> String {
+    let Some(ref ds_dir) = mount.dataset_dir else {
+        return String::from("{\"mounted\":false}");
+    };
+    let manifest_raw = fs::read_to_string(ds_dir.join("manifest.json"))
+        .ok()
+        .and_then(|s| {
+            let trimmed = s.trim();
+            if trimmed.starts_with('{') && trimmed.ends_with('}') {
+                Some(trimmed.to_string())
+            } else {
+                None
+            }
+        });
+    let files = list_dir_files(ds_dir);
+    let mut files_json = String::from("[");
+    for (i, f) in files.iter().enumerate() {
+        if i > 0 {
+            files_json.push(',');
+        }
+        files_json.push('"');
+        files_json.push_str(&escape_json(f));
+        files_json.push('"');
+    }
+    files_json.push(']');
+    format!(
+        "{{\"mounted\":true,\"baseUrl\":\"/dataset\",\"manifest\":{},\"files\":{}}}",
+        manifest_raw.as_deref().unwrap_or("null"),
+        files_json
+    )
+}
+
+fn serve_dataset_file(
+    stream: &mut TcpStream,
+    mount: &ServerMount,
+    sub: &str,
+    range_header: Option<&str>,
+    head_only: bool,
+) -> std::io::Result<()> {
+    let Some(ref ds_dir) = mount.dataset_dir else {
+        return write_response(stream, 404, "text/plain", b"No dataset mounted", &[]);
+    };
+    let Some(rel) = sanitize_rel_path(sub) else {
+        return write_response(stream, 400, "text/plain", b"Bad path", &[]);
+    };
+    let primary = ds_dir.join(&rel);
+    let chosen = if primary.is_file() {
+        primary
+    } else if let Some(ref sd) = mount.source_dir {
+        let alt = sd.join(&rel);
+        if alt.is_file() {
+            alt
+        } else {
+            primary
+        }
+    } else {
+        primary
+    };
+    serve_file_with_range(stream, &chosen, range_header, head_only)
+}
+
+fn serve_ui_asset(
+    stream: &mut TcpStream,
+    mount: &ServerMount,
+    req_path: &str,
+    range_header: Option<&str>,
+    head_only: bool,
+) -> std::io::Result<()> {
+    // 1. Optional --web-dir development override on disk
+    if let Some(ref wd) = mount.web_dir {
+        let mapped = match req_path {
+            "/" => "index.html",
+            "/docs" => "docs.html",
+            "/wiki" | "/wiki/" => "wiki/index.html",
+            other => other.trim_start_matches('/'),
+        };
+        if let Some(rel) = sanitize_rel_path(mapped) {
+            let candidate = wd.join(&rel);
+            if candidate.is_file() {
+                return serve_file_with_range(stream, &candidate, range_header, head_only);
+            }
+        }
+    }
+
+    // 2. Embedded Studio UI & docs assets (works from any installed binary)
+    if let Some((mime, bytes)) = get_embedded_asset(req_path) {
+        return write_response_maybe_head(stream, 200, mime, bytes, &[], head_only);
+    }
+
+    // 3. Fallback: if a dataset is mounted, allow direct root-relative lookups (e.g. /manifest.json)
+    if let Some(ref ds_dir) = mount.dataset_dir {
+        if let Some(rel) = sanitize_rel_path(req_path) {
+            if !rel.as_os_str().is_empty() {
+                let candidate = ds_dir.join(&rel);
+                if candidate.is_file() {
+                    return serve_file_with_range(stream, &candidate, range_header, head_only);
+                }
+            }
+        }
+    }
+
+    write_response_maybe_head(stream, 404, "text/plain", b"Not Found", &[], head_only)
+}
+
+fn serve_file_with_range(
+    stream: &mut TcpStream,
+    path: &Path,
+    range_header: Option<&str>,
+    head_only: bool,
+) -> std::io::Result<()> {
+    let Ok(mut file) = fs::File::open(path) else {
+        return write_response_maybe_head(stream, 404, "text/plain", b"Not Found", &[], head_only);
+    };
+    let Ok(meta) = file.metadata() else {
+        return write_response_maybe_head(stream, 404, "text/plain", b"Not Found", &[], head_only);
+    };
+    if !meta.is_file() {
+        return write_response_maybe_head(stream, 404, "text/plain", b"Not Found", &[], head_only);
+    }
+    let total = meta.len();
+    let mime = mime_for_path(path);
+
+    if let Some(hdr) = range_header {
+        if let Some(spec) = hdr.strip_prefix("bytes=") {
+            if let Some((a, b)) = spec.split_once('-') {
+                let start: u64 = a.trim().parse().unwrap_or(0);
+                let end: u64 = if b.trim().is_empty() {
+                    total.saturating_sub(1)
+                } else {
+                    b.trim()
+                        .parse::<u64>()
+                        .unwrap_or(total.saturating_sub(1))
+                        .min(total.saturating_sub(1))
+                };
+                if total == 0 || start >= total || start > end {
+                    let cr = format!("bytes */{}", total);
+                    return write_response_maybe_head(
+                        stream,
+                        416,
+                        "text/plain",
+                        b"Range Not Satisfiable",
+                        &[("Content-Range", cr.as_str())],
+                        head_only,
+                    );
+                }
+                let len = (end - start + 1) as usize;
+                let mut buf = vec![0u8; len];
+                if !head_only {
+                    file.seek(SeekFrom::Start(start))?;
+                    file.read_exact(&mut buf)?;
+                }
+                let cr = format!("bytes {}-{}/{}", start, end, total);
+                let hdr_str = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Type: {}\r\nContent-Length: {}\r\nContent-Range: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+                    mime, len, cr
+                );
+                stream.write_all(hdr_str.as_bytes())?;
+                if !head_only {
+                    stream.write_all(&buf)?;
+                }
+                return stream.flush();
+            }
+        }
+    }
+
+    let mut buf = Vec::new();
+    if !head_only {
+        file.read_to_end(&mut buf)?;
+    }
+    let hdr_str = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        mime, total
+    );
+    stream.write_all(hdr_str.as_bytes())?;
+    if !head_only {
+        stream.write_all(&buf)?;
+    }
+    stream.flush()
 }
 
 fn serve_static_dir(
@@ -367,37 +660,29 @@ fn serve_static_dir(
         Ok(b) => b,
         Err(_) => return write_response(stream, 404, "text/plain", b"Not Found", &[]),
     };
-    let mime = match full.extension().and_then(|e| e.to_str()).unwrap_or("") {
-        "html" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" => "application/javascript; charset=utf-8",
-        "json" => "application/json; charset=utf-8",
-        "webmanifest" => "application/manifest+json",
-        "wasm" => "application/wasm",
-        "svg" => "image/svg+xml",
-        "txt" | "md" | "sh" => "text/plain; charset=utf-8",
-        "ecdc" => "application/octet-stream",
-        _ => "application/octet-stream",
-    };
+    let mime = mime_for_path(&full);
     write_response(stream, 200, mime, &bytes, &[])
 }
 
-fn write_response(
+fn write_response_maybe_head(
     stream: &mut TcpStream,
     status: u16,
     content_type: &str,
     body: &[u8],
     extra_headers: &[(&str, &str)],
+    head_only: bool,
 ) -> std::io::Result<()> {
     let reason = match status {
         200 => "OK",
+        206 => "Partial Content",
         400 => "Bad Request",
         404 => "Not Found",
         413 => "Payload Too Large",
+        416 => "Range Not Satisfiable",
         _ => "Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n",
         status,
         reason,
         content_type,
@@ -408,8 +693,20 @@ fn write_response(
     }
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
-    stream.write_all(body)?;
+    if !head_only {
+        stream.write_all(body)?;
+    }
     stream.flush()
+}
+
+fn write_response(
+    stream: &mut TcpStream,
+    status: u16,
+    content_type: &str,
+    body: &[u8],
+    extra_headers: &[(&str, &str)],
+) -> std::io::Result<()> {
+    write_response_maybe_head(stream, status, content_type, body, extra_headers, false)
 }
 
 fn parse_query(q: &str) -> BTreeMap<String, String> {

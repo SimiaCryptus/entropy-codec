@@ -50,6 +50,7 @@ Options:
   --skip-verify         Skip SHA-256 checksum verification
   --modify-path         Append install directory to shell rc file without prompting
   --no-modify-path      Do not modify shell rc files or prompt
+  --with-kit            Also install the Node.js ecdc-analyze.mjs kit into install-dir
   -h, --help            Show this help message
 
 Environment variables:
@@ -58,6 +59,7 @@ Environment variables:
   ENTROPY_CODEC_REPO
   ENTROPY_CODEC_SKIP_VERIFY
   ENTROPY_CODEC_MODIFY_PATH
+  ENTROPY_CODEC_WITH_KIT
   GITHUB_TOKEN
 EOF
 }
@@ -423,6 +425,7 @@ entropy_codec_install() {
     _ecdc_install_dir="${ENTROPY_CODEC_INSTALL_DIR:-${XDG_BIN_HOME:-${HOME}/.local/bin}}"
     _ecdc_skip_verify="${ENTROPY_CODEC_SKIP_VERIFY:-0}"
     _ecdc_modify_path="${ENTROPY_CODEC_MODIFY_PATH:-}"
+    _ecdc_with_kit="${ENTROPY_CODEC_WITH_KIT:-0}"
     _ecdc_local_mode="${ENTROPY_CODEC_LOCAL:-auto}"
     _ecdc_tmpdir=""
 
@@ -474,6 +477,10 @@ entropy_codec_install() {
                 ;;
             --no-modify-path)
                 _ecdc_modify_path="0"
+                shift
+                ;;
+            --with-kit)
+                _ecdc_with_kit="1"
                 shift
                 ;;
             -h|--help)
@@ -542,6 +549,14 @@ entropy_codec_install() {
             fi
         done
         _ecdc_log "installed local build (${_ecdc_installed_bins}) to ${_ecdc_install_dir}"
+        if [ "$_ecdc_with_kit" = "1" ] && [ -f "./scripts/ecdc-analyze.mjs" ]; then
+            if _ecdc_have install; then
+                install -m 755 "./scripts/ecdc-analyze.mjs" "${_ecdc_install_dir}/ecdc-analyze.mjs" || true
+            else
+                cp "./scripts/ecdc-analyze.mjs" "${_ecdc_install_dir}/ecdc-analyze.mjs" && chmod 755 "${_ecdc_install_dir}/ecdc-analyze.mjs" || true
+            fi
+            _ecdc_log "installed ecdc-analyze.mjs to ${_ecdc_install_dir}"
+        fi
         _ecdc_cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
         if [ "$_ecdc_cargo_bin" != "$_ecdc_install_dir" ] && [ -d "$_ecdc_cargo_bin" ]; then
             for _ecdc_b in ecdc ecar; do
@@ -653,6 +668,16 @@ entropy_codec_install() {
             cp "${_ecdc_stage_dir}/${_ecdc_ecar_name}" "${_ecdc_install_dir}/${_ecdc_ecar_name}" && chmod 755 "${_ecdc_install_dir}/${_ecdc_ecar_name}" || true
         fi
         _ecdc_installed_bins="${_ecdc_installed_bins}, ${_ecdc_ecar_name}"
+    fi
+
+    if [ "$_ecdc_with_kit" = "1" ]; then
+        if [ -f "${_ecdc_stage_dir}/ecdc-analyze.mjs" ]; then
+            cp "${_ecdc_stage_dir}/ecdc-analyze.mjs" "${_ecdc_install_dir}/ecdc-analyze.mjs" && chmod 755 "${_ecdc_install_dir}/ecdc-analyze.mjs" || true
+            _ecdc_installed_bins="${_ecdc_installed_bins}, ecdc-analyze.mjs"
+        elif _ecdc_download "${_ecdc_base_url}/ecdc-analyze.mjs" "${_ecdc_tmpdir}/ecdc-analyze.mjs" 2>/dev/null; then
+            cp "${_ecdc_tmpdir}/ecdc-analyze.mjs" "${_ecdc_install_dir}/ecdc-analyze.mjs" && chmod 755 "${_ecdc_install_dir}/ecdc-analyze.mjs" || true
+            _ecdc_installed_bins="${_ecdc_installed_bins}, ecdc-analyze.mjs"
+        fi
     fi
 
     _ecdc_log "installed ${_ecdc_version} (${_ecdc_installed_bins}) to ${_ecdc_install_dir}"

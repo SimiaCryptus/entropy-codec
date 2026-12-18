@@ -213,21 +213,31 @@ export class WikiTreeStore {
       }
     }
 
-    // Index available per-node .ecdc models
+    // Index available per-node .ecdc models (supports both explicit `models` map and `models_dir`)
     this.modelsMap.clear();
     if (this.manifest.models && typeof this.manifest.models === 'object') {
       for (const [nid, rel] of Object.entries(this.manifest.models)) {
         this.modelsMap.set(String(nid), rel);
       }
+    } else if (this.manifest.models_dir) {
+      const mdir = String(this.manifest.models_dir).replace(/\/+$/, '');
+      for (const n of this.tree.nodes || []) {
+        this.modelsMap.set(String(n.id), `${mdir}/node-${n.id}.ecdc`);
+      }
     }
 
     // Open lazy HTTP Range / File.slice readers for .ltemb files
+    // Supports both `string[]` (wiki-tree-overlay) and `{ name, file }[]` (ecdc-dataset / export)
     this.embeddings.clear();
-    for (const rel of this.manifest.embeddings || []) {
+    for (const entry of this.manifest.embeddings || []) {
+      const rel = typeof entry === 'string' ? entry : entry?.file;
+      if (!rel) continue;
       try {
         const reader = new LtembReader(this.folder.openRangeReader(rel));
         await reader.open();
-        const key = rel.split('/').pop() || rel;
+        const key = (typeof entry === 'object' && entry?.name)
+          ? entry.name
+          : (rel.split('/').pop() || rel);
         this.embeddings.set(key, reader);
       } catch (err) {
         console.warn(`[WikiTreeStore] Failed to open embedding ${rel}:`, err);
@@ -250,7 +260,10 @@ export class WikiTreeStore {
   getNodeLabel(id) {
     const n = this.getNode(id);
     if (!n) return `Node #${id}`;
-    if (n.id === 0) return 'All Wikipedia (#0)';
+    if (n.id === 0) {
+      const rootName = this.manifest?.name || 'All Records';
+      return `${rootName} (#0)`;
+    }
     const words = (n.top_words || []).slice(0, 3).map((w) => (typeof w === 'string' ? w : w.word));
     return words.length ? `#${n.id} · ${words.join(', ')}` : `Cluster #${n.id}`;
   }
@@ -322,18 +335,28 @@ export class WikiTreeStore {
   }
 
   async readLines(lineIds) {
-    return Array.from(lineIds, (id) => {
+    const src = this.getWikiSource?.();
+    const out = [];
+    for (const id of lineIds) {
       const art = this.getArticleByIndex(id);
+      if (art && !art._hydrated && typeof src?.readRecordBytes === 'function') {
+        try {
+          await src.readRecordBytes(id, this);
+        } catch {
+          // Keep fallback label on read error
+        }
+      }
       const bpb = this.getBpbForArticleIndex(id);
       const leafId = this.getLeafIdForArticleIndex(id);
-      return {
+      out.push({
         lineId: id,
-        text: art ? art.title : `Article #${id}`,
+        text: art ? art.title : `Record #${id}`,
         article: art,
         bpb,
         leafId,
-      };
-    });
+      });
+    }
+    return out;
   }
 
   /**

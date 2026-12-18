@@ -6,7 +6,7 @@
 
 **Compressive mapping between prefix-free codes** powered by $n$-gram Markov models — written in pure, zero-dependency Rust with a `#![no_std]` core library, C-ABI linkable library, `ecdc` CLI, and an offline-capable HTML + ES6 Studio PWA (native server or static WebAssembly).
 
-> Looking for a non-technical overview and walkthrough of the web Studio? See [COGNOTIK.md](COGNOTIK.md) or try it live at [ecdc.cognotik.com](https://ecdc.cognotik.com/).
+> **Getting started on your own dataset (Humans & AI Agents):** See **[Onboarding & Agent Kit](docs/onboarding.md)** ([Live Docs Reader](https://ecdc.cognotik.com/docs.html) · [Raw `onboarding.md`](https://ecdc.cognotik.com/onboarding.md)), or explore the Wikipedia reference demo at [ecdc.cognotik.com](https://ecdc.cognotik.com/).
 
 ## Highlights
 
@@ -160,12 +160,29 @@ printf 'hello world' | ./target/release/ecdc encode --codec model.ecdc -f sorted
 ./target/release/ecdc bench --codec model.ecdc corpus.txt --iters 500
 ```
 
+### Analyze Any Dataset (Zero-Dependency Node.js Agent Kit)
+
+```bash
+# 1. Install ecdc + ecar
+curl -fsSL https://ecdc.cognotik.com/install.sh | sh
+
+# 2. Fetch the single-file Node.js kit (Node 18+, zero npm install)
+curl -fsSL https://ecdc.cognotik.com/ecdc-analyze.mjs -o ecdc-analyze.mjs
+
+# 3. Build an entropy tree, per-cluster .ecdc codecs & 3D embeddings, and launch Studio UI
+node ecdc-analyze.mjs ./events.jsonl -o ./analysis
+# Headless AI agent mode:
+node ecdc-analyze.mjs ./events.jsonl -o ./analysis --no-serve --json
+```
+
 ### Studio UI (Native Server or Static WASM)
 
 **Option A — Embedded Native Server** (full native speed, single binary):
 
 ```bash
 ./target/release/ecdc ui --host 127.0.0.1 --port 7878
+# Mount a built dataset directory (tree + models + embeddings + source):
+./target/release/ecdc ui --dataset ./analysis --port 7878
 # Optional: preload an existing .ecdc model
 ./target/release/ecdc ui --codec model.ecdc
 ```
