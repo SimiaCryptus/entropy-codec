@@ -3,8 +3,8 @@
   "slug": "01-wiki-entropy-tree",
   "title": "Episode 1: Unsupervised Wikipedia Entropy Tree",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:40:57.361Z",
-  "clockOriginEpochMs": 1797521984816,
+  "generatedAt": "2026-12-18T17:19:27.989Z",
+  "clockOriginEpochMs": 1797614295585,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -19,29 +19,29 @@
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2517,
-      "durationMs": 2517,
+      "endMs": 2523,
+      "durationMs": 2523,
       "label": "Unsupervised Wikipedia Entropy Tree"
     },
     "gameplay": {
-      "startMs": 2517,
-      "endMs": 62702,
-      "durationMs": 60185,
+      "startMs": 2523,
+      "endMs": 62684,
+      "durationMs": 60161,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 62702,
-      "endMs": 66585,
-      "durationMs": 3883,
+      "startMs": 62684,
+      "endMs": 66560,
+      "durationMs": 3876,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "Wikipedia Entropy Tree & Icicle Explorer",
         "status": "passed",
-        "startMs": 2518,
-        "endMs": 66587,
-        "durationMs": 64069
+        "startMs": 2523,
+        "endMs": 66563,
+        "durationMs": 64040
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Unsupervised Wikipedia Entropy Tree",
       "startMs": 0,
-      "endMs": 2517,
+      "endMs": 2523,
       "box": {
         "x": 168.4,
         "y": 282.8,
@@ -71,13 +71,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2517
+      "durationMs": 2523
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 3035,
-      "endMs": 15115,
+      "startMs": 2975,
+      "endMs": 15055,
       "durationMs": 12080,
       "data": {
         "cueIndex": 1,
@@ -90,8 +90,8 @@
     {
       "kind": "screenshot",
       "label": "01-studio-root",
-      "startMs": 15619,
-      "endMs": 15783,
+      "startMs": 15555,
+      "endMs": 15730,
       "data": {
         "slug": "01-studio-root",
         "narrative": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.",
@@ -99,13 +99,13 @@
         "index": 1
       },
       "id": 3,
-      "durationMs": 164
+      "durationMs": 175
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 15783,
-      "endMs": 29623,
+      "startMs": 15730,
+      "endMs": 29570,
       "durationMs": 13840,
       "data": {
         "cueIndex": 2,
@@ -118,21 +118,21 @@
     {
       "kind": "click",
       "label": "▸ gravity, Ancient 24 (50.0%) · 2.41",
-      "startMs": 16529,
-      "endMs": 16954,
+      "startMs": 16484,
+      "endMs": 16912,
       "point": {
         "x": 154.5,
-        "y": 256,
+        "y": 296,
         "normX": 0.1073,
-        "normY": 0.256
+        "normY": 0.296
       },
       "box": {
         "x": 6,
-        "y": 240,
+        "y": 280,
         "width": 297,
         "height": 32,
         "normX": 0.0042,
-        "normY": 0.24,
+        "normY": 0.28,
         "normWidth": 0.2063,
         "normHeight": 0.032
       },
@@ -143,16 +143,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15800
+        "glideStartMs": 15746
       },
       "id": 5,
-      "durationMs": 425
+      "durationMs": 428
     },
     {
       "kind": "screenshot",
       "label": "02-cluster-selected",
-      "startMs": 30109,
-      "endMs": 30288,
+      "startMs": 30051,
+      "endMs": 30232,
       "data": {
         "slug": "02-cluster-selected",
         "narrative": "Selected cluster showing discriminative word chips, stats, and member articles.",
@@ -160,13 +160,13 @@
         "index": 2
       },
       "id": 6,
-      "durationMs": 179
+      "durationMs": 181
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 30288,
-      "endMs": 40768,
+      "startMs": 30232,
+      "endMs": 40712,
       "durationMs": 10480,
       "data": {
         "cueIndex": 3,
@@ -179,21 +179,21 @@
     {
       "kind": "click",
       "label": "btn-viz-icicle",
-      "startMs": 30990,
-      "endMs": 31417,
+      "startMs": 30898,
+      "endMs": 31300,
       "point": {
         "x": 84.3,
-        "y": 110,
+        "y": 150,
         "normX": 0.0585,
-        "normY": 0.11
+        "normY": 0.15
       },
       "box": {
         "x": 58.7,
-        "y": 99,
+        "y": 139,
         "width": 51.2,
         "height": 22,
         "normX": 0.0407,
-        "normY": 0.099,
+        "normY": 0.139,
         "normWidth": 0.0356,
         "normHeight": 0.022
       },
@@ -205,29 +205,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 30288
+        "glideStartMs": 30232
       },
       "id": 8,
-      "durationMs": 427
+      "durationMs": 402
     },
     {
       "kind": "select",
       "label": "icicle-size-select",
-      "startMs": 31434,
-      "endMs": 32571,
+      "startMs": 31316,
+      "endMs": 32444,
       "point": {
         "x": 167.4,
-        "y": 110,
+        "y": 150,
         "normX": 0.1162,
-        "normY": 0.11
+        "normY": 0.15
       },
       "box": {
         "x": 118.9,
-        "y": 97,
+        "y": 137,
         "width": 97,
         "height": 26,
         "normX": 0.0825,
-        "normY": 0.097,
+        "normY": 0.137,
         "normWidth": 0.0674,
         "normHeight": 0.026
       },
@@ -242,13 +242,13 @@
         "value": "bytes"
       },
       "id": 9,
-      "durationMs": 1137
+      "durationMs": 1128
     },
     {
       "kind": "screenshot",
       "label": "03-icicle-view",
-      "startMs": 41262,
-      "endMs": 41425,
+      "startMs": 41201,
+      "endMs": 41371,
       "data": {
         "slug": "03-icicle-view",
         "narrative": "Interactive Icicle partition chart sized by byte volume and colored by BPB.",
@@ -256,13 +256,13 @@
         "index": 3
       },
       "id": 10,
-      "durationMs": 163
+      "durationMs": 170
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 41425,
-      "endMs": 51825,
+      "startMs": 41372,
+      "endMs": 51772,
       "durationMs": 10400,
       "data": {
         "cueIndex": 4,
@@ -275,21 +275,21 @@
     {
       "kind": "click",
       "label": "btn-viz-tree",
-      "startMs": 42122,
-      "endMs": 42525,
+      "startMs": 42062,
+      "endMs": 42462,
       "point": {
         "x": 35.8,
-        "y": 110,
+        "y": 150,
         "normX": 0.0249,
-        "normY": 0.11
+        "normY": 0.15
       },
       "box": {
         "x": 13,
-        "y": 99,
+        "y": 139,
         "width": 45.7,
         "height": 22,
         "normX": 0.009,
-        "normY": 0.099,
+        "normY": 0.139,
         "normWidth": 0.0317,
         "normHeight": 0.022
       },
@@ -301,29 +301,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41425
+        "glideStartMs": 41372
       },
       "id": 12,
-      "durationMs": 403
+      "durationMs": 400
     },
     {
       "kind": "click",
       "label": "Exemplars",
-      "startMs": 43229,
-      "endMs": 43654,
+      "startMs": 43183,
+      "endMs": 43608,
       "point": {
         "x": 458.3,
-        "y": 271.5,
+        "y": 311.5,
         "normX": 0.3182,
-        "normY": 0.2715
+        "normY": 0.3115
       },
       "box": {
         "x": 412.1,
-        "y": 257,
+        "y": 297,
         "width": 92.3,
         "height": 29,
         "normX": 0.2862,
-        "normY": 0.257,
+        "normY": 0.297,
         "normWidth": 0.0641,
         "normHeight": 0.029
       },
@@ -334,7 +334,7 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42525
+        "glideStartMs": 42462
       },
       "id": 13,
       "durationMs": 425
@@ -342,21 +342,21 @@
     {
       "kind": "click",
       "label": "Outliers",
-      "startMs": 44324,
-      "endMs": 44760,
+      "startMs": 44311,
+      "endMs": 44723,
       "point": {
         "x": 548.2,
-        "y": 271.5,
+        "y": 311.5,
         "normX": 0.3807,
-        "normY": 0.2715
+        "normY": 0.3115
       },
       "box": {
         "x": 510.4,
-        "y": 257,
+        "y": 297,
         "width": 75.5,
         "height": 29,
         "normX": 0.3545,
-        "normY": 0.257,
+        "normY": 0.297,
         "normWidth": 0.0525,
         "normHeight": 0.029
       },
@@ -367,16 +367,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43670
+        "glideStartMs": 43621
       },
       "id": 14,
-      "durationMs": 436
+      "durationMs": 412
     },
     {
       "kind": "screenshot",
       "label": "04-outliers",
-      "startMs": 52307,
-      "endMs": 52460,
+      "startMs": 52253,
+      "endMs": 52415,
       "data": {
         "slug": "04-outliers",
         "narrative": "Inspecting highest-BPB outlier articles inside the selected cluster.",
@@ -384,13 +384,13 @@
         "index": 4
       },
       "id": 15,
-      "durationMs": 153
+      "durationMs": 162
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 52460,
-      "endMs": 62060,
+      "startMs": 52415,
+      "endMs": 62015,
       "durationMs": 9600,
       "data": {
         "cueIndex": 5,
@@ -402,42 +402,43 @@
     },
     {
       "kind": "click",
-      "label": "Articles",
-      "startMs": 53117,
-      "endMs": 53528,
+      "label": "exp-tab-records",
+      "startMs": 53071,
+      "endMs": 53489,
       "point": {
         "x": 369,
-        "y": 271.5,
+        "y": 311.5,
         "normX": 0.2563,
-        "normY": 0.2715
+        "normY": 0.3115
       },
       "box": {
         "x": 332,
-        "y": 257,
+        "y": 297,
         "width": 74.1,
         "height": 29,
         "normX": 0.2306,
-        "normY": 0.257,
+        "normY": 0.297,
         "normWidth": 0.0515,
         "normHeight": 0.029
       },
       "target": {
         "tag": "button",
+        "id": "exp-tab-records",
         "className": "subtab-btn",
         "text": "Articles"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 52460
+        "glideStartMs": 52415
       },
       "id": 17,
-      "durationMs": 411
+      "durationMs": 418
     },
     {
       "kind": "click",
       "label": "search-input",
-      "startMs": 54208,
-      "endMs": 54410,
+      "startMs": 54176,
+      "endMs": 54384,
       "point": {
         "x": 710,
         "y": 24,
@@ -460,16 +461,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 53557
+        "glideStartMs": 53524
       },
       "id": 18,
-      "durationMs": 202
+      "durationMs": 208
     },
     {
       "kind": "type",
       "label": "search-input",
-      "startMs": 54410,
-      "endMs": 55020,
+      "startMs": 54384,
+      "endMs": 54998,
       "point": {
         "x": 710,
         "y": 24,
@@ -494,13 +495,13 @@
         "text": "Shannon"
       },
       "id": 19,
-      "durationMs": 610
+      "durationMs": 614
     },
     {
       "kind": "screenshot",
       "label": "05-search-cluster-badge",
-      "startMs": 62533,
-      "endMs": 62680,
+      "startMs": 62498,
+      "endMs": 62662,
       "data": {
         "slug": "05-search-cluster-badge",
         "narrative": "Global article search showing matching Wikipedia titles with their leaf cluster badges.",
@@ -508,22 +509,22 @@
         "index": 5
       },
       "id": 20,
-      "durationMs": 147
+      "durationMs": 164
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 62702,
-      "endMs": 66585,
+      "startMs": 62684,
+      "endMs": 66560,
       "box": {
-        "x": 167.2,
-        "y": 231.4,
-        "width": 1105.6,
-        "height": 568.1,
-        "normX": 0.1161,
-        "normY": 0.2314,
-        "normWidth": 0.7678,
-        "normHeight": 0.5681
+        "x": 168.4,
+        "y": 234.6,
+        "width": 1103.2,
+        "height": 566.8,
+        "normX": 0.1169,
+        "normY": 0.2346,
+        "normWidth": 0.7661,
+        "normHeight": 0.5668
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -531,18 +532,18 @@
         "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
         "theme": "system",
         "qrBox": {
-          "x": 946.5,
-          "y": 372.2,
-          "width": 255.2,
-          "height": 281.9,
-          "normX": 0.6573,
-          "normY": 0.3722,
-          "normWidth": 0.1772,
-          "normHeight": 0.2819
+          "x": 945.6,
+          "y": 377.6,
+          "width": 254.1,
+          "height": 280.7,
+          "normX": 0.6566,
+          "normY": 0.3776,
+          "normWidth": 0.1765,
+          "normHeight": 0.2807
         }
       },
       "id": 21,
-      "durationMs": 3883
+      "durationMs": 3876
     }
   ]
 }

@@ -3,8 +3,8 @@
   "slug": "03-article-surprisal-and-pareto",
   "title": "Episode 3: Article Reader, Surprisal Heatmap & Pareto",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:44:06.053Z",
-  "clockOriginEpochMs": 1797522170783,
+  "generatedAt": "2026-12-18T17:21:58.325Z",
+  "clockOriginEpochMs": 1797614442905,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -19,29 +19,29 @@
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2506,
-      "durationMs": 2506,
+      "endMs": 2520,
+      "durationMs": 2520,
       "label": "Surprisal Heatmap & Pareto Analysis"
     },
     "gameplay": {
-      "startMs": 2506,
-      "endMs": 65352,
-      "durationMs": 62846,
+      "startMs": 2520,
+      "endMs": 65379,
+      "durationMs": 62859,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 65352,
-      "endMs": 69237,
-      "durationMs": 3885,
+      "startMs": 65379,
+      "endMs": 69265,
+      "durationMs": 3886,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "Article Decoding & Information-Theoretic Inspection",
         "status": "passed",
-        "startMs": 2506,
-        "endMs": 69240,
-        "durationMs": 66734
+        "startMs": 2520,
+        "endMs": 69267,
+        "durationMs": 66747
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "Surprisal Heatmap & Pareto Analysis",
       "startMs": 0,
-      "endMs": 2506,
+      "endMs": 2520,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 164.3,
+        "y": 303.3,
+        "width": 1111.5,
+        "height": 411.6,
+        "normX": 0.1141,
+        "normY": 0.3033,
+        "normWidth": 0.7719,
+        "normHeight": 0.4116
       },
       "data": {
         "badge": "EPISODE 03 · ARTICLE READER",
@@ -71,13 +71,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2506
+      "durationMs": 2520
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2777,
-      "endMs": 15737,
+      "startMs": 2819,
+      "endMs": 15779,
       "durationMs": 12960,
       "data": {
         "cueIndex": 1,
@@ -90,8 +90,8 @@
     {
       "kind": "click",
       "label": "search-input",
-      "startMs": 3573,
-      "endMs": 3765,
+      "startMs": 3576,
+      "endMs": 3783,
       "point": {
         "x": 710,
         "y": 24,
@@ -114,28 +114,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 2858
+        "glideStartMs": 2899
       },
       "id": 3,
-      "durationMs": 192
+      "durationMs": 207
     },
     {
       "kind": "type",
       "label": "search-input",
-      "startMs": 3765,
-      "endMs": 4621,
+      "startMs": 3783,
+      "endMs": 4630,
       "point": {
-        "x": 710,
+        "x": 619.8,
         "y": 24,
-        "normX": 0.493,
+        "normX": 0.4304,
         "normY": 0.024
       },
       "box": {
-        "x": 450,
+        "x": 359.8,
         "y": 8,
         "width": 520,
         "height": 32,
-        "normX": 0.3125,
+        "normX": 0.2499,
         "normY": 0.008,
         "normWidth": 0.3611,
         "normHeight": 0.032
@@ -148,13 +148,13 @@
         "text": "Claude Shannon"
       },
       "id": 4,
-      "durationMs": 856
+      "durationMs": 847
     },
     {
       "kind": "click",
       "label": "Claude Shannon #7 · Compression, Information, Markov",
-      "startMs": 5350,
-      "endMs": 5792,
+      "startMs": 5356,
+      "endMs": 5800,
       "point": {
         "x": 710,
         "y": 63.5,
@@ -178,16 +178,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 4638
+        "glideStartMs": 4652
       },
       "id": 5,
-      "durationMs": 442
+      "durationMs": 444
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 16210,
-      "endMs": 26930,
+      "startMs": 16252,
+      "endMs": 26972,
       "durationMs": 10720,
       "data": {
         "cueIndex": 2,
@@ -200,8 +200,8 @@
     {
       "kind": "screenshot",
       "label": "01-rendered-article",
-      "startMs": 27417,
-      "endMs": 27574,
+      "startMs": 27465,
+      "endMs": 27621,
       "data": {
         "slug": "01-rendered-article",
         "narrative": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry.",
@@ -209,13 +209,13 @@
         "index": 1
       },
       "id": 7,
-      "durationMs": 157
+      "durationMs": 156
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 27574,
-      "endMs": 40854,
+      "startMs": 27621,
+      "endMs": 40901,
       "durationMs": 13280,
       "data": {
         "cueIndex": 3,
@@ -228,21 +228,21 @@
     {
       "kind": "click",
       "label": "btn-view-surprisal",
-      "startMs": 28287,
-      "endMs": 28805,
+      "startMs": 28350,
+      "endMs": 28856,
       "point": {
         "x": 544.6,
-        "y": 209.5,
+        "y": 249.5,
         "normX": 0.3782,
-        "normY": 0.2095
+        "normY": 0.2495
       },
       "box": {
         "x": 508.6,
-        "y": 196,
+        "y": 236,
         "width": 71.9,
         "height": 27,
         "normX": 0.3532,
-        "normY": 0.196,
+        "normY": 0.236,
         "normWidth": 0.0499,
         "normHeight": 0.027
       },
@@ -255,29 +255,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27575
+        "glideStartMs": 27622
       },
       "id": 9,
-      "durationMs": 518
+      "durationMs": 506
     },
     {
       "kind": "select",
       "label": "as-codec-select",
-      "startMs": 28856,
-      "endMs": 30084,
+      "startMs": 28904,
+      "endMs": 30152,
       "point": {
         "x": 489,
-        "y": 270.5,
+        "y": 310.5,
         "normX": 0.3396,
-        "normY": 0.2705
+        "normY": 0.3105
       },
       "box": {
         "x": 376,
-        "y": 256,
+        "y": 296,
         "width": 226,
         "height": 29,
         "normX": 0.2611,
-        "normY": 0.256,
+        "normY": 0.296,
         "normWidth": 0.1569,
         "normHeight": 0.029
       },
@@ -291,13 +291,13 @@
         "value": "leaf"
       },
       "id": 10,
-      "durationMs": 1228
+      "durationMs": 1248
     },
     {
       "kind": "screenshot",
       "label": "02-surprisal-heatmap",
-      "startMs": 41371,
-      "endMs": 41564,
+      "startMs": 41407,
+      "endMs": 41590,
       "data": {
         "slug": "02-surprisal-heatmap",
         "narrative": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec.",
@@ -305,13 +305,13 @@
         "index": 2
       },
       "id": 11,
-      "durationMs": 193
+      "durationMs": 183
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 41564,
-      "endMs": 52364,
+      "startMs": 41590,
+      "endMs": 52390,
       "durationMs": 10800,
       "data": {
         "cueIndex": 4,
@@ -324,21 +324,21 @@
     {
       "kind": "click",
       "label": "btn-view-pareto",
-      "startMs": 42314,
-      "endMs": 42785,
+      "startMs": 42343,
+      "endMs": 42820,
       "point": {
         "x": 628.8,
-        "y": 209.5,
+        "y": 249.5,
         "normX": 0.4367,
-        "normY": 0.2095
+        "normY": 0.2495
       },
       "box": {
         "x": 586.5,
-        "y": 196,
+        "y": 236,
         "width": 84.6,
         "height": 27,
         "normX": 0.4073,
-        "normY": 0.196,
+        "normY": 0.236,
         "normWidth": 0.0587,
         "normHeight": 0.027
       },
@@ -351,29 +351,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41565
+        "glideStartMs": 41590
       },
       "id": 13,
-      "durationMs": 471
+      "durationMs": 477
     },
     {
       "kind": "click",
       "label": "ap-run-btn",
-      "startMs": 43602,
-      "endMs": 44077,
+      "startMs": 43626,
+      "endMs": 44119,
       "point": {
         "x": 881.4,
-        "y": 404.5,
+        "y": 444.5,
         "normX": 0.612,
-        "normY": 0.4045
+        "normY": 0.4445
       },
       "box": {
         "x": 821.6,
-        "y": 391,
+        "y": 431,
         "width": 119.6,
         "height": 27,
         "normX": 0.5705,
-        "normY": 0.391,
+        "normY": 0.431,
         "normWidth": 0.083,
         "normHeight": 0.027
       },
@@ -385,16 +385,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42831
+        "glideStartMs": 42871
       },
       "id": 14,
-      "durationMs": 475
+      "durationMs": 493
     },
     {
       "kind": "screenshot",
       "label": "03-pareto-plot",
-      "startMs": 52879,
-      "endMs": 53050,
+      "startMs": 52894,
+      "endMs": 53065,
       "data": {
         "slug": "03-pareto-plot",
         "narrative": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon.",
@@ -407,8 +407,8 @@
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 53051,
-      "endMs": 64651,
+      "startMs": 53065,
+      "endMs": 64665,
       "durationMs": 11600,
       "data": {
         "cueIndex": 5,
@@ -421,21 +421,21 @@
     {
       "kind": "click",
       "label": "btn-view-histogram",
-      "startMs": 53803,
-      "endMs": 54273,
+      "startMs": 53835,
+      "endMs": 54311,
       "point": {
         "x": 718,
-        "y": 209.5,
+        "y": 249.5,
         "normX": 0.4986,
-        "normY": 0.2095
+        "normY": 0.2495
       },
       "box": {
         "x": 677.1,
-        "y": 196,
+        "y": 236,
         "width": 81.7,
         "height": 27,
         "normX": 0.4702,
-        "normY": 0.196,
+        "normY": 0.236,
         "normWidth": 0.0567,
         "normHeight": 0.027
       },
@@ -448,16 +448,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 53051
+        "glideStartMs": 53065
       },
       "id": 17,
-      "durationMs": 470
+      "durationMs": 476
     },
     {
       "kind": "screenshot",
       "label": "04-token-histogram",
-      "startMs": 65162,
-      "endMs": 65331,
+      "startMs": 65173,
+      "endMs": 65356,
       "data": {
         "slug": "04-token-histogram",
         "narrative": "Overlaid token bit-length histogram comparing entropy coding strategies on the article.",
@@ -465,22 +465,22 @@
         "index": 4
       },
       "id": 18,
-      "durationMs": 169
+      "durationMs": 183
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 65352,
-      "endMs": 69237,
+      "startMs": 65379,
+      "endMs": 69265,
       "box": {
-        "x": 166.1,
-        "y": 228.5,
-        "width": 1107.7,
-        "height": 569.2,
-        "normX": 0.1154,
-        "normY": 0.2285,
-        "normWidth": 0.7693,
-        "normHeight": 0.5692
+        "x": 167.2,
+        "y": 231.4,
+        "width": 1105.6,
+        "height": 568.1,
+        "normX": 0.1161,
+        "normY": 0.2314,
+        "normWidth": 0.7678,
+        "normHeight": 0.5681
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -488,18 +488,18 @@
         "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
         "theme": "system",
         "qrBox": {
-          "x": 946.9,
-          "y": 369.8,
-          "width": 255.6,
-          "height": 282.4,
-          "normX": 0.6576,
-          "normY": 0.3698,
-          "normWidth": 0.1775,
-          "normHeight": 0.2824
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
         }
       },
       "id": 19,
-      "durationMs": 3885
+      "durationMs": 3886
     }
   ]
 }

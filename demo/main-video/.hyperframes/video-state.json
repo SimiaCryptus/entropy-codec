@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "b61f5dad-9f70-44de-a999-26b98441adf9",
-  "currentRevision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
+  "currentRevision": "533b25a9-8d81-444d-8c35-7a6ff4e03d4c",
   "pendingChanges": false,
   "files": {
     "assets/logo.svg": {
@@ -65,8 +65,8 @@
       "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/76/764d1c66ba7b173ddf20ee89198dec7ae077ae6174e5532c31f03586d0d47990"
     },
     "index.html": {
-      "hash": "e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e",
-      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/e5/e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e"
+      "hash": "3a13f0dcb7a14691a815de7be3bdd68209d68179d016095fb117a849c2dd09f7",
+      "content": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/3a/3a13f0dcb7a14691a815de7be3bdd68209d68179d016095fb117a849c2dd09f7"
     },
     "render.sh": {
       "hash": "cf11979c68eedffd8db6c96bf31e6d705b4e26a89cd553c4f06002eb9bc092da",
@@ -317,12 +317,27 @@
           "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/e5/e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e"
         }
       }
+    },
+    "533b25a9-8d81-444d-8c35-7a6ff4e03d4c": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797614734157,
+      "endedAt": 1797614734165,
+      "files": {
+        "index.html": {
+          "before": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/e5/e5d2b4450c0e9e795e02607fb021b5eb3d4daa39a2554ba9ea7b22f3bb476f3e",
+          "after": "/home/andrew/.cache/hyperframes/history/b61f5dad-9f70-44de-a999-26b98441adf9/blobs/3a/3a13f0dcb7a14691a815de7be3bdd68209d68179d016095fb117a849c2dd09f7"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
-      "id": "13310126-0b9f-47fc-b07f-ff74131e4273"
+      "revision": "533b25a9-8d81-444d-8c35-7a6ff4e03d4c",
+      "id": "06970153-500a-4c8d-8271-0dbe7d425508"
     },
     "revisions": {
       "706fef52-f348-4672-bd5b-810d02729446": [
@@ -405,7 +420,6 @@
         {
           "id": "68e46430-0be7-4ebb-9a5b-aff4597db36e",
           "scope": "project",
-          "report": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/main-video/.hyperframes/artifacts/checks/68e46430-0be7-4ebb-9a5b-aff4597db36e.json",
           "metadata": {
             "ok": true,
             "browserSkipped": false,
@@ -435,7 +449,9 @@
           "revision": "9acb95f1-b0a1-45ce-b91d-f0a014bceab3",
           "inputFingerprint": "d10f863c2304d1b35d5ab4538e53f4c88ec7b7243f3d7ad2c107d531a54c70f9",
           "inputScope": "local-project-files",
-          "attribution": "recorded-revision"
+          "attribution": "recorded-revision",
+          "status": "cleaned",
+          "cleanedAfterRender": "5039a312-fca1-4da7-a909-3bfe327b7239"
         }
       ],
       "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e": [
@@ -471,6 +487,43 @@
           "contentHash": "5cdf94fc318f2d3d72707f657d9b6091fbdea0e74423c22c21bdf0075c88537b",
           "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
           "inputFingerprint": "2676e09bfc8ec02ce3645525c751dc58e2e56b3d8a6ea35ffb7d68ce180ebdd2",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "533b25a9-8d81-444d-8c35-7a6ff4e03d4c": [
+        {
+          "id": "06970153-500a-4c8d-8271-0dbe7d425508",
+          "scope": "project",
+          "report": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/main-video/.hyperframes/artifacts/checks/06970153-500a-4c8d-8271-0dbe7d425508.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797614737458,
+          "contentHash": "eb5d158ccf5b4b401973a453df912ea0443d4bc90aa26dbe1262cb13feefcf94",
+          "revision": "533b25a9-8d81-444d-8c35-7a6ff4e03d4c",
+          "inputFingerprint": "8872a411f2364c821cf9e466c7efe0047c9a046f168fd68ac4b9a79d9e7bc4c0",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
@@ -774,15 +827,15 @@
   },
   "renders": {
     "latest": {
-      "id": "ecb47c89-9890-42c1-ad93-a8882eca7747",
-      "completedAt": 1796911471037,
+      "id": "5039a312-fca1-4da7-a909-3bfe327b7239",
+      "completedAt": 1797614748389,
       "output": "/home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/demo/demo.mp4",
       "status": "completed",
-      "revision": "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e"
+      "revision": "533b25a9-8d81-444d-8c35-7a6ff4e03d4c"
     },
     "retainedRevisions": [
-      "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e",
-      "9acb95f1-b0a1-45ce-b91d-f0a014bceab3"
+      "533b25a9-8d81-444d-8c35-7a6ff4e03d4c",
+      "c0b3e43c-a4a7-4b68-ae3b-061ac2798d6e"
     ]
   },
   "pendingArtifactCleanup": []

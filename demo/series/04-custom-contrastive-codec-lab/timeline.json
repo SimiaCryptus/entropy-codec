@@ -3,8 +3,8 @@
   "slug": "04-custom-contrastive-codec-lab",
   "title": "Episode 4: Custom Contrastive Codec Lab",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:45:28.839Z",
-  "clockOriginEpochMs": 1797522262010,
+  "generatedAt": "2026-12-18T17:23:05.244Z",
+  "clockOriginEpochMs": 1797614518431,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -19,29 +19,29 @@
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2511,
-      "durationMs": 2511,
+      "endMs": 2496,
+      "durationMs": 2496,
       "label": "Custom Contrastive Codec Lab"
     },
     "gameplay": {
-      "startMs": 2511,
-      "endMs": 57459,
-      "durationMs": 54948,
+      "startMs": 2496,
+      "endMs": 57475,
+      "durationMs": 54979,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 57459,
-      "endMs": 61336,
-      "durationMs": 3877,
+      "startMs": 57475,
+      "endMs": 61351,
+      "durationMs": 3876,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "Contrastive Custom Codec Training & Scanning",
         "status": "passed",
-        "startMs": 2511,
-        "endMs": 61337,
-        "durationMs": 58826
+        "startMs": 2496,
+        "endMs": 61353,
+        "durationMs": 58857
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Custom Contrastive Codec Lab",
       "startMs": 0,
-      "endMs": 2511,
+      "endMs": 2496,
       "box": {
         "x": 165.1,
         "y": 305.5,
@@ -71,13 +71,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2511
+      "durationMs": 2496
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2834,
-      "endMs": 9714,
+      "startMs": 2855,
+      "endMs": 9735,
       "durationMs": 6880,
       "data": {
         "cueIndex": 1,
@@ -90,8 +90,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10193,
-      "endMs": 21313,
+      "startMs": 10207,
+      "endMs": 21327,
       "durationMs": 11120,
       "data": {
         "cueIndex": 2,
@@ -104,21 +104,21 @@
     {
       "kind": "click",
       "label": "▸ free, process 24 (50.0%) · 2.32",
-      "startMs": 10911,
+      "startMs": 10920,
       "endMs": 11336,
       "point": {
         "x": 154.5,
-        "y": 224,
+        "y": 264,
         "normX": 0.1073,
-        "normY": 0.224
+        "normY": 0.264
       },
       "box": {
         "x": 6,
-        "y": 208,
+        "y": 248,
         "width": 297,
         "height": 32,
         "normX": 0.0042,
-        "normY": 0.208,
+        "normY": 0.248,
         "normWidth": 0.2063,
         "normHeight": 0.032
       },
@@ -129,16 +129,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10212
+        "glideStartMs": 10227
       },
       "id": 4,
-      "durationMs": 425
+      "durationMs": 416
     },
     {
       "kind": "click",
       "label": "nav-ws-lab",
-      "startMs": 12007,
-      "endMs": 12472,
+      "startMs": 12035,
+      "endMs": 12493,
       "point": {
         "x": 1173.8,
         "y": 24,
@@ -166,26 +166,26 @@
         "glideStartMs": 11336
       },
       "id": 5,
-      "durationMs": 465
+      "durationMs": 458
     },
     {
       "kind": "click",
       "label": "cc-seed-node-pos",
-      "startMs": 13184,
-      "endMs": 13591,
+      "startMs": 13214,
+      "endMs": 13643,
       "point": {
         "x": 420.9,
-        "y": 305.7,
+        "y": 345.7,
         "normX": 0.2923,
-        "normY": 0.3057
+        "normY": 0.3457
       },
       "box": {
         "x": 349,
-        "y": 292.2,
+        "y": 332.2,
         "width": 143.7,
         "height": 27,
         "normX": 0.2424,
-        "normY": 0.2922,
+        "normY": 0.3322,
         "normWidth": 0.0998,
         "normHeight": 0.027
       },
@@ -197,29 +197,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 12489
+        "glideStartMs": 12508
       },
       "id": 6,
-      "durationMs": 407
+      "durationMs": 429
     },
     {
       "kind": "click",
       "label": "cc-seed-node-neg",
-      "startMs": 14310,
-      "endMs": 14730,
+      "startMs": 14332,
+      "endMs": 14751,
       "point": {
         "x": 412.2,
-        "y": 741.7,
+        "y": 781.7,
         "normX": 0.2862,
-        "normY": 0.7417
+        "normY": 0.7817
       },
       "box": {
         "x": 349,
-        "y": 728.2,
+        "y": 768.2,
         "width": 126.3,
         "height": 27,
         "normX": 0.2424,
-        "normY": 0.7282,
+        "normY": 0.7682,
         "normWidth": 0.0877,
         "normHeight": 0.027
       },
@@ -231,16 +231,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13591
+        "glideStartMs": 13643
       },
       "id": 7,
-      "durationMs": 420
+      "durationMs": 419
     },
     {
       "kind": "screenshot",
       "label": "01-seeded-baskets",
-      "startMs": 21799,
-      "endMs": 21956,
+      "startMs": 21814,
+      "endMs": 21983,
       "data": {
         "slug": "01-seeded-baskets",
         "narrative": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters.",
@@ -248,13 +248,13 @@
         "index": 1
       },
       "id": 8,
-      "durationMs": 157
+      "durationMs": 169
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 21956,
-      "endMs": 34196,
+      "startMs": 21983,
+      "endMs": 34223,
       "durationMs": 12240,
       "data": {
         "cueIndex": 3,
@@ -267,21 +267,21 @@
     {
       "kind": "click",
       "label": "cc-name",
-      "startMs": 22692,
-      "endMs": 22886,
+      "startMs": 22682,
+      "endMs": 22877,
       "point": {
         "x": 1110.7,
-        "y": 324.7,
+        "y": 364.7,
         "normX": 0.7713,
-        "normY": 0.3247
+        "normY": 0.3647
       },
       "box": {
         "x": 820.3,
-        "y": 310.2,
+        "y": 350.2,
         "width": 580.7,
         "height": 29,
         "normX": 0.5697,
-        "normY": 0.3102,
+        "normY": 0.3502,
         "normWidth": 0.4033,
         "normHeight": 0.029
       },
@@ -291,29 +291,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 21987
+        "glideStartMs": 22016
       },
       "id": 10,
-      "durationMs": 194
+      "durationMs": 195
     },
     {
       "kind": "type",
       "label": "cc-name",
-      "startMs": 22886,
-      "endMs": 23236,
+      "startMs": 22877,
+      "endMs": 23223,
       "point": {
         "x": 1110.7,
-        "y": 324.7,
+        "y": 364.7,
         "normX": 0.7713,
-        "normY": 0.3247
+        "normY": 0.3647
       },
       "box": {
         "x": 820.3,
-        "y": 310.2,
+        "y": 350.2,
         "width": 580.7,
         "height": 29,
         "normX": 0.5697,
-        "normY": 0.3102,
+        "normY": 0.3502,
         "normWidth": 0.4033,
         "normHeight": 0.029
       },
@@ -325,26 +325,26 @@
         "text": "Wiki Specialist Codec"
       },
       "id": 11,
-      "durationMs": 350
+      "durationMs": 346
     },
     {
       "kind": "select",
       "label": "cc-strategy",
-      "startMs": 23236,
-      "endMs": 24382,
+      "startMs": 23223,
+      "endMs": 24322,
       "point": {
         "x": 889.1,
-        "y": 384.2,
+        "y": 424.2,
         "normX": 0.6175,
-        "normY": 0.3842
+        "normY": 0.4242
       },
       "box": {
         "x": 820.3,
-        "y": 368.2,
+        "y": 408.2,
         "width": 137.7,
         "height": 32,
         "normX": 0.5697,
-        "normY": 0.3682,
+        "normY": 0.4082,
         "normWidth": 0.0956,
         "normHeight": 0.032
       },
@@ -357,26 +357,26 @@
         "value": "range"
       },
       "id": 12,
-      "durationMs": 1146
+      "durationMs": 1099
     },
     {
       "kind": "select",
       "label": "cc-order",
-      "startMs": 24382,
-      "endMs": 25545,
+      "startMs": 24322,
+      "endMs": 25428,
       "point": {
         "x": 1184.5,
-        "y": 384.2,
+        "y": 424.2,
         "normX": 0.8226,
-        "normY": 0.3842
+        "normY": 0.4242
       },
       "box": {
         "x": 1115.7,
-        "y": 368.2,
+        "y": 408.2,
         "width": 137.7,
         "height": 32,
         "normX": 0.7748,
-        "normY": 0.3682,
+        "normY": 0.4082,
         "normWidth": 0.0956,
         "normHeight": 0.032
       },
@@ -389,26 +389,26 @@
         "value": "3"
       },
       "id": 13,
-      "durationMs": 1163
+      "durationMs": 1106
     },
     {
       "kind": "click",
       "label": "cc-train-btn",
-      "startMs": 26250,
-      "endMs": 26679,
+      "startMs": 26138,
+      "endMs": 26538,
       "point": {
         "x": 898.6,
-        "y": 533.2,
+        "y": 573.2,
         "normX": 0.624,
-        "normY": 0.5332
+        "normY": 0.5732
       },
       "box": {
         "x": 820.3,
-        "y": 517.2,
+        "y": 557.2,
         "width": 156.6,
         "height": 32,
         "normX": 0.5697,
-        "normY": 0.5172,
+        "normY": 0.5572,
         "normWidth": 0.1088,
         "normHeight": 0.032
       },
@@ -420,16 +420,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 25545
+        "glideStartMs": 25428
       },
       "id": 14,
-      "durationMs": 429
+      "durationMs": 400
     },
     {
       "kind": "screenshot",
       "label": "02-trained-codecs",
-      "startMs": 34682,
-      "endMs": 34848,
+      "startMs": 34713,
+      "endMs": 34871,
       "data": {
         "slug": "02-trained-codecs",
         "narrative": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill.",
@@ -437,13 +437,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 166
+      "durationMs": 158
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34848,
-      "endMs": 45728,
+      "startMs": 34871,
+      "endMs": 45751,
       "durationMs": 10880,
       "data": {
         "cueIndex": 4,
@@ -456,21 +456,21 @@
     {
       "kind": "select",
       "label": "cc-scan-limit",
-      "startMs": 34848,
-      "endMs": 35985,
+      "startMs": 34871,
+      "endMs": 36002,
       "point": {
         "x": 724.5,
-        "y": 1239.2,
+        "y": 1279.2,
         "normX": 0.5031,
-        "normY": 1.2392
+        "normY": 1.2792
       },
       "box": {
         "x": 645,
-        "y": 1223.2,
+        "y": 1263.2,
         "width": 159,
         "height": 32,
         "normX": 0.4479,
-        "normY": 1.2232,
+        "normY": 1.2632,
         "normWidth": 0.1104,
         "normHeight": 0.032
       },
@@ -483,13 +483,13 @@
         "value": "25"
       },
       "id": 17,
-      "durationMs": 1137
+      "durationMs": 1131
     },
     {
       "kind": "select",
       "label": "cc-match-rule",
-      "startMs": 35985,
-      "endMs": 37103,
+      "startMs": 36003,
+      "endMs": 37107,
       "point": {
         "x": 940,
         "y": 757.2,
@@ -515,13 +515,13 @@
         "value": "beats-negative"
       },
       "id": 18,
-      "durationMs": 1118
+      "durationMs": 1104
     },
     {
       "kind": "click",
       "label": "cc-scan-btn",
-      "startMs": 37772,
-      "endMs": 38191,
+      "startMs": 37815,
+      "endMs": 38238,
       "point": {
         "x": 680.6,
         "y": 822.7,
@@ -546,16 +546,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37103
+        "glideStartMs": 37107
       },
       "id": 19,
-      "durationMs": 419
+      "durationMs": 423
     },
     {
       "kind": "screenshot",
       "label": "03-benefit-scanner",
-      "startMs": 46222,
-      "endMs": 46403,
+      "startMs": 46253,
+      "endMs": 46425,
       "data": {
         "slug": "03-benefit-scanner",
         "narrative": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain.",
@@ -563,13 +563,13 @@
         "index": 3
       },
       "id": 20,
-      "durationMs": 181
+      "durationMs": 172
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 46403,
-      "endMs": 56803,
+      "startMs": 46425,
+      "endMs": 56825,
       "durationMs": 10400,
       "data": {
         "cueIndex": 5,
@@ -582,13 +582,13 @@
     {
       "kind": "click",
       "label": "cc-test-bench-btn",
-      "startMs": 47150,
-      "endMs": 47592,
+      "startMs": 47176,
+      "endMs": 47602,
       "point": {
         "x": 1057.5,
-        "y": 533.2,
+        "y": 563.2,
         "normX": 0.7344,
-        "normY": 0.5332
+        "normY": 0.5632
       },
       "box": {
         "x": 976.2,
@@ -608,16 +608,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46425
+        "glideStartMs": 46446
       },
       "id": 22,
-      "durationMs": 442
+      "durationMs": 426
     },
     {
       "kind": "screenshot",
       "label": "04-ready-in-bench",
-      "startMs": 57299,
-      "endMs": 57444,
+      "startMs": 57314,
+      "endMs": 57461,
       "data": {
         "slug": "04-ready-in-bench",
         "narrative": "Active custom codec handed directly into the integrated Codec Test Bench.",
@@ -625,22 +625,22 @@
         "index": 4
       },
       "id": 23,
-      "durationMs": 145
+      "durationMs": 147
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 57459,
-      "endMs": 61336,
+      "startMs": 57475,
+      "endMs": 61351,
       "box": {
-        "x": 166.1,
-        "y": 228.5,
-        "width": 1107.8,
-        "height": 569.2,
-        "normX": 0.1154,
-        "normY": 0.2285,
-        "normWidth": 0.7693,
-        "normHeight": 0.5692
+        "x": 167.2,
+        "y": 231.4,
+        "width": 1105.6,
+        "height": 568.1,
+        "normX": 0.1161,
+        "normY": 0.2314,
+        "normWidth": 0.7678,
+        "normHeight": 0.5681
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -659,7 +659,7 @@
         }
       },
       "id": 24,
-      "durationMs": 3877
+      "durationMs": 3876
     }
   ]
 }

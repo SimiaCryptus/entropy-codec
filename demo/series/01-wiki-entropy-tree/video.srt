@@ -1,20 +1,20 @@
 1
-00:00:03,035 --> 00:00:15,115
+00:00:02,975 --> 00:00:15,055
 Welcome to the unified Entropy Codec Studio. Instead of hand-labeled categories, Wikipedia articles are organized automatically into an entropy tree using variable-order Markov compression models.
 
 2
-00:00:15,783 --> 00:00:29,623
+00:00:15,730 --> 00:00:29,570
 On the left, each branch and leaf represents a learned PPM Markov codec. Selecting a cluster reveals its discriminative vocabulary, average bits per byte, and member articles without loading raw wikitext into memory.
 
 3
-00:00:30,288 --> 00:00:40,768
+00:00:30,232 --> 00:00:40,712
 Switching to the Icicle chart shows the entire hierarchy at a glance, sized by article count or byte volume and colored from low-entropy emerald to high-entropy amber.
 
 4
-00:00:41,425 --> 00:00:51,825
+00:00:41,372 --> 00:00:51,772
 Inside any cluster, we can inspect prototypical exemplars with the lowest bits per byte, or switch to outliers to spot unusual articles that surprise the cluster's model.
 
 5
-00:00:52,460 --> 00:01:02,060
+00:00:52,415 --> 00:01:02,015
 Global search indexes every title and redirect, tagging each hit with its home leaf cluster so you can jump straight to either the article or its neighborhood in the tree.
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:48:30.330Z",
+  "generatedAt": "2026-12-18T17:25:31.972Z",
   "episodes": [
     {
       "slug": "01-wiki-entropy-tree",
@@ -20,8 +20,8 @@
     {
       "slug": "02-3d-article-embeddings",
       "title": "Episode 2: 3D BPB Article Embeddings (PCA & t-SNE)",
-      "duration": "69.0s",
-      "durationSec": 69,
+      "duration": "69.1s",
+      "durationSec": 69.08,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -62,8 +62,8 @@
     {
       "slug": "05-test-bench-coding-sort-and-generate",
       "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
-      "duration": "63.8s",
-      "durationSec": 63.76,
+      "duration": "63.9s",
+      "durationSec": 63.88,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,

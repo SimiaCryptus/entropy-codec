@@ -3,7 +3,7 @@
   "slug": "05-test-bench-coding-sort-and-generate",
   "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:46:54.639Z",
+  "generatedAt": "2026-12-18T17:24:14.450Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 63.76,
+    "durationSec": 63.88,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",

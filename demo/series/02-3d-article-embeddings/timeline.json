@@ -3,8 +3,8 @@
   "slug": "02-3d-article-embeddings",
   "title": "Episode 2: 3D BPB Article Embeddings (PCA & t-SNE)",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-17T15:42:31.358Z",
-  "clockOriginEpochMs": 1797522076617,
+  "generatedAt": "2026-12-18T17:20:42.795Z",
+  "clockOriginEpochMs": 1797614368090,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,35 +13,35 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 69000,
-    "rawVideoDurationMs": 68480
+    "durationMs": 69080,
+    "rawVideoDurationMs": 68560
   },
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2511,
-      "durationMs": 2511,
+      "endMs": 2522,
+      "durationMs": 2522,
       "label": "3D BPB Article Embeddings"
     },
     "gameplay": {
-      "startMs": 2511,
-      "endMs": 64770,
-      "durationMs": 62259,
+      "startMs": 2522,
+      "endMs": 64863,
+      "durationMs": 62341,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 64770,
-      "endMs": 68642,
-      "durationMs": 3872,
+      "startMs": 64863,
+      "endMs": 68738,
+      "durationMs": 3875,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "3D BPB Embedding Projection",
         "status": "passed",
-        "startMs": 2511,
-        "endMs": 68644,
-        "durationMs": 66133
+        "startMs": 2522,
+        "endMs": 68740,
+        "durationMs": 66218
       }
     ]
   },
@@ -50,16 +50,16 @@
       "kind": "splash_intro",
       "label": "3D BPB Article Embeddings",
       "startMs": 0,
-      "endMs": 2511,
+      "endMs": 2522,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 164.3,
+        "y": 303.4,
+        "width": 1111.5,
+        "height": 411.6,
+        "normX": 0.1141,
+        "normY": 0.3034,
+        "normWidth": 0.7718,
+        "normHeight": 0.4116
       },
       "data": {
         "badge": "EPISODE 02 · 3D EMBEDDINGS",
@@ -71,13 +71,13 @@
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2511
+      "durationMs": 2522
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2808,
-      "endMs": 12168,
+      "startMs": 2911,
+      "endMs": 12271,
       "durationMs": 9360,
       "data": {
         "cueIndex": 1,
@@ -90,8 +90,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 12639,
-      "endMs": 28399,
+      "startMs": 12742,
+      "endMs": 28502,
       "durationMs": 15760,
       "data": {
         "cueIndex": 2,
@@ -104,21 +104,21 @@
     {
       "kind": "click",
       "label": "3D Embeddings (PCA / t-SNE)",
-      "startMs": 13375,
-      "endMs": 13819,
+      "startMs": 13475,
+      "endMs": 13895,
       "point": {
         "x": 697.6,
-        "y": 271.5,
+        "y": 350.5,
         "normX": 0.4844,
-        "normY": 0.2715
+        "normY": 0.3505
       },
       "box": {
         "x": 592,
-        "y": 257,
+        "y": 336,
         "width": 211.3,
         "height": 29,
         "normX": 0.4111,
-        "normY": 0.257,
+        "normY": 0.336,
         "normWidth": 0.1467,
         "normHeight": 0.029
       },
@@ -129,16 +129,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 12639
+        "glideStartMs": 12743
       },
       "id": 4,
-      "durationMs": 444
+      "durationMs": 420
     },
     {
       "kind": "screenshot",
       "label": "01-3d-pca",
-      "startMs": 28882,
-      "endMs": 29078,
+      "startMs": 28981,
+      "endMs": 29173,
       "data": {
         "slug": "01-3d-pca",
         "narrative": "3D PCA projection of Wikipedia BPB embeddings with codec loading vectors and 5-fold CV probe.",
@@ -146,13 +146,13 @@
         "index": 1
       },
       "id": 5,
-      "durationMs": 196
+      "durationMs": 192
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 29078,
-      "endMs": 40358,
+      "startMs": 29173,
+      "endMs": 40453,
       "durationMs": 11280,
       "data": {
         "cueIndex": 3,
@@ -165,21 +165,21 @@
     {
       "kind": "select",
       "label": "emb-color-select",
-      "startMs": 29078,
-      "endMs": 30311,
+      "startMs": 29173,
+      "endMs": 30379,
       "point": {
         "x": 600.5,
-        "y": 358.5,
+        "y": 437.5,
         "normX": 0.417,
-        "normY": 0.3585
+        "normY": 0.4375
       },
       "box": {
         "x": 527,
-        "y": 345.5,
+        "y": 424.5,
         "width": 147,
         "height": 26,
         "normX": 0.366,
-        "normY": 0.3455,
+        "normY": 0.4245,
         "normWidth": 0.1021,
         "normHeight": 0.026
       },
@@ -193,26 +193,26 @@
         "value": "leaf"
       },
       "id": 7,
-      "durationMs": 1233
+      "durationMs": 1206
     },
     {
       "kind": "select",
       "label": "emb-preprocess-select",
-      "startMs": 30311,
-      "endMs": 31502,
+      "startMs": 30379,
+      "endMs": 31604,
       "point": {
         "x": 736,
-        "y": 323,
+        "y": 402,
         "normX": 0.5111,
-        "normY": 0.323
+        "normY": 0.402
       },
       "box": {
         "x": 676.5,
-        "y": 310,
+        "y": 389,
         "width": 119,
         "height": 26,
         "normX": 0.4698,
-        "normY": 0.31,
+        "normY": 0.389,
         "normWidth": 0.0826,
         "normHeight": 0.026
       },
@@ -226,26 +226,26 @@
         "value": "zscore"
       },
       "id": 8,
-      "durationMs": 1191
+      "durationMs": 1225
     },
     {
       "kind": "select",
       "label": "emb-color-select",
-      "startMs": 31502,
-      "endMs": 32690,
+      "startMs": 31604,
+      "endMs": 32836,
       "point": {
         "x": 600.5,
-        "y": 358.5,
+        "y": 437.5,
         "normX": 0.417,
-        "normY": 0.3585
+        "normY": 0.4375
       },
       "box": {
         "x": 527,
-        "y": 345.5,
+        "y": 424.5,
         "width": 147,
         "height": 26,
         "normX": 0.366,
-        "normY": 0.3455,
+        "normY": 0.4245,
         "normWidth": 0.1021,
         "normHeight": 0.026
       },
@@ -259,13 +259,13 @@
         "value": "bpb"
       },
       "id": 9,
-      "durationMs": 1188
+      "durationMs": 1232
     },
     {
       "kind": "screenshot",
       "label": "02-bpb-coloring",
-      "startMs": 40846,
-      "endMs": 41053,
+      "startMs": 40944,
+      "endMs": 41129,
       "data": {
         "slug": "02-bpb-coloring",
         "narrative": "3D PCA colored by per-article BPB entropy under z-score preprocessing.",
@@ -273,13 +273,13 @@
         "index": 2
       },
       "id": 10,
-      "durationMs": 207
+      "durationMs": 185
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 41053,
-      "endMs": 52573,
+      "startMs": 41129,
+      "endMs": 52649,
       "durationMs": 11520,
       "data": {
         "cueIndex": 4,
@@ -292,21 +292,21 @@
     {
       "kind": "select",
       "label": "emb-color-select",
-      "startMs": 41053,
-      "endMs": 42258,
+      "startMs": 41129,
+      "endMs": 42339,
       "point": {
         "x": 600.5,
-        "y": 358.5,
+        "y": 437.5,
         "normX": 0.417,
-        "normY": 0.3585
+        "normY": 0.4375
       },
       "box": {
         "x": 527,
-        "y": 345.5,
+        "y": 424.5,
         "width": 147,
         "height": 26,
         "normX": 0.366,
-        "normY": 0.3455,
+        "normY": 0.4245,
         "normWidth": 0.1021,
         "normHeight": 0.026
       },
@@ -320,26 +320,26 @@
         "value": "leaf"
       },
       "id": 12,
-      "durationMs": 1205
+      "durationMs": 1210
     },
     {
       "kind": "click",
       "label": "btn-emb-tsne",
-      "startMs": 43016,
-      "endMs": 43465,
+      "startMs": 43133,
+      "endMs": 43641,
       "point": {
         "x": 640.6,
-        "y": 323,
+        "y": 402,
         "normX": 0.4448,
-        "normY": 0.323
+        "normY": 0.402
       },
       "box": {
         "x": 613.6,
-        "y": 312,
+        "y": 391,
         "width": 54,
         "height": 22,
         "normX": 0.4261,
-        "normY": 0.312,
+        "normY": 0.391,
         "normWidth": 0.0375,
         "normHeight": 0.022
       },
@@ -351,29 +351,29 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42258
+        "glideStartMs": 42339
       },
       "id": 13,
-      "durationMs": 449
+      "durationMs": 508
     },
     {
       "kind": "click",
       "label": "btn-emb-rotate",
-      "startMs": 44365,
-      "endMs": 44800,
+      "startMs": 44540,
+      "endMs": 44985,
       "point": {
         "x": 974.3,
-        "y": 358.5,
+        "y": 437.5,
         "normX": 0.6766,
-        "normY": 0.3585
+        "normY": 0.4375
       },
       "box": {
         "x": 929.3,
-        "y": 345,
+        "y": 424,
         "width": 90.1,
         "height": 27,
         "normX": 0.6453,
-        "normY": 0.345,
+        "normY": 0.424,
         "normWidth": 0.0625,
         "normHeight": 0.027
       },
@@ -385,16 +385,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43491
+        "glideStartMs": 43662
       },
       "id": 14,
-      "durationMs": 435
+      "durationMs": 445
     },
     {
       "kind": "screenshot",
       "label": "03-3d-tsne",
-      "startMs": 53059,
-      "endMs": 53237,
+      "startMs": 53138,
+      "endMs": 53326,
       "data": {
         "slug": "03-3d-tsne",
         "narrative": "Live streaming 3D t-SNE layout separating Wikipedia topic clusters.",
@@ -402,13 +402,13 @@
         "index": 3
       },
       "id": 15,
-      "durationMs": 178
+      "durationMs": 188
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 53237,
-      "endMs": 64117,
+      "startMs": 53326,
+      "endMs": 64206,
       "durationMs": 10880,
       "data": {
         "cueIndex": 5,
@@ -421,21 +421,21 @@
     {
       "kind": "click",
       "label": "btn-emb-rotate",
-      "startMs": 54003,
-      "endMs": 54452,
+      "startMs": 54091,
+      "endMs": 54528,
       "point": {
         "x": 977.1,
-        "y": 358.5,
+        "y": 437.5,
         "normX": 0.6785,
-        "normY": 0.3585
+        "normY": 0.4375
       },
       "box": {
         "x": 929.3,
-        "y": 345,
+        "y": 424,
         "width": 95.6,
         "height": 27,
         "normX": 0.6453,
-        "normY": 0.345,
+        "normY": 0.424,
         "normWidth": 0.0664,
         "normHeight": 0.027
       },
@@ -447,62 +447,63 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 53238
+        "glideStartMs": 53327
       },
       "id": 17,
-      "durationMs": 449
+      "durationMs": 437
     },
     {
       "kind": "click",
-      "label": "Articles",
-      "startMs": 55238,
-      "endMs": 55739,
+      "label": "exp-tab-records",
+      "startMs": 55290,
+      "endMs": 55778,
       "point": {
         "x": 369,
-        "y": 271.5,
+        "y": 350.5,
         "normX": 0.2563,
-        "normY": 0.2715
+        "normY": 0.3505
       },
       "box": {
         "x": 332,
-        "y": 257,
+        "y": 336,
         "width": 74.1,
         "height": 29,
         "normX": 0.2306,
-        "normY": 0.257,
+        "normY": 0.336,
         "normWidth": 0.0515,
         "normHeight": 0.029
       },
       "target": {
         "tag": "button",
+        "id": "exp-tab-records",
         "className": "subtab-btn",
         "text": "Articles"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 54452
+        "glideStartMs": 54528
       },
       "id": 18,
-      "durationMs": 501
+      "durationMs": 488
     },
     {
       "kind": "click",
       "label": "Arithmetic coding",
-      "startMs": 56470,
-      "endMs": 56911,
+      "startMs": 56538,
+      "endMs": 57003,
       "point": {
         "x": 411.1,
-        "y": 317,
+        "y": 396,
         "normX": 0.2855,
-        "normY": 0.317
+        "normY": 0.396
       },
       "box": {
         "x": 345,
-        "y": 307,
+        "y": 386,
         "width": 132.3,
         "height": 20,
         "normX": 0.2396,
-        "normY": 0.307,
+        "normY": 0.386,
         "normWidth": 0.0919,
         "normHeight": 0.02
       },
@@ -513,16 +514,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 55739
+        "glideStartMs": 55778
       },
       "id": 19,
-      "durationMs": 441
+      "durationMs": 465
     },
     {
       "kind": "screenshot",
       "label": "04-opened-article",
-      "startMs": 64605,
-      "endMs": 64756,
+      "startMs": 64697,
+      "endMs": 64849,
       "data": {
         "slug": "04-opened-article",
         "narrative": "Seamless navigation from the cluster and embedding explorer into the decoded Wikipedia article.",
@@ -530,22 +531,22 @@
         "index": 4
       },
       "id": 20,
-      "durationMs": 151
+      "durationMs": 152
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 64770,
-      "endMs": 68642,
+      "startMs": 64863,
+      "endMs": 68738,
       "box": {
         "x": 167.2,
         "y": 231.4,
         "width": 1105.6,
-        "height": 568.1,
+        "height": 568,
         "normX": 0.1161,
         "normY": 0.2314,
-        "normWidth": 0.7678,
-        "normHeight": 0.5681
+        "normWidth": 0.7677,
+        "normHeight": 0.568
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -564,7 +565,7 @@
         }
       },
       "id": 21,
-      "durationMs": 3872
+      "durationMs": 3875
     }
   ]
 }

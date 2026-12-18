@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.828 --> 00:00:14.588
+00:00:02.873 --> 00:00:14.633
 In our final episode, we use compression itself as a zero-training classifier, optimize multi-regime interleaved codecs, and pack self-contained ECAR archives in WebAssembly.
 
 2
-00:00:18.466 --> 00:00:30.866
+00:00:18.531 --> 00:00:30.931
 In the Classify tab, pasting unseen astrophysics text and running Hierarchical Top-Down Tree Routing scores child codecs level by level, routing the passage straight to its matching Wikipedia topic leaf.
 
 3
-00:00:31.525 --> 00:00:41.285
+00:00:31.582 --> 00:00:41.342
 Switching to Flat Leaf Ranking evaluates every leaf codec globally, rendering Winner versus Runner-Up bit-length histograms and letting us jump directly to the winning cluster.
 
 4
-00:00:41.940 --> 00:00:53.780
+00:00:42.003 --> 00:00:53.843
 In the Multi-Codec tab, we load a bank of specialist models, run cross-codec streaming PCA to inspect regime dimensionality, and optimize cyclic interleaving with orthogonal LZ77.
 
 5
-00:00:54.444 --> 00:01:06.444
+00:00:54.518 --> 00:01:06.518
 Finally, the Archive tab lets us pack curated Wikipedia articles or local files into compact ECAR archives with entropy-coded filenames and zero 512-byte tar padding.
 

@@ -1,20 +1,20 @@
 1
-00:00:02,853 --> 00:00:12,933
+00:00:02,896 --> 00:00:12,976
 Every tool from the original Utility Workbench now lives inside the integrated Test Bench, bound directly to your active custom codec or any Wikipedia tree-node codec.
 
 2
-00:00:13,410 --> 00:00:24,850
+00:00:13,454 --> 00:00:24,894
 Let's load a tree-node codec into the Studio, pull text from an active Wikipedia article, and verify exact lossless round-trip encoding in both Hex and order-preserving Sorted Base64.
 
 3
-00:00:25,496 --> 00:00:39,576
+00:00:25,542 --> 00:00:39,622
 In the Sort-Preservation tab, we populate real Wikipedia article titles from our selected cluster. Because Range, Arithmetic, and Garsia-Wachs codes are order-preserving, the compressed bitstreams maintain exact alphabetical rank.
 
 4
-00:00:40,216 --> 00:00:47,416
+00:00:40,281 --> 00:00:47,481
 The Benchmark tab measures live encode and decode throughput in megabytes per second directly inside WebAssembly.
 
 5
-00:00:48,058 --> 00:00:58,858
+00:00:48,108 --> 00:00:58,908
 Finally, the Generate tab feeds a uniform random bitstream straight into our Markov decoder, sampling synthetic Wikipedia-style prose from the model's learned conditional distribution.
 

@@ -8,7 +8,7 @@
     "warningCount": 0,
     "infoCount": 0,
     "findings": [],
-    "filesScanned": 15
+    "filesScanned": 3
   },
   "runtime": {
     "ok": true,
@@ -23,17 +23,17 @@
     "warningCount": 0,
     "infoCount": 0,
     "findings": [],
-    "duration": 82.147,
+    "duration": 7,
     "samples": [
-      4.564,
-      13.691,
-      22.819,
-      31.946,
-      41.074,
-      50.201,
-      59.328,
-      68.456,
-      77.583
+      0.389,
+      1.167,
+      1.944,
+      2.722,
+      3.5,
+      4.278,
+      5.056,
+      5.833,
+      6.611
     ],
     "transitionSamples": [],
     "transitionSamplesDropped": 0,
@@ -42,7 +42,7 @@
     "truncated": false,
     "faceCheck": {
       "ran": true,
-      "candidates": 3,
+      "candidates": 0,
       "faces": 0
     }
   },
@@ -63,14 +63,14 @@
     "findings": [],
     "enabled": true,
     "samples": [
-      4.564,
-      22.819,
-      41.074,
-      59.328,
-      77.583
+      0.389,
+      1.944,
+      3.5,
+      5.056,
+      6.611
     ],
-    "checked": 2,
-    "passed": 2
+    "checked": 12,
+    "passed": 12
   },
   "craft": {
     "ok": true,
@@ -79,15 +79,31 @@
     "infoCount": 0,
     "findings": [],
     "enabled": true,
-    "step": 0.13700000000000045,
-    "samples": 598
+    "step": 0.125,
+    "samples": 56
   },
   "audio": {
     "ok": true,
     "errorCount": 0,
     "warningCount": 0,
-    "infoCount": 0,
-    "findings": []
+    "infoCount": 1,
+    "findings": [
+      {
+        "code": "audio_none",
+        "severity": "info",
+        "message": "The film has no sound: no clip in it plays audio.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0
+      }
+    ]
   },
   "hdr": {
     "autoPromotion": null,
