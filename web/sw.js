@@ -3,6 +3,8 @@ const CACHE_NAME = 'ecdc-studio-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
+  './themes.css',
+  './theme-manifest.js',
   './styles.css',
   './app.js',
   './active-codec-store.js',

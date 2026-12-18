@@ -19,6 +19,20 @@
   --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+/* Bridge ThemeCAD --color-* tokens when an explicit theme is active */
+:root[data-theme] {
+  --bg: var(--color-canvas);
+  --surface: var(--color-surface-1);
+  --surface-2: var(--color-surface-2);
+  --border: var(--color-border);
+  --text: var(--color-text);
+  --muted: var(--color-text-muted);
+  --accent: var(--color-brand);
+  --accent-2: var(--color-accent-2);
+  --green: var(--color-success);
+  --amber: var(--color-warning);
+}
+
 [hidden] { display: none !important; }
 .mono { font-family: var(--mono); }
 
