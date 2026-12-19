@@ -84,18 +84,18 @@ impl LineTreeMap {
         }
         let mut leaf_order = Vec::with_capacity(n);
         if is_u64 {
-            for chunk in data[LTMAP_HEADER_LEN..ids_end].chunks_exact(8) {
-                leaf_order.push(u64::from_le_bytes(chunk.try_into().unwrap()) as u32);
+            for &chunk in data[LTMAP_HEADER_LEN..ids_end].as_chunks::<8>().0 {
+                leaf_order.push(u64::from_le_bytes(chunk) as u32);
             }
         } else {
-            for chunk in data[LTMAP_HEADER_LEN..ids_end].chunks_exact(4) {
-                leaf_order.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            for &chunk in data[LTMAP_HEADER_LEN..ids_end].as_chunks::<4>().0 {
+                leaf_order.push(u32::from_le_bytes(chunk));
             }
         }
         let leaf_bpb = if has_bpb {
             let mut bpb = Vec::with_capacity(n);
-            for chunk in data[ids_end..total_needed].chunks_exact(4) {
-                bpb.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            for &chunk in data[ids_end..total_needed].as_chunks::<4>().0 {
+                bpb.push(f32::from_le_bytes(chunk));
             }
             Some(bpb)
         } else {

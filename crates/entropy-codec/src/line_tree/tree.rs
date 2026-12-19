@@ -1840,8 +1840,8 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
 
         let child_specs: Vec<(Vec<u32>, Vec<f64>, CompiledCodec)> = child_members
             .into_iter()
-            .zip(child_bits.into_iter())
-            .zip(final_codecs.into_iter())
+            .zip(child_bits)
+            .zip(final_codecs)
             .map(|((m, b), c)| (m, b, c))
             .collect();
 
@@ -2162,7 +2162,7 @@ fn consolidate_similar_leaves<S: LineSource + Sync>(
         {
             if cfg.threads > 1 && pairs.len() >= 16 {
                 let workers = cfg.threads.min(pairs.len());
-                let chunk = (pairs.len() + workers - 1) / workers;
+                let chunk = pairs.len().div_ceil(workers);
                 let work_ref: &[WorkNode] = work_nodes;
                 let samples_ref: &[Vec<Vec<u8>>] = &samples;
                 let own_ref: &[f64] = &own_bpb;
@@ -2227,7 +2227,7 @@ fn consolidate_similar_leaves<S: LineSource + Sync>(
         }
     };
 
-    for ((i, j), v) in pairs.into_iter().zip(pair_vals.into_iter()) {
+    for ((i, j), v) in pairs.into_iter().zip(pair_vals) {
         let d = v?;
         dist[i * l + j] = d;
         dist[j * l + i] = d;

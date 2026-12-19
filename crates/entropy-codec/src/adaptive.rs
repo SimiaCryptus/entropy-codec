@@ -79,7 +79,7 @@ impl FenwickModel {
             let mut idx = i + 1;
             while idx <= self.n {
                 self.tree[idx] += f;
-                idx += idx & idx.wrapping_neg();
+                idx += idx.isolate_lowest_one();
             }
         }
         self.total = total;
@@ -128,7 +128,7 @@ impl FenwickModel {
         let mut idx = sym + 1;
         while idx <= self.n {
             self.tree[idx] += inc;
-            idx += idx & idx.wrapping_neg();
+            idx += idx.isolate_lowest_one();
         }
         if self.total >= self.max_total {
             for f in &mut self.freqs {

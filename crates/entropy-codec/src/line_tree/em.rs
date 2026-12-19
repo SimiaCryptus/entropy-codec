@@ -10,18 +10,13 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 /// EM refinement mode for cluster codec training.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum EmRefinementMode {
     /// Hard winner-take-all assignment each iteration.
+    #[default]
     Hard,
     /// Soft Boltzmann responsibilities with temperature `T`, hardened on final pass.
     Soft { temperature: f64 },
-}
-
-impl Default for EmRefinementMode {
-    fn default() -> Self {
-        Self::Hard
-    }
 }
 
 /// Configuration for per-node PPM codec training and EM refinement.
@@ -201,7 +196,7 @@ pub fn score_single_codec(
     #[cfg(feature = "std")]
     if threads > 1 && lines.len() >= 256 {
         let num_chunks = threads.min(lines.len() / 64).max(1);
-        let chunk_size = (lines.len() + num_chunks - 1) / num_chunks;
+        let chunk_size = lines.len().div_ceil(num_chunks);
         let partials: Vec<Result<Vec<f64>, CodecError>> = std::thread::scope(|s| {
             let handles: Vec<_> = lines
                 .chunks(chunk_size)
@@ -687,7 +682,7 @@ pub fn score_e_step(
     #[cfg(feature = "std")]
     if threads > 1 && lines.len() >= 256 {
         let num_chunks = threads.min(lines.len() / 64).max(1);
-        let chunk_size = (lines.len() + num_chunks - 1) / num_chunks;
+        let chunk_size = lines.len().div_ceil(num_chunks);
         let partials: Vec<Result<(Vec<usize>, Vec<f64>, Option<Vec<Vec<f64>>>), CodecError>> =
             std::thread::scope(|s| {
                 let handles: Vec<_> = lines

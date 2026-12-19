@@ -797,8 +797,8 @@ fn read_f32_vec(cur: &mut Reader<'_>, len: usize) -> Result<Vec<f32>, CodecError
         .ok_or(CodecError::InvalidFormat("float array size overflow"))?;
     let bytes = cur.read_bytes(byte_len)?;
     let mut out = Vec::with_capacity(len);
-    for chunk in bytes.chunks_exact(4) {
-        let v = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+    for &chunk in bytes.as_chunks::<4>().0 {
+        let v = f32::from_le_bytes(chunk);
         if !v.is_finite() {
             return Err(CodecError::InvalidFormat(
                 "non-finite neural weight in .ecdc",

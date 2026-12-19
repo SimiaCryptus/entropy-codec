@@ -756,7 +756,7 @@ fn optimize_cyclic_order(subset: &[usize], segs: &[Seg]) -> Vec<usize> {
         let mut i = 0usize;
         while i < m {
             if c_state[i] < i {
-                if i % 2 == 0 {
+                if i.is_multiple_of(2) {
                     rest.swap(0, i);
                 } else {
                     rest.swap(c_state[i], i);

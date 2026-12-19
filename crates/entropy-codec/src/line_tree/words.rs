@@ -53,7 +53,7 @@ impl WordExtractor {
     }
 
     pub fn shingles(n: usize) -> Self {
-        Self::ByteShingles { n: n.max(2).min(8) }
+        Self::ByteShingles { n: n.clamp(2, 8) }
     }
 
     pub fn label(&self) -> String {

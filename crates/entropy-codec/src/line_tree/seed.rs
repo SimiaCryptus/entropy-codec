@@ -136,7 +136,7 @@ where
     F: FnMut(usize) -> Vec<u8>,
 {
     let sig_bits = cfg.signature_bits.clamp(8, 256);
-    let sig_words = (sig_bits + 63) / 64;
+    let sig_words = sig_bits.div_ceil(64);
     let k = cfg.k.max(2);
 
     if num_lines < 2 {
@@ -150,7 +150,7 @@ where
 
     // Pass 1: Extract word sets per line (storing probe presence for first <= 1024 lines).
     let probe_len = num_lines.min(1024);
-    let probe_words = (probe_len + 63) / 64;
+    let probe_words = probe_len.div_ceil(64);
     let mut word_df: BTreeMap<Vec<u8>, u32> = BTreeMap::new();
     let mut probe_sets: Vec<BTreeSet<Vec<u8>>> = Vec::with_capacity(probe_len);
     let mut line_words_cache: Vec<BTreeSet<Vec<u8>>> = Vec::with_capacity(num_lines);

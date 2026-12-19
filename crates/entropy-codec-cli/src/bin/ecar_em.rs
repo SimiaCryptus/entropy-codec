@@ -3491,7 +3491,7 @@ fn print_codec_bank_table(
         } else {
             0.0
         };
-        let avg = if *cnt > 0 { *pay / *cnt } else { 0 };
+        let avg = pay.checked_div(*cnt).unwrap_or(0);
         let note = if let Some(reasons) = viol {
             format!("[RETRAIN: {}]", reasons.join(", "))
         } else if *mbytes > *pay {

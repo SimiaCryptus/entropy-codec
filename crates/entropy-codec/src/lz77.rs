@@ -520,7 +520,7 @@ pub fn mine_preset_dictionary(docs: &[&[u8]], max_bytes: usize) -> Vec<u8> {
             top_slots.push((dh * ch, slot));
         }
     }
-    top_slots.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    top_slots.sort_unstable_by_key(|a| core::cmp::Reverse(a.0));
 
     // Extract deduplicated snippets (highest score first), capping at `cap` bytes
     let mut seen_8: BTreeMap<[u8; 8], ()> = BTreeMap::new();

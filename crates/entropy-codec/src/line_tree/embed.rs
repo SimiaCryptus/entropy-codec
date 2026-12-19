@@ -135,12 +135,12 @@ impl EmbeddingMatrix {
         }
 
         let mut leaf_node_ids = Vec::with_capacity(num_codecs);
-        for chunk in bytes[LTEMB_HEADER_LEN..ids_end].chunks_exact(4) {
-            leaf_node_ids.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        for &chunk in bytes[LTEMB_HEADER_LEN..ids_end].as_chunks::<4>().0 {
+            leaf_node_ids.push(u32::from_le_bytes(chunk));
         }
         let mut data = Vec::with_capacity(total_floats);
-        for chunk in bytes[ids_end..data_end].chunks_exact(4) {
-            data.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+        for &chunk in bytes[ids_end..data_end].as_chunks::<4>().0 {
+            data.push(f32::from_le_bytes(chunk));
         }
         Ok(Self {
             num_lines,
@@ -276,7 +276,7 @@ pub fn compute_bpb_embeddings<S: LineSource + Sync>(
 
     #[cfg(feature = "std")]
     if threads > 1 && n >= 64 {
-        let chunk_rows = ((n + threads - 1) / threads).max(16);
+        let chunk_rows = n.div_ceil(threads).max(16);
         let results: Vec<Result<(), CodecError>> = std::thread::scope(|s| {
             let handles: Vec<_> = data
                 .chunks_mut(chunk_rows * cols)
@@ -366,7 +366,7 @@ pub fn write_bpb_embeddings_streaming<S: LineSource + Sync, W: std::io::Write>(
     }
 
     let workers = threads.max(1);
-    let batch_rows = (workers * 64).min(2048).max(64);
+    let batch_rows = (workers * 64).clamp(64, 2048);
     let mut batch_buf = vec![0.0f32; batch_rows * cols];
     let mut byte_buf: Vec<u8> = Vec::with_capacity(batch_rows * cols * 4);
     let mut csv_buf = String::new();
@@ -377,7 +377,7 @@ pub fn write_bpb_embeddings_streaming<S: LineSource + Sync, W: std::io::Write>(
         let active = &mut batch_buf[..count * cols];
 
         if workers > 1 && count >= 16 {
-            let sub_rows = (count + workers - 1) / workers;
+            let sub_rows = count.div_ceil(workers);
             let results: Vec<Result<(), CodecError>> = std::thread::scope(|s| {
                 let handles: Vec<_> = active
                     .chunks_mut(sub_rows * cols)

@@ -376,7 +376,7 @@ impl NeuralConfig {
             ));
         }
         if self.attention_layers == 1
-            && (!(1..=8).contains(&self.num_heads) || self.embed_dim % self.num_heads != 0)
+            && (!(1..=8).contains(&self.num_heads) || !self.embed_dim.is_multiple_of(self.num_heads))
         {
             return Err(CodecError::InvalidConfig(
                 "neural num_heads must be in 1..=8 and divide embed_dim",

@@ -141,18 +141,14 @@ pub fn encode_sorted_base64(data: &[u8]) -> String {
     let out_len = (data.len() * 4).div_ceil(3);
     let mut out = Vec::with_capacity(out_len);
 
-    let mut chunks = data.chunks_exact(3);
-    for chunk in &mut chunks {
-        let b0 = chunk[0];
-        let b1 = chunk[1];
-        let b2 = chunk[2];
+    let (chunks, rem) = data.as_chunks::<3>();
+    for &[b0, b1, b2] in chunks {
         out.push(SORTED_BASE64_ALPHABET[(b0 >> 2) as usize]);
         out.push(SORTED_BASE64_ALPHABET[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize]);
         out.push(SORTED_BASE64_ALPHABET[(((b1 & 0x0F) << 2) | (b2 >> 6)) as usize]);
         out.push(SORTED_BASE64_ALPHABET[(b2 & 0x3F) as usize]);
     }
 
-    let rem = chunks.remainder();
     match rem.len() {
         1 => {
             let b0 = rem[0];
@@ -195,14 +191,13 @@ pub fn decode_sorted_base64(input: &[u8]) -> Result<Vec<u8>, CodecError> {
     }
 
     let mut out = Vec::with_capacity((vals.len() * 3) / 4);
-    let mut chunks = vals.chunks_exact(4);
-    for c in &mut chunks {
+    let (chunks, rem) = vals.as_chunks::<4>();
+    for c in chunks {
         out.push((c[0] << 2) | (c[1] >> 4));
         out.push((c[1] << 4) | (c[2] >> 2));
         out.push((c[2] << 6) | c[3]);
     }
 
-    let rem = chunks.remainder();
     match rem.len() {
         2 => {
             if (rem[1] & 0x0F) != 0 {

@@ -300,12 +300,12 @@ impl LineIndex {
         let mut offsets = Vec::with_capacity(expected_entries);
         let body = &data[LTIDX_HEADER_LEN..expected_bytes];
         if header.is_u32_offsets() {
-            for chunk in body.chunks_exact(4) {
-                offsets.push(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as u64);
+            for &chunk in body.as_chunks::<4>().0 {
+                offsets.push(u32::from_le_bytes(chunk) as u64);
             }
         } else {
-            for chunk in body.chunks_exact(8) {
-                offsets.push(u64::from_le_bytes(chunk.try_into().unwrap()));
+            for &chunk in body.as_chunks::<8>().0 {
+                offsets.push(u64::from_le_bytes(chunk));
             }
         }
         Ok(Self { header, offsets })

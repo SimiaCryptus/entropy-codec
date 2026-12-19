@@ -28,7 +28,7 @@ mod sig {
     extern "C" {
         fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
         fn _exit(status: i32) -> !;
-        fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+        fn write(fd: i32, buf: *const std::ffi::c_void, count: usize) -> isize;
     }
 
     extern "C" fn handle_signal(_sig: i32) {
@@ -37,7 +37,7 @@ mod sig {
             STOP.store(true, Ordering::SeqCst);
             let msg = b"\n[line-tree] Interrupt received: finishing current node and saving partial tree... (Ctrl+C again to force quit)\n";
             unsafe {
-                let _ = write(2, msg.as_ptr(), msg.len());
+                let _ = write(2, msg.as_ptr().cast(), msg.len());
             }
         } else {
             unsafe { _exit(130) };
@@ -351,10 +351,12 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let mut embeddings_fmt: Option<EmbeddingFormat> = None;
     let mut embed_max_line_bytes: usize = 4096;
 
-    let mut cfg = LineTreeConfig::default();
-    cfg.threads = thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1);
+    let mut cfg = LineTreeConfig {
+        threads: thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
+        ..LineTreeConfig::default()
+    };
 
     let mut crit_kind = String::from("mdl");
     let mut explicit_criterion = false;
@@ -727,10 +729,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     }
 
     // If --collections-dir is requested without --models-dir, default models_dir alongside it.
-    if collections_dir.is_some() && models_dir.is_none() {
-        let base = collections_dir
-            .as_ref()
-            .unwrap()
+    if let (Some(cdir), None) = (collections_dir.as_ref(), models_dir.as_ref()) {
+        let base = cdir
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));

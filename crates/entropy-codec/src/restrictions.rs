@@ -288,10 +288,7 @@ impl CodecRestrictions {
                 }
             }
         }
-        if self.is_family_banned(CodecFamily::from_strategy(strategy)) {
-            return false;
-        }
-        true
+        !self.is_family_banned(CodecFamily::from_strategy(strategy))
     }
 
     /// Returns whether LZ77 should be enabled given a caller default.
@@ -461,10 +458,10 @@ impl CodecRestrictions {
             Lz77Policy::Force if codec.lz77().is_none() => {
                 reasons.push("lz77 disabled (required by --lz77)".to_string());
             }
-            Lz77Policy::Disable if codec.lz77().is_some() => {
-                if !reasons.iter().any(|r| r.contains("lz77")) {
-                    reasons.push("lz77 enabled (banned by --no-lz77)".to_string());
-                }
+            Lz77Policy::Disable
+                if codec.lz77().is_some() && !reasons.iter().any(|r| r.contains("lz77")) =>
+            {
+                reasons.push("lz77 enabled (banned by --no-lz77)".to_string());
             }
             _ => {}
         }
