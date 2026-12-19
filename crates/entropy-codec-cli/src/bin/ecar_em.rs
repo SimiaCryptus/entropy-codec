@@ -2635,10 +2635,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                         if pca_deduped > 0 {
                             let mut fm = Vec::new();
                             let mut fp = Vec::new();
-                            for ((m, p), k_flag) in next_models
-                                .into_iter()
-                                .zip(next_job_positions)
-                                .zip(keep)
+                            for ((m, p), k_flag) in
+                                next_models.into_iter().zip(next_job_positions).zip(keep)
                             {
                                 if k_flag {
                                     fm.push(m);
