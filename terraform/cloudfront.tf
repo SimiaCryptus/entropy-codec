@@ -70,6 +70,7 @@ resource "aws_cloudfront_distribution" "website" {
     target_origin_id       = "s3-${aws_s3_bucket.website.id}"
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security_headers.id
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.rewrite_index.arn
