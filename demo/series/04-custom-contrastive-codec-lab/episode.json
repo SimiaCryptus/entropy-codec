@@ -29,25 +29,25 @@
         {
           "kind": "screenshot",
           "text": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters.",
-          "imageRelPath": "screenshots/01-01-seeded-baskets.png",
+          "imageRelPath": "screenshots/01-01-seeded-baskets.webp",
           "alt": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters."
         },
         {
           "kind": "screenshot",
           "text": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill.",
-          "imageRelPath": "screenshots/02-02-trained-codecs.png",
+          "imageRelPath": "screenshots/02-02-trained-codecs.webp",
           "alt": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill."
         },
         {
           "kind": "screenshot",
           "text": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain.",
-          "imageRelPath": "screenshots/03-03-benefit-scanner.png",
+          "imageRelPath": "screenshots/03-03-benefit-scanner.webp",
           "alt": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain."
         },
         {
           "kind": "screenshot",
           "text": "Active custom codec handed directly into the integrated Codec Test Bench.",
-          "imageRelPath": "screenshots/04-04-ready-in-bench.png",
+          "imageRelPath": "screenshots/04-04-ready-in-bench.webp",
           "alt": "Active custom codec handed directly into the integrated Codec Test Bench."
         }
       ]

@@ -29,31 +29,31 @@
         {
           "kind": "screenshot",
           "text": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.",
-          "imageRelPath": "screenshots/01-01-studio-root.png",
+          "imageRelPath": "screenshots/01-01-studio-root.webp",
           "alt": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer."
         },
         {
           "kind": "screenshot",
           "text": "Selected cluster showing discriminative word chips, stats, and member articles.",
-          "imageRelPath": "screenshots/02-02-cluster-selected.png",
+          "imageRelPath": "screenshots/02-02-cluster-selected.webp",
           "alt": "Selected cluster showing discriminative word chips, stats, and member articles."
         },
         {
           "kind": "screenshot",
           "text": "Interactive Icicle partition chart sized by byte volume and colored by BPB.",
-          "imageRelPath": "screenshots/03-03-icicle-view.png",
+          "imageRelPath": "screenshots/03-03-icicle-view.webp",
           "alt": "Interactive Icicle partition chart sized by byte volume and colored by BPB."
         },
         {
           "kind": "screenshot",
           "text": "Inspecting highest-BPB outlier articles inside the selected cluster.",
-          "imageRelPath": "screenshots/04-04-outliers.png",
+          "imageRelPath": "screenshots/04-04-outliers.webp",
           "alt": "Inspecting highest-BPB outlier articles inside the selected cluster."
         },
         {
           "kind": "screenshot",
           "text": "Global article search showing matching Wikipedia titles with their leaf cluster badges.",
-          "imageRelPath": "screenshots/05-05-search-cluster-badge.png",
+          "imageRelPath": "screenshots/05-05-search-cluster-badge.webp",
           "alt": "Global article search showing matching Wikipedia titles with their leaf cluster badges."
         }
       ]

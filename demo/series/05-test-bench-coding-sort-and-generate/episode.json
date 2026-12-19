@@ -29,25 +29,25 @@
         {
           "kind": "screenshot",
           "text": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.",
-          "imageRelPath": "screenshots/01-01-encode-roundtrip-hist.png",
+          "imageRelPath": "screenshots/01-01-encode-roundtrip-hist.webp",
           "alt": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram."
         },
         {
           "kind": "screenshot",
           "text": "Exact lexicographical sort-order verification across real Wikipedia article titles.",
-          "imageRelPath": "screenshots/02-02-sort-preservation.png",
+          "imageRelPath": "screenshots/02-02-sort-preservation.webp",
           "alt": "Exact lexicographical sort-order verification across real Wikipedia article titles."
         },
         {
           "kind": "screenshot",
           "text": "Live WebAssembly encode and decode throughput benchmark.",
-          "imageRelPath": "screenshots/03-03-benchmark.png",
+          "imageRelPath": "screenshots/03-03-benchmark.webp",
           "alt": "Live WebAssembly encode and decode throughput benchmark."
         },
         {
           "kind": "screenshot",
           "text": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder.",
-          "imageRelPath": "screenshots/04-04-generate.png",
+          "imageRelPath": "screenshots/04-04-generate.webp",
           "alt": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder."
         }
       ]

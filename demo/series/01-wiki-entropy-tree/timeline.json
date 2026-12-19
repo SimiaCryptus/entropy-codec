@@ -95,7 +95,7 @@
       "data": {
         "slug": "01-studio-root",
         "narrative": "Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.",
-        "imageRelPath": "screenshots/01-01-studio-root.png",
+        "imageRelPath": "screenshots/01-01-studio-root.webp",
         "index": 1
       },
       "id": 3,
@@ -156,7 +156,7 @@
       "data": {
         "slug": "02-cluster-selected",
         "narrative": "Selected cluster showing discriminative word chips, stats, and member articles.",
-        "imageRelPath": "screenshots/02-02-cluster-selected.png",
+        "imageRelPath": "screenshots/02-02-cluster-selected.webp",
         "index": 2
       },
       "id": 6,
@@ -252,7 +252,7 @@
       "data": {
         "slug": "03-icicle-view",
         "narrative": "Interactive Icicle partition chart sized by byte volume and colored by BPB.",
-        "imageRelPath": "screenshots/03-03-icicle-view.png",
+        "imageRelPath": "screenshots/03-03-icicle-view.webp",
         "index": 3
       },
       "id": 10,
@@ -380,7 +380,7 @@
       "data": {
         "slug": "04-outliers",
         "narrative": "Inspecting highest-BPB outlier articles inside the selected cluster.",
-        "imageRelPath": "screenshots/04-04-outliers.png",
+        "imageRelPath": "screenshots/04-04-outliers.webp",
         "index": 4
       },
       "id": 15,
@@ -505,7 +505,7 @@
       "data": {
         "slug": "05-search-cluster-badge",
         "narrative": "Global article search showing matching Wikipedia titles with their leaf cluster badges.",
-        "imageRelPath": "screenshots/05-05-search-cluster-badge.png",
+        "imageRelPath": "screenshots/05-05-search-cluster-badge.webp",
         "index": 5
       },
       "id": 20,

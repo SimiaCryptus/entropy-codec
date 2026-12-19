@@ -29,25 +29,25 @@
         {
           "kind": "screenshot",
           "text": "3D PCA projection of Wikipedia BPB embeddings with codec loading vectors and 5-fold CV probe.",
-          "imageRelPath": "screenshots/01-01-3d-pca.png",
+          "imageRelPath": "screenshots/01-01-3d-pca.webp",
           "alt": "3D PCA projection of Wikipedia BPB embeddings with codec loading vectors and 5-fold CV probe."
         },
         {
           "kind": "screenshot",
           "text": "3D PCA colored by per-article BPB entropy under z-score preprocessing.",
-          "imageRelPath": "screenshots/02-02-bpb-coloring.png",
+          "imageRelPath": "screenshots/02-02-bpb-coloring.webp",
           "alt": "3D PCA colored by per-article BPB entropy under z-score preprocessing."
         },
         {
           "kind": "screenshot",
           "text": "Live streaming 3D t-SNE layout separating Wikipedia topic clusters.",
-          "imageRelPath": "screenshots/03-03-3d-tsne.png",
+          "imageRelPath": "screenshots/03-03-3d-tsne.webp",
           "alt": "Live streaming 3D t-SNE layout separating Wikipedia topic clusters."
         },
         {
           "kind": "screenshot",
           "text": "Seamless navigation from the cluster and embedding explorer into the decoded Wikipedia article.",
-          "imageRelPath": "screenshots/04-04-opened-article.png",
+          "imageRelPath": "screenshots/04-04-opened-article.webp",
           "alt": "Seamless navigation from the cluster and embedding explorer into the decoded Wikipedia article."
         }
       ]

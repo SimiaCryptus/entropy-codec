@@ -29,25 +29,25 @@
         {
           "kind": "screenshot",
           "text": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree.",
-          "imageRelPath": "screenshots/01-01-tree-hierarchical.png",
+          "imageRelPath": "screenshots/01-01-tree-hierarchical.webp",
           "alt": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree."
         },
         {
           "kind": "screenshot",
           "text": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms.",
-          "imageRelPath": "screenshots/02-02-tree-flat-ranking.png",
+          "imageRelPath": "screenshots/02-02-tree-flat-ranking.webp",
           "alt": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms."
         },
         {
           "kind": "screenshot",
           "text": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77.",
-          "imageRelPath": "screenshots/03-03-multicodec-interleave.png",
+          "imageRelPath": "screenshots/03-03-multicodec-interleave.webp",
           "alt": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77."
         },
         {
           "kind": "screenshot",
           "text": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding.",
-          "imageRelPath": "screenshots/04-04-ecar-packed.png",
+          "imageRelPath": "screenshots/04-04-ecar-packed.webp",
           "alt": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding."
         }
       ]

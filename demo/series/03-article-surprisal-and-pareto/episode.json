@@ -29,25 +29,25 @@
         {
           "kind": "screenshot",
           "text": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry.",
-          "imageRelPath": "screenshots/01-01-rendered-article.png",
+          "imageRelPath": "screenshots/01-01-rendered-article.webp",
           "alt": "Decoded Claude Shannon Wikipedia article with Infobox, Tree Breadcrumb, and compression telemetry."
         },
         {
           "kind": "screenshot",
           "text": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec.",
-          "imageRelPath": "screenshots/02-02-surprisal-heatmap.png",
+          "imageRelPath": "screenshots/02-02-surprisal-heatmap.webp",
           "alt": "WASM per-symbol surprisal heatmap computed under the article's Tree Leaf codec."
         },
         {
           "kind": "screenshot",
           "text": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon.",
-          "imageRelPath": "screenshots/03-03-pareto-plot.png",
+          "imageRelPath": "screenshots/03-03-pareto-plot.webp",
           "alt": "Interactive Pareto frontier comparing prebuilt library codecs on Claude Shannon."
         },
         {
           "kind": "screenshot",
           "text": "Overlaid token bit-length histogram comparing entropy coding strategies on the article.",
-          "imageRelPath": "screenshots/04-04-token-histogram.png",
+          "imageRelPath": "screenshots/04-04-token-histogram.webp",
           "alt": "Overlaid token bit-length histogram comparing entropy coding strategies on the article."
         }
       ]

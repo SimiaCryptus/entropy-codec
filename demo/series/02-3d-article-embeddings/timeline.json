@@ -142,7 +142,7 @@
       "data": {
         "slug": "01-3d-pca",
         "narrative": "3D PCA projection of Wikipedia BPB embeddings with codec loading vectors and 5-fold CV probe.",
-        "imageRelPath": "screenshots/01-01-3d-pca.png",
+        "imageRelPath": "screenshots/01-01-3d-pca.webp",
         "index": 1
       },
       "id": 5,
@@ -269,7 +269,7 @@
       "data": {
         "slug": "02-bpb-coloring",
         "narrative": "3D PCA colored by per-article BPB entropy under z-score preprocessing.",
-        "imageRelPath": "screenshots/02-02-bpb-coloring.png",
+        "imageRelPath": "screenshots/02-02-bpb-coloring.webp",
         "index": 2
       },
       "id": 10,
@@ -398,7 +398,7 @@
       "data": {
         "slug": "03-3d-tsne",
         "narrative": "Live streaming 3D t-SNE layout separating Wikipedia topic clusters.",
-        "imageRelPath": "screenshots/03-03-3d-tsne.png",
+        "imageRelPath": "screenshots/03-03-3d-tsne.webp",
         "index": 3
       },
       "id": 15,
@@ -527,7 +527,7 @@
       "data": {
         "slug": "04-opened-article",
         "narrative": "Seamless navigation from the cluster and embedding explorer into the decoded Wikipedia article.",
-        "imageRelPath": "screenshots/04-04-opened-article.png",
+        "imageRelPath": "screenshots/04-04-opened-article.webp",
         "index": 4
       },
       "id": 20,

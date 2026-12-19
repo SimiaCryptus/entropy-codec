@@ -244,7 +244,7 @@
       "data": {
         "slug": "01-seeded-baskets",
         "narrative": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters.",
-        "imageRelPath": "screenshots/01-01-seeded-baskets.png",
+        "imageRelPath": "screenshots/01-01-seeded-baskets.webp",
         "index": 1
       },
       "id": 8,
@@ -433,7 +433,7 @@
       "data": {
         "slug": "02-trained-codecs",
         "narrative": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill.",
-        "imageRelPath": "screenshots/02-02-trained-codecs.png",
+        "imageRelPath": "screenshots/02-02-trained-codecs.webp",
         "index": 2
       },
       "id": 15,
@@ -559,7 +559,7 @@
       "data": {
         "slug": "03-benefit-scanner",
         "narrative": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain.",
-        "imageRelPath": "screenshots/03-03-benefit-scanner.png",
+        "imageRelPath": "screenshots/03-03-benefit-scanner.webp",
         "index": 3
       },
       "id": 20,
@@ -621,7 +621,7 @@
       "data": {
         "slug": "04-ready-in-bench",
         "narrative": "Active custom codec handed directly into the integrated Codec Test Bench.",
-        "imageRelPath": "screenshots/04-04-ready-in-bench.png",
+        "imageRelPath": "screenshots/04-04-ready-in-bench.webp",
         "index": 4
       },
       "id": 23,
