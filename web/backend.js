@@ -188,7 +188,8 @@ export class NativeBackend {
  */
 export async function connectBackend() {
   const forced = new URLSearchParams(window.location.search).get('backend');
-  if (forced !== 'wasm') {
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
+  if (forced === 'native' || (forced !== 'wasm' && isLocal)) {
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
       if (res.ok) {

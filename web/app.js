@@ -1076,7 +1076,7 @@ async function boot() {
       // Fall through
     }
   }
-  if (!loaded) {
+  if (!loaded && window.location.hostname !== 'ecdc.cognotik.com') {
     try {
       const probeFolder = new HttpTreeFolder('.');
       const detected = await detectFolderManifest(probeFolder);

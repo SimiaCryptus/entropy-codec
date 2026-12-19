@@ -1,7 +1,7 @@
 # Line-Tree Clustering & Block-Level Explorer (`ecdc line-tree`)
 
 > **Status:** Implemented (`entropy-codec` `#![no_std]` core, `ecdc line-tree` CLI, and `web/line-tree/` Explorer)  
-> **Design Specification:** [`line-tree.md`](../line-tree.md)
+> **Design Specification:** `line-tree.md`
 
 ---
 
