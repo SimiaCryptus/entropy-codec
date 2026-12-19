@@ -60,7 +60,7 @@ fn ltidx_roundtrip_lf_crlf_empty_and_non_utf8() {
     for compact_u32 in [false, true] {
         let idx = LineIndex::from_bytes(&raw, b'\n', compact_u32);
         assert_eq!(idx.line_count(), 5);
-        assert_eq!(idx.header.has_crlf(), true);
+        assert!(idx.header.has_crlf());
         assert_eq!(idx.header.is_u32_offsets(), compact_u32);
 
         let bytes = idx.to_bytes();

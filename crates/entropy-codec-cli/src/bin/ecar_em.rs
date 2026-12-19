@@ -1867,7 +1867,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                 if neural_attn_heads > 0 {
                     ncfg.attention_layers = 1;
                     ncfg.num_heads = neural_attn_heads;
-                    if ncfg.embed_dim % neural_attn_heads != 0 {
+                    if !ncfg.embed_dim.is_multiple_of(neural_attn_heads) {
                         ncfg.embed_dim = neural_attn_heads * 4;
                     }
                 }
@@ -2571,7 +2571,7 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
 
         let mut next_models: Vec<(String, CompiledCodec)> = Vec::new();
         let mut next_job_positions: Vec<Vec<usize>> = Vec::new();
-        for ((tag, res), (_, pos_list)) in retrained.into_iter().zip(train_jobs.into_iter()) {
+        for ((tag, res), (_, pos_list)) in retrained.into_iter().zip(train_jobs) {
             if let Ok(m) = res {
                 next_models.push((tag, m));
                 next_job_positions.push(pos_list);
@@ -2637,8 +2637,8 @@ pub fn cmd_em_refine(args: &[String]) -> Result<(), String> {
                             let mut fp = Vec::new();
                             for ((m, p), k_flag) in next_models
                                 .into_iter()
-                                .zip(next_job_positions.into_iter())
-                                .zip(keep.into_iter())
+                                .zip(next_job_positions)
+                                .zip(keep)
                             {
                                 if k_flag {
                                     fm.push(m);
