@@ -348,7 +348,12 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
     let mut exported_lines: Vec<String> = Vec::new();
     for ent in fs::read_dir(export_dir.join("leaves")).unwrap() {
         let p = ent.unwrap().path();
-        assert!(p.file_name().unwrap().to_str().unwrap().starts_with("node-"));
+        assert!(p
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("node-"));
         assert!(p.file_name().unwrap().to_str().unwrap().ends_with(".jsonl"));
         let txt = fs::read_to_string(&p).unwrap();
         for l in txt.lines() {
