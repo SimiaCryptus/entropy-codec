@@ -176,10 +176,7 @@ fn extract_unicode_words(
                  char_count: &mut usize,
                  all_numeric: &mut bool,
                  out: &mut BTreeSet<Vec<u8>>| {
-        if *char_count >= min_len
-            && *char_count <= max_len
-            && !(drop_numeric && *all_numeric)
-        {
+        if *char_count >= min_len && *char_count <= max_len && !(drop_numeric && *all_numeric) {
             out.insert(cur.as_bytes().to_vec());
         }
         cur.clear();
@@ -209,12 +206,7 @@ fn extract_unicode_words(
     }
 }
 
-fn extract_delim_words(
-    line: &[u8],
-    delims: &[u8],
-    max_len: usize,
-    out: &mut BTreeSet<Vec<u8>>,
-) {
+fn extract_delim_words(line: &[u8], delims: &[u8], max_len: usize, out: &mut BTreeSet<Vec<u8>>) {
     let mut start = 0;
     for (i, &b) in line.iter().enumerate() {
         if delims.contains(&b) {
@@ -292,7 +284,12 @@ fn make_key_path(prefix: &[Vec<u8>], key: &[u8]) -> Vec<u8> {
     path
 }
 
-fn emit_prefixed(tag: &[u8], key_path: &[u8], suffix: Option<(&[u8], &[u8])>, out: &mut BTreeSet<Vec<u8>>) {
+fn emit_prefixed(
+    tag: &[u8],
+    key_path: &[u8],
+    suffix: Option<(&[u8], &[u8])>,
+    out: &mut BTreeSet<Vec<u8>>,
+) {
     let mut tok = Vec::with_capacity(tag.len() + key_path.len() + 16);
     tok.extend_from_slice(tag);
     tok.extend_from_slice(key_path);
@@ -444,7 +441,9 @@ fn skip_json_value(b: &[u8], i: &mut usize, depth: usize) -> bool {
             nest == 0
         }
         _ => {
-            while *i < b.len() && !matches!(b[*i], b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n') {
+            while *i < b.len()
+                && !matches!(b[*i], b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n')
+            {
                 *i += 1;
             }
             true

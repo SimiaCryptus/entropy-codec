@@ -931,9 +931,7 @@ fn expansion_priority(node: &LineTreeNode, order: ExpansionOrder, seq: usize) ->
         ExpansionOrder::BestFirst => node.data_bits,
         ExpansionOrder::DepthFirst => (node.depth as f64) * 1e15 + (seq as f64),
         // Strict level-by-level breadth-first; within each level, largest data_bits first.
-        ExpansionOrder::BreadthFirst => {
-            -(node.depth as f64) * 1e15 + node.data_bits.min(1e14)
-        }
+        ExpansionOrder::BreadthFirst => -(node.depth as f64) * 1e15 + node.data_bits.min(1e14),
     }
 }
 
@@ -952,7 +950,9 @@ fn make_ppm_cfg(cfg: &LineTreeConfig, node_id: usize) -> PpmEmConfig {
         train_sample_cap: cfg.train_sample_cap,
         max_train_bytes: cfg.max_train_bytes,
         threads: cfg.threads,
-        seed: cfg.seed.wrapping_add((node_id as u64).wrapping_mul(0x9E37_79B9)),
+        seed: cfg
+            .seed
+            .wrapping_add((node_id as u64).wrapping_mul(0x9E37_79B9)),
     }
 }
 
@@ -1264,7 +1264,9 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
                 for g in 0..k {
                     let start_byte = (max_start_byte * (g as u64)) / ((k - 1) as u64);
                     let end_byte = (start_byte + target_bytes).min(total_bytes);
-                    let s_idx = cum.partition_point(|&b| b < start_byte).min(n.saturating_sub(1));
+                    let s_idx = cum
+                        .partition_point(|&b| b < start_byte)
+                        .min(n.saturating_sub(1));
                     let mut e_idx = cum.partition_point(|&b| b < end_byte).min(n);
                     if e_idx <= s_idx {
                         e_idx = (s_idx + 1).min(n);
@@ -1294,8 +1296,7 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
                     tail_assign.push(g);
                 }
             }
-            let codecs =
-                train_cluster_codecs(&tail_lines, &tail_assign, k, &ppm_cfg, &mut rng)?;
+            let codecs = train_cluster_codecs(&tail_lines, &tail_assign, k, &ppm_cfg, &mut rng)?;
             (codecs, Vec::new())
         }
         SeedStrategy::WordKModes => {
@@ -1304,15 +1305,13 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
             } else {
                 (0..n).collect()
             };
-            let seed_members: Vec<u32> =
-                seed_idxs.iter().map(|&j| parent.members[j]).collect();
+            let seed_members: Vec<u32> = seed_idxs.iter().map(|&j| parent.members[j]).collect();
             let sl = load_lines(source, &seed_members, cfg.seed_max_line_bytes.max(1))?;
             let mut seed_res =
                 seed_cluster_lines(sl.len(), |i| sl[i].clone(), &cfg.extractor, &seed_cfg);
             if seed_res.num_clusters < 2 {
                 let shingle_ext = WordExtractor::shingles(4);
-                seed_res =
-                    seed_cluster_lines(sl.len(), |i| sl[i].clone(), &shingle_ext, &seed_cfg);
+                seed_res = seed_cluster_lines(sl.len(), |i| sl[i].clone(), &shingle_ext, &seed_cfg);
             }
             let (seed_assign, seed_k, words) = if seed_res.num_clusters >= 2 {
                 (
@@ -1369,14 +1368,16 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
 
     let mut em_ppm_cfg = ppm_cfg.clone();
     if working_lines.len() < n {
-        em_ppm_cfg.min_cluster_records =
-            ((cfg.min_leaf_records * working_lines.len()) / n).max(2);
+        em_ppm_cfg.min_cluster_records = ((cfg.min_leaf_records * working_lines.len()) / n).max(2);
     }
 
     // Helper closure to run EM (with optional HeldOut validation) from a set of seed codecs.
     let run_em_attempt = |codecs_in: Vec<CompiledCodec>,
-                              attempt_rng: &mut Rng64|
-     -> Result<Option<(crate::line_tree::em::EmSplitResult, Option<f64>)>, CodecError> {
+                          attempt_rng: &mut Rng64|
+     -> Result<
+        Option<(crate::line_tree::em::EmSplitResult, Option<f64>)>,
+        CodecError,
+    > {
         if codecs_in.len() < 2 {
             return Ok(None);
         }
@@ -1385,8 +1386,7 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
                 val_fraction,
                 min_val_bpb_gain,
             } => {
-                let val_n =
-                    ((working_lines.len() as f64) * val_fraction.clamp(0.05, 0.4)) as usize;
+                let val_n = ((working_lines.len() as f64) * val_fraction.clamp(0.05, 0.4)) as usize;
                 let train_n = working_lines.len().saturating_sub(val_n);
                 if val_n < 8 || train_n < 2 * em_ppm_cfg.min_cluster_records.max(1) {
                     return Ok(None);
@@ -1479,8 +1479,7 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
                 } else {
                     (0..n).collect()
                 };
-                let seed_members: Vec<u32> =
-                    seed_idxs.iter().map(|&j| parent.members[j]).collect();
+                let seed_members: Vec<u32> = seed_idxs.iter().map(|&j| parent.members[j]).collect();
                 cached_seed_lines = Some(load_lines(
                     source,
                     &seed_members,
@@ -1597,7 +1596,8 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
         let (mut full_assign, mut full_bits, mut full_data_bits, mut full_routing_bits) =
             if working_lines.len() < n {
                 if cached_all_lines.is_none() {
-                    cached_all_lines = Some(load_lines(source, &parent.members, cfg.max_line_bytes)?);
+                    cached_all_lines =
+                        Some(load_lines(source, &parent.members, cfg.max_line_bytes)?);
                 }
                 let all_lines = cached_all_lines.as_ref().unwrap();
                 let mut wc = vec![0usize; k_out];
@@ -1767,8 +1767,12 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
                 min_rel_gain,
                 min_bpb_gain,
             } => {
-                let eff_gain =
-                    data_gain_bits - if include_routing { full_routing_bits } else { 0.0 };
+                let eff_gain = data_gain_bits
+                    - if include_routing {
+                        full_routing_bits
+                    } else {
+                        0.0
+                    };
                 let eff_rel = if d_parent > 0.0 {
                     eff_gain / d_parent
                 } else {
@@ -1818,7 +1822,12 @@ fn attempt_split<S: LineSource, F: Fn() -> bool>(
         }
 
         // Prevent unused_mut warnings if not mutated.
-        let _ = (&mut full_assign, &mut full_bits, &mut full_data_bits, &mut full_routing_bits);
+        let _ = (
+            &mut full_assign,
+            &mut full_bits,
+            &mut full_data_bits,
+            &mut full_routing_bits,
+        );
 
         let telemetry = SplitTelemetry {
             seed_words,
@@ -1892,8 +1901,8 @@ fn estimate_codec_separation_bpb<S: LineSource>(
                 diff_ba += other - own;
                 bytes_b += line.len().max(1) as u64;
             }
-            let sym_sep = 0.5
-                * (diff_ab / (bytes_a.max(1) as f64) + diff_ba / (bytes_b.max(1) as f64));
+            let sym_sep =
+                0.5 * (diff_ab / (bytes_a.max(1) as f64) + diff_ba / (bytes_b.max(1) as f64));
             if sym_sep < min_sep {
                 min_sep = sym_sep;
             }
@@ -2281,7 +2290,9 @@ fn consolidate_similar_leaves<S: LineSource + Sync>(
         let keep_parent = work_nodes[keep_id].node.parent_id;
         let keep_depth = work_nodes[keep_id].node.depth;
         let parent_df = keep_parent.map(|p| work_nodes[p].word_df.clone());
-        let parent_sample_n = keep_parent.map(|p| work_nodes[p].word_sample_n).unwrap_or(0);
+        let parent_sample_n = keep_parent
+            .map(|p| work_nodes[p].word_sample_n)
+            .unwrap_or(0);
 
         let rebuilt = build_initial_node(
             source,
@@ -2305,8 +2316,7 @@ fn consolidate_similar_leaves<S: LineSource + Sync>(
             .seed
             .wrapping_add((keep_id as u64).wrapping_mul(0x9E37_79B9))
             ^ ((merges as u64) << 16);
-        let (s, b) =
-            sample_leaf_for_merge(source, &work_nodes[keep_id], cfg.max_line_bytes, seed)?;
+        let (s, b) = sample_leaf_for_merge(source, &work_nodes[keep_id], cfg.max_line_bytes, seed)?;
         samples[keep_slot] = s;
         own_bpb[keep_slot] = b;
 

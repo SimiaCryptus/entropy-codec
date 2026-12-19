@@ -275,7 +275,13 @@ pub fn refine_clusters_em(
     }
 
     let mut rng = Rng64::new(cfg.seed);
-    let codecs = train_cluster_codecs(lines, initial_assignments, num_initial_clusters, cfg, &mut rng)?;
+    let codecs = train_cluster_codecs(
+        lines,
+        initial_assignments,
+        num_initial_clusters,
+        cfg,
+        &mut rng,
+    )?;
     if codecs.len() < 2 {
         return Ok(None);
     }
@@ -383,7 +389,12 @@ fn refine_clusters_em_with_codecs(
                 cur_counts[cur_assign[i]] += 1;
                 data_bits += cur_bits[i];
             }
-            if cur_counts.iter().filter(|&&c| c >= cfg.min_cluster_records.max(1)).count() < 2 {
+            if cur_counts
+                .iter()
+                .filter(|&&c| c >= cfg.min_cluster_records.max(1))
+                .count()
+                < 2
+            {
                 if best_obj.is_finite() {
                     break;
                 }
@@ -392,7 +403,12 @@ fn refine_clusters_em_with_codecs(
         }
 
         let routing_bits = compute_routing_bits(&cur_counts, n);
-        let obj = data_bits + if cfg.use_cluster_prior { routing_bits } else { 0.0 };
+        let obj = data_bits
+            + if cfg.use_cluster_prior {
+                routing_bits
+            } else {
+                0.0
+            };
 
         if obj < best_obj {
             best_obj = obj;
@@ -421,7 +437,9 @@ fn refine_clusters_em_with_codecs(
             || stagnant_iters >= 2
         {
             // Retrain final codecs on best assignments so returned codecs match assignments.
-            if let Ok(retrained) = train_cluster_codecs(lines, &best_assign, best_codecs.len(), cfg, &mut rng) {
+            if let Ok(retrained) =
+                train_cluster_codecs(lines, &best_assign, best_codecs.len(), cfg, &mut rng)
+            {
                 if retrained.len() == best_codecs.len() {
                     // Re-evaluate final bits with retrained codecs.
                     let mut final_counts = vec![0usize; retrained.len()];
@@ -453,9 +471,7 @@ fn refine_clusters_em_with_codecs(
                     }
                     let frb = compute_routing_bits(&fc, n);
                     let fobj = fdb + if cfg.use_cluster_prior { frb } else { 0.0 };
-                    if fobj <= best_obj
-                        && fc.iter().all(|&c| c >= cfg.min_cluster_records.max(1))
-                    {
+                    if fobj <= best_obj && fc.iter().all(|&c| c >= cfg.min_cluster_records.max(1)) {
                         best_codecs = retrained;
                         best_assign = fa;
                         best_line_bits = fb;
@@ -523,7 +539,9 @@ pub fn train_cluster_codecs(
             let handles: Vec<_> = sampled_buckets
                 .iter()
                 .map(|bucket| {
-                    s.spawn(move || train_ppm_codec(bucket.iter().map(|&i| lines[i].as_slice()), cfg))
+                    s.spawn(move || {
+                        train_ppm_codec(bucket.iter().map(|&i| lines[i].as_slice()), cfg)
+                    })
                 })
                 .collect();
             handles.into_iter().map(|h| h.join().unwrap()).collect()
@@ -563,7 +581,11 @@ fn train_cluster_codecs_soft(
 
     let mut out = Vec::with_capacity(k);
     for c in 0..k {
-        out.push(train_ppm_codec_weighted(lines, &weights_by_cluster[c], cfg)?);
+        out.push(train_ppm_codec_weighted(
+            lines,
+            &weights_by_cluster[c],
+            cfg,
+        )?);
     }
     Ok(out)
 }
@@ -635,7 +657,11 @@ fn score_e_step_slice(
                 }
                 sum_e += e;
             }
-            let inv = if sum_e > 0.0 { 1.0 / sum_e } else { 1.0 / (k as f64) };
+            let inv = if sum_e > 0.0 {
+                1.0 / sum_e
+            } else {
+                1.0 / (k as f64)
+            };
             for c in 0..k {
                 let e = if c < 16 {
                     exps[c]

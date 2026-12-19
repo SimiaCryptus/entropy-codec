@@ -193,9 +193,17 @@ pub fn serialize_tree_json(tree: &LineTree, external_map_file: Option<&str>) -> 
     out.push_str("    \"extractor\": ");
     push_json_str(&mut out, &tree.config.extractor.label());
     out.push_str(",\n");
-    let _ = writeln!(out, "    \"signature_bits\": {},", tree.config.signature_bits);
+    let _ = writeln!(
+        out,
+        "    \"signature_bits\": {},",
+        tree.config.signature_bits
+    );
     let _ = writeln!(out, "    \"ppm_order\": {},", tree.config.ppm_order);
-    let _ = writeln!(out, "    \"ppm_max_states\": {},", tree.config.ppm_max_states);
+    let _ = writeln!(
+        out,
+        "    \"ppm_max_states\": {},",
+        tree.config.ppm_max_states
+    );
     let smoothing_str = match tree.config.smoothing {
         SmoothingStrategy::WittenBell => "witten-bell",
         SmoothingStrategy::EscapeBackoff => "escape-backoff",
@@ -380,7 +388,11 @@ pub fn serialize_tree_json(tree: &LineTree, external_map_file: Option<&str>) -> 
             }
             out.push_str("{\"word\": ");
             push_json_str(&mut out, &ws.word);
-            let _ = write!(out, ", \"freq\": {:.4}, \"lift\": {:.3}}}", ws.freq, ws.lift);
+            let _ = write!(
+                out,
+                ", \"freq\": {:.4}, \"lift\": {:.3}}}",
+                ws.freq, ws.lift
+            );
         }
         out.push_str("],\n");
 

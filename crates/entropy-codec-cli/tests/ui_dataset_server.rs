@@ -153,7 +153,11 @@ fn ui_server_embeds_studio_docs_and_serves_dataset_ranges() {
         let (st, body) = http_request(port, "GET /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert_eq!(st, 200);
         let health = String::from_utf8_lossy(&body);
-        assert!(health.contains("\"dataset_mounted\":true"), "health={}", health);
+        assert!(
+            health.contains("\"dataset_mounted\":true"),
+            "health={}",
+            health
+        );
 
         let (st, body) = http_request(port, "GET /api/dataset HTTP/1.1\r\nHost: localhost\r\n\r\n");
         assert_eq!(st, 200);

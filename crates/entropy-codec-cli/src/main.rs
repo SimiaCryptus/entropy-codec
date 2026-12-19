@@ -260,7 +260,7 @@ fn resolve_shebang_decode_args(path: &str, raw: &[u8]) -> Option<(Vec<String>, u
                         .parent()
                         .filter(|p| !p.as_os_str().is_empty())
                         .unwrap_or_else(|| std::path::Path::new("."));
-                    let alias_dir_str = alias_dir.to_string_lossy();
+                    let alias_dir_str = alias_dir.to_string_lossy().replace('\\', "/");
                     for line in wrapper_text.lines() {
                         let trimmed = line.trim();
                         if trimmed.starts_with('#') || trimmed.is_empty() {
