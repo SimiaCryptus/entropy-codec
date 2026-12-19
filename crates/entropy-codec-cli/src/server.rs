@@ -372,7 +372,9 @@ fn handle_connection(
         ("GET", p) if p == "/library" || p.starts_with("/library/") => {
             serve_static_dir(&mut stream, p, "/library", "library")
         }
-        ("GET" | "HEAD", p) => serve_ui_asset(&mut stream, &mount, p, range_header.as_deref(), is_head),
+        ("GET" | "HEAD", p) => {
+            serve_ui_asset(&mut stream, &mount, p, range_header.as_deref(), is_head)
+        }
         _ => write_response(&mut stream, 404, "text/plain", b"Not Found", &[]),
     }
 }

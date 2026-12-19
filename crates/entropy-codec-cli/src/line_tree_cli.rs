@@ -200,13 +200,16 @@ fn is_generated_artifact(name: &str) -> bool {
 }
 
 /// Resolves one or more file/directory inputs into a sorted list of regular source files.
-fn resolve_input_files(inputs: &[String], ext_filter: Option<&str>) -> Result<Vec<PathBuf>, String> {
+fn resolve_input_files(
+    inputs: &[String],
+    ext_filter: Option<&str>,
+) -> Result<Vec<PathBuf>, String> {
     let mut out = Vec::new();
     let ext_clean = ext_filter.map(|e| e.trim_start_matches('.').to_ascii_lowercase());
     for raw in inputs {
         let p = PathBuf::from(raw);
-        let meta = fs::metadata(&p)
-            .map_err(|e| format!("failed to access input '{}': {}", raw, e))?;
+        let meta =
+            fs::metadata(&p).map_err(|e| format!("failed to access input '{}': {}", raw, e))?;
         if meta.is_dir() {
             let mut dir_files = Vec::new();
             let rd = fs::read_dir(&p)
@@ -318,9 +321,8 @@ fn cmd_index(args: &[String]) -> Result<(), String> {
     let out = out_path.unwrap_or_else(|| format!("{}.ltidx", default_stem_for_inputs(&inputs)));
 
     let t0 = Instant::now();
-    let (header, entries) =
-        build_multi_index_file(&files, Path::new(&out), b'\n', u32_offsets)
-            .map_err(|e| format!("failed to build index '{}': {}", out, e))?;
+    let (header, entries) = build_multi_index_file(&files, Path::new(&out), b'\n', u32_offsets)
+        .map_err(|e| format!("failed to build index '{}': {}", out, e))?;
     let dt = t0.elapsed().as_secs_f64();
     eprintln!(
         "Indexed {} lines across {} file(s) ({} bytes, fp={:016x}, stride={}B) -> {} in {:.2}s",
@@ -788,8 +790,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 
     // Optionally save all leaf .ecdc codecs + leaf_codecs.json manifest.
     if let Some(ref ldir) = leaf_models_dir {
-        fs::create_dir_all(ldir)
-            .map_err(|e| format!("failed to create leaf models dir '{}': {}", ldir.display(), e))?;
+        fs::create_dir_all(ldir).map_err(|e| {
+            format!(
+                "failed to create leaf models dir '{}': {}",
+                ldir.display(),
+                e
+            )
+        })?;
         let dir_label = ldir
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
@@ -924,8 +931,7 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             &tree.leaf_order,
             Some(&tree.leaf_bpb),
         );
-        fs::write(&mpath, &map_bytes)
-            .map_err(|e| format!("failed to write '{}': {}", mpath, e))?;
+        fs::write(&mpath, &map_bytes).map_err(|e| format!("failed to write '{}': {}", mpath, e))?;
         Some(
             Path::new(&mpath)
                 .file_name()
@@ -993,9 +999,7 @@ fn find_json_field<'a>(s: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn parse_u64_prefix(s: &str) -> Option<u64> {
-    let end = s
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(s.len());
+    let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
     s[..end].parse().ok()
 }
 
@@ -1181,7 +1185,8 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     }
 
     let path = tree_path.ok_or_else(|| "missing <tree.ltree.json>".to_string())?;
-    let json = fs::read_to_string(&path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
+    let json =
+        fs::read_to_string(&path).map_err(|e| format!("failed to read '{}': {}", path, e))?;
     let meta = parse_tree_meta(&json)?;
 
     println!(
@@ -1442,9 +1447,7 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
                 out_dir = Some(PathBuf::from(next_arg(args, &mut i, "-o")?))
             }
             "--name" => name = Some(next_arg(args, &mut i, "--name")?.to_string()),
-            "--description" => {
-                description = next_arg(args, &mut i, "--description")?.to_string()
-            }
+            "--description" => description = next_arg(args, &mut i, "--description")?.to_string(),
             "--leaf-ext" => {
                 leaf_ext = next_arg(args, &mut i, "--leaf-ext")?
                     .trim_start_matches('.')
@@ -1523,8 +1526,14 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
 
     let manifest_map: Option<String> = if let Some(ref mp) = resolved_map_path {
         let dest = export_dir.join("tree.ltmap");
-        fs::copy(mp, &dest)
-            .map_err(|e| format!("failed to copy '{}' -> '{}': {}", mp.display(), dest.display(), e))?;
+        fs::copy(mp, &dest).map_err(|e| {
+            format!(
+                "failed to copy '{}' -> '{}': {}",
+                mp.display(),
+                dest.display(),
+                e
+            )
+        })?;
         Some(String::from("tree.ltmap"))
     } else {
         None
@@ -1650,8 +1659,14 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
                 continue;
             };
             let dest = emb_dir.join(fname);
-            fs::copy(ep, &dest)
-                .map_err(|e| format!("failed to copy '{}' -> '{}': {}", ep.display(), dest.display(), e))?;
+            fs::copy(ep, &dest).map_err(|e| {
+                format!(
+                    "failed to copy '{}' -> '{}': {}",
+                    ep.display(),
+                    dest.display(),
+                    e
+                )
+            })?;
             let stem = ep
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -1713,7 +1728,10 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
     mf.push_str("{\n");
     mf.push_str("  \"format\": \"ecdc-line-tree-export\",\n");
     mf.push_str("  \"version\": 1,\n");
-    mf.push_str(&format!("  \"name\": {},\n", json_escape_str(&dataset_name)));
+    mf.push_str(&format!(
+        "  \"name\": {},\n",
+        json_escape_str(&dataset_name)
+    ));
     mf.push_str(&format!(
         "  \"description\": {},\n",
         json_escape_str(&description)
@@ -1724,7 +1742,10 @@ fn cmd_export(args: &[String]) -> Result<(), String> {
         None => mf.push_str("  \"map\": null,\n"),
     }
     mf.push_str("  \"leaves_dir\": \"leaves\",\n");
-    mf.push_str(&format!("  \"leaf_ext\": {},\n", json_escape_str(&leaf_ext)));
+    mf.push_str(&format!(
+        "  \"leaf_ext\": {},\n",
+        json_escape_str(&leaf_ext)
+    ));
     mf.push_str(&format!("  \"total_records\": {},\n", meta.line_count));
     mf.push_str(&format!("  \"leaf_count\": {},\n", exported_leaves.len()));
     match max_leaf_lines {
@@ -1868,8 +1889,14 @@ fn write_one_collection(
         let fname = format!("node-{}.ecdc", node.id);
         let target = models_dir_abs.join(&fname);
         let link = col_dir.join(&fname);
-        create_codec_link(&target, &link)
-            .map_err(|e| format!("failed to link '{}' -> '{}': {}", link.display(), target.display(), e))?;
+        create_codec_link(&target, &link).map_err(|e| {
+            format!(
+                "failed to link '{}' -> '{}': {}",
+                link.display(),
+                target.display(),
+                e
+            )
+        })?;
 
         let h = *heights.get(&node.id).unwrap_or(&0);
         let words_json: Vec<String> = node
@@ -1897,8 +1924,13 @@ fn write_one_collection(
         manifest.push('\n');
     }
     manifest.push_str("]\n");
-    fs::write(col_dir.join("codecs.json"), manifest.as_bytes())
-        .map_err(|e| format!("failed to write codecs.json in '{}': {}", col_dir.display(), e))?;
+    fs::write(col_dir.join("codecs.json"), manifest.as_bytes()).map_err(|e| {
+        format!(
+            "failed to write codecs.json in '{}': {}",
+            col_dir.display(),
+            e
+        )
+    })?;
     Ok(())
 }
 
@@ -2257,12 +2289,7 @@ struct NodeProbeResult {
     linear_macro_f1: f64,
 }
 
-fn preprocess_probe_matrix(
-    raw: &[f32],
-    n: usize,
-    d: usize,
-    mode: ProbePreprocess,
-) -> Vec<f64> {
+fn preprocess_probe_matrix(raw: &[f32], n: usize, d: usize, mode: ProbePreprocess) -> Vec<f64> {
     let mut x = vec![0.0f64; n * d];
     for i in 0..n * d {
         x[i] = raw[i] as f64;
@@ -2695,15 +2722,20 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
         d,
         results.len()
     );
-    println!(
-        "  Tree:       {}\n  Embeddings: {}\n",
-        tf, ef
-    );
+    println!("  Tree:       {}\n  Embeddings: {}\n", tf, ef);
 
     if verbose {
         println!(
             "{:<8} {:<6} {:<8} {:<8} {:<9} {:<9} {:<9} {:<9} {:<8}",
-            "Node", "Depth", "Lines", "Sampled", "Baseline", "Centroid", "Linear", "Macro-F1", "Lift"
+            "Node",
+            "Depth",
+            "Lines",
+            "Sampled",
+            "Baseline",
+            "Centroid",
+            "Linear",
+            "Macro-F1",
+            "Lift"
         );
         for r in &results {
             println!(
@@ -2771,8 +2803,7 @@ fn cmd_probe(args: &[String]) -> Result<(), String> {
         );
     }
 
-    let unweighted_lin =
-        results.iter().map(|r| r.linear_acc).sum::<f64>() / (results.len() as f64);
+    let unweighted_lin = results.iter().map(|r| r.linear_acc).sum::<f64>() / (results.len() as f64);
     let unweighted_cent =
         results.iter().map(|r| r.centroid_acc).sum::<f64>() / (results.len() as f64);
     let unweighted_maj =
@@ -2815,9 +2846,7 @@ fn cmd_serve(args: &[String]) -> Result<(), String> {
             "--source-dir" => {
                 cfg.source_dir = Some(PathBuf::from(next_arg(args, &mut i, "--source-dir")?))
             }
-            "--web-dir" => {
-                cfg.web_dir = Some(PathBuf::from(next_arg(args, &mut i, "--web-dir")?))
-            }
+            "--web-dir" => cfg.web_dir = Some(PathBuf::from(next_arg(args, &mut i, "--web-dir")?)),
             "--host" => cfg.host = next_arg(args, &mut i, "--host")?.to_string(),
             "--port" => {
                 cfg.port = next_arg(args, &mut i, "--port")?

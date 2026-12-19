@@ -218,7 +218,10 @@ fn cli_line_tree_directory_and_multi_file_roundtrip() {
     assert!(models_dir.join("node-0.ecdc").exists());
     assert!(collections_dir.join("leaves").join("codecs.json").exists());
     assert!(collections_dir.join("depth-1").join("codecs.json").exists());
-    assert!(collections_dir.join("above-leaf-1").join("codecs.json").exists());
+    assert!(collections_dir
+        .join("above-leaf-1")
+        .join("codecs.json")
+        .exists());
     assert!(emb_ltemb.exists());
 
     // Standalone `embed` subcommand directly from a symlinked basis collection (--codec-dir)

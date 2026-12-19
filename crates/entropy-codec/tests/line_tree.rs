@@ -9,7 +9,12 @@ fn make_synthetic_3regime_jsonl(per_regime: usize) -> (Vec<u8>, Vec<usize>) {
     let mut data = Vec::new();
     let mut labels = Vec::new();
     let mut rng = Rng64::new(12345);
-    let paths = ["/api/v1/users", "/api/v1/orders", "/api/v1/items", "/healthz"];
+    let paths = [
+        "/api/v1/users",
+        "/api/v1/orders",
+        "/api/v1/items",
+        "/healthz",
+    ];
     let tables = ["users", "orders", "invoices", "sessions"];
     let hosts = ["web-01", "web-02", "worker-03", "db-01"];
 
@@ -154,8 +159,13 @@ fn build_line_tree_recovers_3_regimes_and_valid_euler_tour() {
         ..LineTreeConfig::default()
     };
 
-    let tree = build_line_tree(&src, "synthetic.jsonl", Some("synthetic.ltidx".into()), &cfg)
-        .expect("build_line_tree");
+    let tree = build_line_tree(
+        &src,
+        "synthetic.jsonl",
+        Some("synthetic.ltidx".into()),
+        &cfg,
+    )
+    .expect("build_line_tree");
 
     assert!(
         tree.leaf_count() >= 3,
@@ -184,7 +194,11 @@ fn build_line_tree_recovers_3_regimes_and_valid_euler_tour() {
         purity_hits += *counts.iter().max().unwrap();
     }
     let purity = (purity_hits as f64) / (labels.len() as f64);
-    assert!(purity >= 0.95, "expected leaf purity >= 0.95, got {:.3}", purity);
+    assert!(
+        purity >= 0.95,
+        "expected leaf purity >= 0.95, got {:.3}",
+        purity
+    );
 
     // Verify JSON serialization and .ltmap round-trip.
     let json = serialize_tree_json(&tree, None);
