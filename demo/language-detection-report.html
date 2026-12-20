@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Language Detection via Entropy Histograms — entropy-codec Research Report</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     :root {
       --bg: #0b0f17;
@@ -447,7 +448,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-1" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -467,30 +468,30 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">59</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="71.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 3 tokens (1.8%)</title></rect>
+  <rect x="71.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad-1)"><title>2 bits: 3 tokens (1.8%)</title></rect>
   <text x="91.60" y="253.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="91.60" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="126.93" y="66.78" width="39.74" height="201.22" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 56 tokens (33.1%)</title></rect>
+  <rect x="126.93" y="66.78" width="39.74" height="201.22" rx="3" fill="url(#ecdcBarGrad-1)"><title>3 bits: 56 tokens (33.1%)</title></rect>
   <text x="146.80" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">56</text>
   <text x="146.80" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="182.13" y="56.00" width="39.74" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 59 tokens (34.9%)</title></rect>
+  <rect x="182.13" y="56.00" width="39.74" height="212.00" rx="3" fill="url(#ecdcBarGrad-1)"><title>4 bits: 59 tokens (34.9%)</title></rect>
   <text x="202.00" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">59</text>
   <text x="202.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="237.33" y="160.20" width="39.74" height="107.80" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 30 tokens (17.8%)</title></rect>
+  <rect x="237.33" y="160.20" width="39.74" height="107.80" rx="3" fill="url(#ecdcBarGrad-1)"><title>5 bits: 30 tokens (17.8%)</title></rect>
   <text x="257.20" y="156.20" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">30</text>
   <text x="257.20" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="292.53" y="210.51" width="39.74" height="57.49" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 16 tokens (9.5%)</title></rect>
+  <rect x="292.53" y="210.51" width="39.74" height="57.49" rx="3" fill="url(#ecdcBarGrad-1)"><title>6 bits: 16 tokens (9.5%)</title></rect>
   <text x="312.40" y="206.51" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">16</text>
   <text x="312.40" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="347.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 3 tokens (1.8%)</title></rect>
+  <rect x="347.73" y="257.22" width="39.74" height="10.78" rx="3" fill="url(#ecdcBarGrad-1)"><title>7 bits: 3 tokens (1.8%)</title></rect>
   <text x="367.60" y="253.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="367.60" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
   <text x="422.80" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="458.13" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="458.13" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad-1)"><title>9 bits: 1 tokens (0.6%)</title></rect>
   <text x="478.00" y="260.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="478.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
   <text x="533.20" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
-  <rect x="568.53" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad)"><title>11 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="568.53" y="264.41" width="39.74" height="3.59" rx="3" fill="url(#ecdcBarGrad-1)"><title>11 bits: 1 tokens (0.6%)</title></rect>
   <text x="588.40" y="260.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="588.40" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
@@ -509,7 +510,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-2" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -529,31 +530,31 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">63</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="72.59" y="257.90" width="44.16" height="10.10" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 3 tokens (1.8%)</title></rect>
+  <rect x="72.59" y="257.90" width="44.16" height="10.10" rx="3" fill="url(#ecdcBarGrad-2)"><title>2 bits: 3 tokens (1.8%)</title></rect>
   <text x="94.67" y="253.90" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="94.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="133.92" y="93.02" width="44.16" height="174.98" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 52 tokens (30.8%)</title></rect>
+  <rect x="133.92" y="93.02" width="44.16" height="174.98" rx="3" fill="url(#ecdcBarGrad-2)"><title>3 bits: 52 tokens (30.8%)</title></rect>
   <text x="156.00" y="89.02" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">52</text>
   <text x="156.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="195.25" y="56.00" width="44.16" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 63 tokens (37.3%)</title></rect>
+  <rect x="195.25" y="56.00" width="44.16" height="212.00" rx="3" fill="url(#ecdcBarGrad-2)"><title>4 bits: 63 tokens (37.3%)</title></rect>
   <text x="217.33" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">63</text>
   <text x="217.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="256.59" y="170.41" width="44.16" height="97.59" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 29 tokens (17.2%)</title></rect>
+  <rect x="256.59" y="170.41" width="44.16" height="97.59" rx="3" fill="url(#ecdcBarGrad-2)"><title>5 bits: 29 tokens (17.2%)</title></rect>
   <text x="278.67" y="166.41" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">29</text>
   <text x="278.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="317.92" y="207.43" width="44.16" height="60.57" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 18 tokens (10.7%)</title></rect>
+  <rect x="317.92" y="207.43" width="44.16" height="60.57" rx="3" fill="url(#ecdcBarGrad-2)"><title>6 bits: 18 tokens (10.7%)</title></rect>
   <text x="340.00" y="203.43" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">18</text>
   <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="379.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="379.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad-2)"><title>7 bits: 1 tokens (0.6%)</title></rect>
   <text x="401.33" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="401.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
-  <rect x="440.59" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="440.59" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad-2)"><title>8 bits: 1 tokens (0.6%)</title></rect>
   <text x="462.67" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="462.67" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="501.92" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="501.92" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad-2)"><title>9 bits: 1 tokens (0.6%)</title></rect>
   <text x="524.00" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="524.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
-  <rect x="563.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="563.25" y="264.63" width="44.16" height="3.37" rx="3" fill="url(#ecdcBarGrad-2)"><title>10 bits: 1 tokens (0.6%)</title></rect>
   <text x="585.33" y="260.63" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="585.33" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
@@ -572,7 +573,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-3" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -592,28 +593,28 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">54</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="74.50" y="248.37" width="48.00" height="19.63" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 5 tokens (3.0%)</title></rect>
+  <rect x="74.50" y="248.37" width="48.00" height="19.63" rx="3" fill="url(#ecdcBarGrad-3)"><title>2 bits: 5 tokens (3.0%)</title></rect>
   <text x="98.50" y="244.37" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">5</text>
   <text x="98.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="143.50" y="99.19" width="48.00" height="168.81" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 43 tokens (25.4%)</title></rect>
+  <rect x="143.50" y="99.19" width="48.00" height="168.81" rx="3" fill="url(#ecdcBarGrad-3)"><title>3 bits: 43 tokens (25.4%)</title></rect>
   <text x="167.50" y="95.19" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">43</text>
   <text x="167.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="212.50" y="56.00" width="48.00" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 54 tokens (32.0%)</title></rect>
+  <rect x="212.50" y="56.00" width="48.00" height="212.00" rx="3" fill="url(#ecdcBarGrad-3)"><title>4 bits: 54 tokens (32.0%)</title></rect>
   <text x="236.50" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">54</text>
   <text x="236.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="281.50" y="134.52" width="48.00" height="133.48" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 34 tokens (20.1%)</title></rect>
+  <rect x="281.50" y="134.52" width="48.00" height="133.48" rx="3" fill="url(#ecdcBarGrad-3)"><title>5 bits: 34 tokens (20.1%)</title></rect>
   <text x="305.50" y="130.52" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">34</text>
   <text x="305.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="350.50" y="169.85" width="48.00" height="98.15" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 25 tokens (14.8%)</title></rect>
+  <rect x="350.50" y="169.85" width="48.00" height="98.15" rx="3" fill="url(#ecdcBarGrad-3)"><title>6 bits: 25 tokens (14.8%)</title></rect>
   <text x="374.50" y="165.85" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">25</text>
   <text x="374.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="419.50" y="252.30" width="48.00" height="15.70" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.4%)</title></rect>
+  <rect x="419.50" y="252.30" width="48.00" height="15.70" rx="3" fill="url(#ecdcBarGrad-3)"><title>7 bits: 4 tokens (2.4%)</title></rect>
   <text x="443.50" y="248.30" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="443.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
-  <rect x="488.50" y="264.07" width="48.00" height="3.93" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="488.50" y="264.07" width="48.00" height="3.93" rx="3" fill="url(#ecdcBarGrad-3)"><title>8 bits: 1 tokens (0.6%)</title></rect>
   <text x="512.50" y="260.07" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="512.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="557.50" y="256.22" width="48.00" height="11.78" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 3 tokens (1.8%)</title></rect>
+  <rect x="557.50" y="256.22" width="48.00" height="11.78" rx="3" fill="url(#ecdcBarGrad-3)"><title>9 bits: 3 tokens (1.8%)</title></rect>
   <text x="581.50" y="252.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="581.50" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
@@ -639,7 +640,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-4" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -659,33 +660,33 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">55</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="71.03" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 21 tokens (13.4%)</title></rect>
+  <rect x="71.03" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad-4)"><title>2 bits: 21 tokens (13.4%)</title></rect>
   <text x="89.09" y="183.05" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">21</text>
   <text x="89.09" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="121.21" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 55 tokens (35.0%)</title></rect>
+  <rect x="121.21" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad-4)"><title>3 bits: 55 tokens (35.0%)</title></rect>
   <text x="139.27" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">55</text>
   <text x="139.27" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="171.39" y="98.40" width="36.13" height="169.60" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 44 tokens (28.0%)</title></rect>
+  <rect x="171.39" y="98.40" width="36.13" height="169.60" rx="3" fill="url(#ecdcBarGrad-4)"><title>4 bits: 44 tokens (28.0%)</title></rect>
   <text x="189.45" y="94.40" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">44</text>
   <text x="189.45" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="221.57" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 21 tokens (13.4%)</title></rect>
+  <rect x="221.57" y="187.05" width="36.13" height="80.95" rx="3" fill="url(#ecdcBarGrad-4)"><title>5 bits: 21 tokens (13.4%)</title></rect>
   <text x="239.64" y="183.05" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">21</text>
   <text x="239.64" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="271.75" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 4 tokens (2.5%)</title></rect>
+  <rect x="271.75" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad-4)"><title>6 bits: 4 tokens (2.5%)</title></rect>
   <text x="289.82" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="289.82" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="321.93" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.5%)</title></rect>
+  <rect x="321.93" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad-4)"><title>7 bits: 4 tokens (2.5%)</title></rect>
   <text x="340.00" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
-  <rect x="372.12" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="372.12" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad-4)"><title>8 bits: 2 tokens (1.3%)</title></rect>
   <text x="390.18" y="256.29" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="390.18" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="422.30" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 4 tokens (2.5%)</title></rect>
+  <rect x="422.30" y="252.58" width="36.13" height="15.42" rx="3" fill="url(#ecdcBarGrad-4)"><title>9 bits: 4 tokens (2.5%)</title></rect>
   <text x="440.36" y="248.58" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="440.36" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
   <text x="490.55" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
   <text x="540.73" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
-  <rect x="572.84" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="572.84" y="260.29" width="36.13" height="7.71" rx="3" fill="url(#ecdcBarGrad-4)"><title>12 bits: 2 tokens (1.3%)</title></rect>
   <text x="590.91" y="256.29" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="590.91" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
@@ -704,7 +705,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-5" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -724,37 +725,37 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">68</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="71.03" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="71.03" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad-5)"><title>2 bits: 2 tokens (1.3%)</title></rect>
   <text x="89.09" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="89.09" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="121.21" y="124.59" width="36.13" height="143.41" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 46 tokens (29.3%)</title></rect>
+  <rect x="121.21" y="124.59" width="36.13" height="143.41" rx="3" fill="url(#ecdcBarGrad-5)"><title>3 bits: 46 tokens (29.3%)</title></rect>
   <text x="139.27" y="120.59" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">46</text>
   <text x="139.27" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="171.39" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 68 tokens (43.3%)</title></rect>
+  <rect x="171.39" y="56.00" width="36.13" height="212.00" rx="3" fill="url(#ecdcBarGrad-5)"><title>4 bits: 68 tokens (43.3%)</title></rect>
   <text x="189.45" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">68</text>
   <text x="189.45" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="221.57" y="218.12" width="36.13" height="49.88" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 16 tokens (10.2%)</title></rect>
+  <rect x="221.57" y="218.12" width="36.13" height="49.88" rx="3" fill="url(#ecdcBarGrad-5)"><title>5 bits: 16 tokens (10.2%)</title></rect>
   <text x="239.64" y="214.12" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">16</text>
   <text x="239.64" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="271.75" y="230.59" width="36.13" height="37.41" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 12 tokens (7.6%)</title></rect>
+  <rect x="271.75" y="230.59" width="36.13" height="37.41" rx="3" fill="url(#ecdcBarGrad-5)"><title>6 bits: 12 tokens (7.6%)</title></rect>
   <text x="289.82" y="226.59" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">12</text>
   <text x="289.82" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="321.93" y="255.53" width="36.13" height="12.47" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 4 tokens (2.5%)</title></rect>
+  <rect x="321.93" y="255.53" width="36.13" height="12.47" rx="3" fill="url(#ecdcBarGrad-5)"><title>7 bits: 4 tokens (2.5%)</title></rect>
   <text x="340.00" y="251.53" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
-  <rect x="372.12" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="372.12" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad-5)"><title>8 bits: 1 tokens (0.6%)</title></rect>
   <text x="390.18" y="260.88" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="390.18" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="422.30" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 1 tokens (0.6%)</title></rect>
+  <rect x="422.30" y="264.88" width="36.13" height="3.12" rx="3" fill="url(#ecdcBarGrad-5)"><title>9 bits: 1 tokens (0.6%)</title></rect>
   <text x="440.36" y="260.88" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">1</text>
   <text x="440.36" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
-  <rect x="472.48" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="472.48" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad-5)"><title>10 bits: 2 tokens (1.3%)</title></rect>
   <text x="490.55" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="490.55" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
-  <rect x="522.66" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad)"><title>11 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="522.66" y="261.76" width="36.13" height="6.24" rx="3" fill="url(#ecdcBarGrad-5)"><title>11 bits: 2 tokens (1.3%)</title></rect>
   <text x="540.73" y="257.76" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="540.73" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
-  <rect x="572.84" y="258.65" width="36.13" height="9.35" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 3 tokens (1.9%)</title></rect>
+  <rect x="572.84" y="258.65" width="36.13" height="9.35" rx="3" fill="url(#ecdcBarGrad-5)"><title>12 bits: 3 tokens (1.9%)</title></rect>
   <text x="590.91" y="254.65" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="590.91" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>
@@ -773,7 +774,7 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
               </div>
               <div class="svg-frame"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img" aria-label="Encoded token bit-length histogram">
   <defs>
-    <linearGradient id="ecdcBarGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="ecdcBarGrad-6" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38bdf8"/>
       <stop offset="100%" stop-color="#818cf8"/>
     </linearGradient>
@@ -793,39 +794,39 @@ cat sample.txt | ecdc encode --codec model_en_arith_k2.ecdc --histogram svg -o h
   <text x="56" y="59" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">65</text>
   <line x1="64" y1="56" x2="64" y2="268" stroke="#334155" stroke-width="1.2"/>
   <line x1="64" y1="268" x2="616" y2="268" stroke="#334155" stroke-width="1.2"/>
-  <rect x="69.94" y="241.91" width="30.57" height="26.09" rx="3" fill="url(#ecdcBarGrad)"><title>2 bits: 8 tokens (5.1%)</title></rect>
+  <rect x="69.94" y="241.91" width="30.57" height="26.09" rx="3" fill="url(#ecdcBarGrad-6)"><title>2 bits: 8 tokens (5.1%)</title></rect>
   <text x="85.23" y="237.91" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">8</text>
   <text x="85.23" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">2</text>
-  <rect x="112.41" y="137.54" width="30.57" height="130.46" rx="3" fill="url(#ecdcBarGrad)"><title>3 bits: 40 tokens (25.5%)</title></rect>
+  <rect x="112.41" y="137.54" width="30.57" height="130.46" rx="3" fill="url(#ecdcBarGrad-6)"><title>3 bits: 40 tokens (25.5%)</title></rect>
   <text x="127.69" y="133.54" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">40</text>
   <text x="127.69" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">3</text>
-  <rect x="154.87" y="56.00" width="30.57" height="212.00" rx="3" fill="url(#ecdcBarGrad)"><title>4 bits: 65 tokens (41.4%)</title></rect>
+  <rect x="154.87" y="56.00" width="30.57" height="212.00" rx="3" fill="url(#ecdcBarGrad-6)"><title>4 bits: 65 tokens (41.4%)</title></rect>
   <text x="170.15" y="66.00" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">65</text>
   <text x="170.15" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">4</text>
-  <rect x="197.33" y="196.25" width="30.57" height="71.75" rx="3" fill="url(#ecdcBarGrad)"><title>5 bits: 22 tokens (14.0%)</title></rect>
+  <rect x="197.33" y="196.25" width="30.57" height="71.75" rx="3" fill="url(#ecdcBarGrad-6)"><title>5 bits: 22 tokens (14.0%)</title></rect>
   <text x="212.62" y="192.25" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">22</text>
   <text x="212.62" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">5</text>
-  <rect x="239.79" y="245.17" width="30.57" height="22.83" rx="3" fill="url(#ecdcBarGrad)"><title>6 bits: 7 tokens (4.5%)</title></rect>
+  <rect x="239.79" y="245.17" width="30.57" height="22.83" rx="3" fill="url(#ecdcBarGrad-6)"><title>6 bits: 7 tokens (4.5%)</title></rect>
   <text x="255.08" y="241.17" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">7</text>
   <text x="255.08" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">6</text>
-  <rect x="282.25" y="258.22" width="30.57" height="9.78" rx="3" fill="url(#ecdcBarGrad)"><title>7 bits: 3 tokens (1.9%)</title></rect>
+  <rect x="282.25" y="258.22" width="30.57" height="9.78" rx="3" fill="url(#ecdcBarGrad-6)"><title>7 bits: 3 tokens (1.9%)</title></rect>
   <text x="297.54" y="254.22" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">3</text>
   <text x="297.54" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">7</text>
-  <rect x="324.71" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>8 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="324.71" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad-6)"><title>8 bits: 2 tokens (1.3%)</title></rect>
   <text x="340.00" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="340.00" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">8</text>
-  <rect x="367.18" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>9 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="367.18" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad-6)"><title>9 bits: 2 tokens (1.3%)</title></rect>
   <text x="382.46" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="382.46" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">9</text>
-  <rect x="409.64" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>10 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="409.64" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad-6)"><title>10 bits: 2 tokens (1.3%)</title></rect>
   <text x="424.92" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="424.92" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">10</text>
   <text x="467.38" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">11</text>
-  <rect x="494.56" y="254.95" width="30.57" height="13.05" rx="3" fill="url(#ecdcBarGrad)"><title>12 bits: 4 tokens (2.5%)</title></rect>
+  <rect x="494.56" y="254.95" width="30.57" height="13.05" rx="3" fill="url(#ecdcBarGrad-6)"><title>12 bits: 4 tokens (2.5%)</title></rect>
   <text x="509.85" y="250.95" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">4</text>
   <text x="509.85" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">12</text>
   <text x="552.31" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">13</text>
-  <rect x="579.48" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad)"><title>14 bits: 2 tokens (1.3%)</title></rect>
+  <rect x="579.48" y="261.48" width="30.57" height="6.52" rx="3" fill="url(#ecdcBarGrad-6)"><title>14 bits: 2 tokens (1.3%)</title></rect>
   <text x="594.77" y="257.48" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="10">2</text>
   <text x="594.77" y="284" text-anchor="middle" fill="#8b9bb4" font-family="ui-monospace,monospace" font-size="10">14</text>
   <text x="340" y="308" text-anchor="middle" fill="#8b9bb4" font-family="system-ui,-apple-system,sans-serif" font-size="11">Encoded Token Bit Length (bits)</text>

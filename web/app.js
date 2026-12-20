@@ -500,7 +500,8 @@ function syncDatasetChrome() {
   const nounSing = wiki ? 'Article' : 'Record';
   const nounPlur = wiki ? 'Articles' : 'Records';
 
-  document.title = state.wikiSource ? `ecdc — ${label}` : 'ecdc — Entropy Codec Studio';
+  const isPathLike = !label || label.startsWith('./') || label.startsWith('/');
+  document.title = state.wikiSource && !isPathLike ? `ecdc — ${label}` : 'ecdc — Entropy Codec Studio';
   if ($('nav-ws-article')) $('nav-ws-article').textContent = nounSing;
   if ($('exp-tab-records')) $('exp-tab-records').textContent = nounPlur;
   if ($('emb-scope-all-opt')) {
