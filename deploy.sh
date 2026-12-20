@@ -19,7 +19,9 @@
 #   WIKI_UPLOAD_JOBS (default: 12 parallel aws s3 sync workers for exploded articles)
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")"
+export AWS_PAGER=""
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT_DIR"
 
 BUCKET="${BUCKET:-ecdc.cognotik.com}"
 DISTRIBUTION_ID="${DISTRIBUTION_ID:-}"
@@ -51,6 +53,7 @@ trap cleanup EXIT
 
 for arg in "$@"; do
   case "$arg" in
+    --no-recurse) ;; # leaf repo; accepted for uniform invocation
     --infra) RUN_INFRA=1 ;;
     --build-library) BUILD_LIBRARY=1 ;;
     --build-wiki-tree) BUILD_WIKI_TREE=1 ;;
@@ -564,6 +567,7 @@ sync_wiki_tree_dir() {
 
 main() {
   preflight
+  ./fixup.sh --no-recurse
   check
   build
   build_library
