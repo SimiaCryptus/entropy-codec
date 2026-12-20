@@ -1,65 +1,107 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-default-theme="system">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 1: Unsupervised Wikipedia Entropy Tree</title>
-  <meta name="demo-duration" content="66.2s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="5" />
-  <meta name="demo-timeline" content="timeline.json" />
-  <link rel="stylesheet" href="../../demo.css" />
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../index.html">Demo Series</a></nav>
-        
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 1: Unsupervised Wikipedia Entropy Tree</title>
+    <meta name="demo-duration" content="66.2s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="5" />
+    <meta name="demo-timeline" content="timeline.json" />
+    <link rel="stylesheet" href="../../demo.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs"><a href="../index.html">Demo Series</a></nav>
+        </div>
+        <h1>Episode 1: Unsupervised Wikipedia Entropy Tree</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-18T17:19:27.990Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 5</li>
+          <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (66.2s, 5 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 1: Unsupervised Wikipedia Entropy Tree</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-18T17:19:27.990Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 5</li>
-        <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (66.2s, 5 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Wikipedia Entropy Tree &amp; Icicle Explorer <span class="status-badge passed">PASS</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Wikipedia Entropy Tree &amp; Icicle Explorer
+          <span class="status-badge passed">PASS</span>
+        </h2>
         <figure class="screenshot-card">
-          <figcaption>Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.</figcaption>
-          <img src="screenshots/01-01-studio-root.webp" alt="Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer." loading="lazy" />
+          <figcaption>
+            Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer.
+          </figcaption>
+          <img
+            src="screenshots/01-01-studio-root.webp"
+            alt="Unified Studio loaded with the Wikipedia Entropy Tree sidebar and Explorer."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Selected cluster showing discriminative word chips, stats, and member articles.</figcaption>
-          <img src="screenshots/02-02-cluster-selected.webp" alt="Selected cluster showing discriminative word chips, stats, and member articles." loading="lazy" />
+          <figcaption>
+            Selected cluster showing discriminative word chips, stats, and member articles.
+          </figcaption>
+          <img
+            src="screenshots/02-02-cluster-selected.webp"
+            alt="Selected cluster showing discriminative word chips, stats, and member articles."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Interactive Icicle partition chart sized by byte volume and colored by BPB.</figcaption>
-          <img src="screenshots/03-03-icicle-view.webp" alt="Interactive Icicle partition chart sized by byte volume and colored by BPB." loading="lazy" />
+          <figcaption>
+            Interactive Icicle partition chart sized by byte volume and colored by BPB.
+          </figcaption>
+          <img
+            src="screenshots/03-03-icicle-view.webp"
+            alt="Interactive Icicle partition chart sized by byte volume and colored by BPB."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Inspecting highest-BPB outlier articles inside the selected cluster.</figcaption>
-          <img src="screenshots/04-04-outliers.webp" alt="Inspecting highest-BPB outlier articles inside the selected cluster." loading="lazy" />
+          <figcaption>
+            Inspecting highest-BPB outlier articles inside the selected cluster.
+          </figcaption>
+          <img
+            src="screenshots/04-04-outliers.webp"
+            alt="Inspecting highest-BPB outlier articles inside the selected cluster."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Global article search showing matching Wikipedia titles with their leaf cluster badges.</figcaption>
-          <img src="screenshots/05-05-search-cluster-badge.webp" alt="Global article search showing matching Wikipedia titles with their leaf cluster badges." loading="lazy" />
+          <figcaption>
+            Global article search showing matching Wikipedia titles with their leaf cluster badges.
+          </figcaption>
+          <img
+            src="screenshots/05-05-search-cluster-badge.webp"
+            alt="Global article search showing matching Wikipedia titles with their leaf cluster badges."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>entropy-codec</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>entropy-codec</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

@@ -16,6 +16,7 @@ Most digital encodings—fixed-width bytes, UTF-8, variable-length integers, and
 ## 2. Core Mathematical & Design Concepts
 
 ### 2.1 Generalized Prefix-Free Code Mapping
+
 A codec is modeled as a bi-directional mapping between two prefix-free representations over a shared symbol space $\Sigma$ (with an optional explicit `EOS` symbol):
 
 ```
@@ -32,6 +33,7 @@ Output Bitstream (Target Prefix Code B)
 - **Direct transcoding**: Both $A$ and $B$ are prefix-free codes (e.g., UTF-8 $\leftrightarrow$ Markov-Huffman, or BPE token stream $\leftrightarrow$ sort-preserving Markov code). For small alphabets, adjacent decode/encode steps can be fused into direct lookup tables.
 
 ### 2.2 $n$-Gram Markov State Machine
+
 - **Order-0 ($n = 1$)**: A single static prefix-free code tree.
 - **Order-$k$ ($n = k + 1$)**: A finite automaton of context states (trie of suffix contexts up to length $k$), where each state owns a prefix-free code tree over $\Sigma$ and transitions to the next context state on each symbol.
 - **State Pruning & Smoothing**:
@@ -41,17 +43,20 @@ Output Bitstream (Target Prefix Code B)
     2. **Smoothed full distributions** (Laplace / Witten-Bell / interpolated Kneser-Ney): required when strict **sort-preservation** is enabled without interval-splitting escapes.
 
 ### 2.3 Sort-Preserving Prefix Codes
+
 When sort-preservation is enabled, the codec guarantees:
 
 $$x <_{\text{lex}} y \iff \text{encode}(x) <_{\text{lex}} \text{encode}(y)$$
 
 This holds across **both order-0 and order-$k$ Markov models**:
+
 - Suppose $x$ and $y$ share a common prefix $p$ and first differ at index $j$ with $x_j < y_j$ (treating `EOS` as strictly less than all symbols).
 - Because $x$ and $y$ share prefix $p$, they arrive at the **exact same Markov state** $c_j$.
 - If every state's code tree $T(c_j)$ is an **alphabetic (order-preserving) prefix-free code**, then $\text{code}_{c_j}(x_j) <_{\text{lex}} \text{code}_{c_j}(y_j)$ and neither is a prefix of the other.
 - Therefore, the encoded bitstreams diverge at the first differing bit in the exact same order.
 
 **Algorithms to implement**:
+
 - **Gilbert-Moore** ($O(|\Sigma|)$): simple, near-optimal (within 2 bits of entropy), useful as a baseline and for fast compilation.
 - **Garsia-Wachs / Hu-Tucker** ($O(|\Sigma| \log |\Sigma|)$): optimal alphabetic binary prefix-free tree.
 - **Length-limited alphabetic codes**: cap maximum codeword length $L_{\max}$ (e.g., 16 bits) to guarantee fast table-driven decoding and bounded bit-buffer operations.
@@ -89,12 +94,14 @@ entropy-codec/
 ## 4. Module Design
 
 ### 4.1 Bitstream I/O & `no_std` Compatibility (`bits`)
+
 - The core `entropy-codec` crate is `#![no_std]` (using `core` + `alloc` for model training/compilation, with zero-allocation hot-path encode/decode over borrowed slices).
 - Optional `std` feature enables `std::io::Read`/`Write` streaming adapters, `std::error::Error`, and `std`-dependent tokenizer backends.
 - `BitWriter`: 64-bit shift accumulator (`buf: u64`, `bits: u32`), MSB-first (critical for lexicographical bit-order preservation in sort-preserving mode), flushing aligned 32/64-bit words to `&mut [u8]` or `alloc::vec::Vec<u8>`.
 - `BitReader`: 64-bit lookahead refill buffer supporting branchless `peek_bits(n)` and `consume_bits(n)` for single-lookup table decoding.
 
 ### 4.2 Alphabets & Source Codes (`alphabet`)
+
 Core trait decoupling tokenization/symbolization from modeling and coding:
 
 ```rust
@@ -108,6 +115,7 @@ pub trait PrefixCode {
 ```
 
 Built-in implementations:
+
 - `ByteCode`: 8-bit fixed-width bytes (`0..=255` + optional `EOS`).
 - `Utf8Code`: Unicode scalar values encoded as standard UTF-8 (naturally prefix-free and sort-preserving).
 - `VarIntCode` / `FixedWidthCode<const BITS: u8>`: for integer streams and LLM token IDs.
@@ -115,6 +123,7 @@ Built-in implementations:
 - `StaticPrefixCode`: arbitrary user-supplied prefix-free codebook.
 
 ### 4.3 $n$-Gram Markov Model (`model`)
+
 - `MarkovTrainer`: streaming ingestion of corpora (`&[u8]`, `&str`, or `Iterator<Item = Symbol>`).
 - Compact context trie storing `(context -> sparse/dense symbol counts)`.
 - Configurable parameters:
@@ -125,6 +134,7 @@ Built-in implementations:
 - Produces an immutable `MarkovModel` that can be inspected, analyzed, or compiled into a `Codec`.
 
 ### 4.4 Prefix-Free Code Compilers (`code`)
+
 - **Canonical Huffman**: standard Huffman + **Package-Merge** length-limiting ($L_{\max} \le 15$ or $16$) for deterministic, compact serialization (store only bit-lengths) and bounded decode tables.
 - **Sort-Preserving (Alphabetic) Codes**:
   - `GilbertMooreBuilder`: linear-time baseline.
@@ -133,7 +143,9 @@ Built-in implementations:
 - Common intermediate representation (`Codebook`): maps each symbol (or unseen interval) to `(codeword: u32, bit_len: u8)`.
 
 ### 4.5 Compiled Bi-Directional Codec (`codec`)
+
 Optimized for high-throughput encoding and decoding:
+
 - **Encoder representation**:
   - Dense fast path (e.g., byte alphabet): flat `Vec<EncodeEntry>` indexed by `state * alphabet_size + sym`, where `EncodeEntry { bits: u32, len: u8, next_state: u32 }` (8 bytes, cache-friendly).
   - Sparse / large-alphabet path (UTF-8, LLM tokens): sorted/perfect-hash table per state + escape/interval fallback.
@@ -147,11 +159,13 @@ Optimized for high-throughput encoding and decoding:
   - `Transcoder<SrcCode, DstCode>` for direct prefix-code-to-prefix-code mapping.
 
 ### 4.6 Binary Codec Format (`.ecdc`) (`format`)
+
 - Versioned header: magic (`ECDC`), format version, flags (`SORT_PRESERVING`, `HAS_EOS`, alphabet kind), order $k$, max code length, checksum (CRC32/BLAKE3).
 - Compact payload: state transition table + canonical code lengths (for Huffman) or compact tree/interval lengths (for alphabetic codes).
 - Optional pre-compiled table dump mode for instant `mmap` startup without decode-table reconstruction.
 
 ### 4.7 Analysis Engine (`analysis`)
+
 - `CorpusStats`: empirical $H_0 \dots H_n$ entropy, symbol frequency distribution, vocabulary coverage.
 - `CodecMetrics`:
   - Achieved bits/symbol and bits/byte vs. Shannon entropy (coding redundancy/overhead).
@@ -160,8 +174,10 @@ Optimized for high-throughput encoding and decoding:
 - `SurprisalTrace`: per-symbol/per-token bit cost and $-\log_2 P(s \mid c)$ for identifying high-entropy/anomalous spans in text or token streams.
 
 ### 4.8 CLI (`entropy-codec-cli` / `ecdc`)
+
 Binary name: `ecdc`. Uses **EOS-delimited framing** by default so pipes, `stdin`/`stdout`, and files are self-delimiting without needing up-front input length.
 Subcommands:
+
 - `ecdc train <corpus>... -o model.ecdc --order 2 --alphabet bytes|utf8|tokens [--sort-preserving] [--max-states 4096] [--max-code-len 15]`
 - `ecdc encode --codec model.ecdc [input] [-o output]`
 - `ecdc decode --codec model.ecdc [input] [-o output]`
@@ -170,6 +186,7 @@ Subcommands:
 - `ecdc inspect model.ecdc` (prints header metadata, state count, memory footprint, average code length)
 
 ### 4.9 Linkable C-ABI Library (`entropy-codec-ffi`)
+
 - Builds as both `cdylib` (`libentropy_codec.so` / `.dylib` / `.dll`) and `staticlib` (`libentropy_codec.a`).
 - Opaque handle API (`ecdc_codec_t*`, `ecdc_trainer_t*`) with explicit error codes and caller-owned output buffers (no cross-FFI allocator hazards):
   - `ecdc_codec_load_bytes(...)` / `ecdc_codec_free(...)`
@@ -183,6 +200,7 @@ Subcommands:
 ## 5. Phased Implementation Roadmap
 
 ### Phase 1: Workspace & Core Primitives
+
 - Initialize Cargo workspace (`entropy-codec`, `entropy-codec-cli`, `entropy-codec-ffi`).
 - Implement MSB-first `BitReader` / `BitWriter` with unit and edge-case tests (unaligned writes, EOF padding, 64-bit boundary crossings).
 - Define `PrefixCode` / `Alphabet` traits and implement `ByteCode`.
@@ -190,12 +208,14 @@ Subcommands:
 - Implement order-0 static encode/decode and verify lossless round-trips.
 
 ### Phase 2: $n$-Gram Markov Model & High-Performance Codec
+
 - Implement streaming `MarkovTrainer` and context trie for arbitrary order $k$.
 - Implement state pruning (`max_states`, `min_context_count`) and smoothing/escape-backoff.
 - Build the table-driven bi-directional `Codec` (flat encode tables + multi-bit decode lookup tables).
 - Add Criterion benchmarks targeting high MB/s throughput on order-0, order-1, and order-2 byte models.
 
 ### Phase 3: Sort-Preserving Prefix Codes
+
 - Implement `GilbertMooreBuilder` and `GarsiaWachsBuilder` (optimal alphabetic trees) with length-limiting.
 - Implement interval-based unseen-symbol encoding for sparse alphabets.
 - Wire sort-preserving compilation into the Markov state machine.
@@ -204,15 +224,18 @@ Subcommands:
   2. `cmp(x, y) == cmp(encode(x), encode(y))` for all pairs `(x, y)` including shared prefixes and empty strings.
 
 ### Phase 4: Modern Charsets, Transcoding & LLM Tokenizers
+
 - Implement `Utf8Code` (sparse Unicode alphabet + escape/interval fallback).
 - Implement `Transcoder` for direct prefix-code-to-prefix-code mapping.
 - Add feature-gated `tokenizers` integration (`TokenCode`) for BPE/Unigram LLM token streams.
 
 ### Phase 5: Serialization & Analysis Engine
+
 - Implement `.ecdc` binary format (save/load, validation, checksums).
 - Implement `analysis` module: entropy, cross-entropy, KL-divergence, redundancy, and per-symbol surprisal traces.
 
 ### Phase 6: CLI, FFI & Hardening
+
 - Build `ecdc` CLI with `clap` covering `train`, `encode`, `decode`, `transcode`, `analyze`, `inspect`.
 - Implement `entropy-codec-ffi` with C header generation and a small C smoke test verifying linking and round-trip encode/decode.
 - Fuzz testing (`cargo-fuzz` or extended `proptest`) against malformed bitstreams and corrupted `.ecdc` files to ensure memory safety and no panics on untrusted input.

@@ -88,38 +88,62 @@ const LAB_LANGUAGES = [
   {
     code: 'en',
     name: 'English',
-    corpus: 'The quick brown fox jumps over the lazy dog. Information theory measures the average surprise of symbols in a language using context-conditioned probability models. '.repeat(8),
-    sample: 'The engineers inspected the latency bottlenecks of the distributed service under realistic traffic.',
+    corpus:
+      'The quick brown fox jumps over the lazy dog. Information theory measures the average surprise of symbols in a language using context-conditioned probability models. '.repeat(
+        8
+      ),
+    sample:
+      'The engineers inspected the latency bottlenecks of the distributed service under realistic traffic.',
   },
   {
     code: 'es',
     name: 'Spanish',
-    corpus: 'La teoria de la informacion mide la sorpresa media de los simbolos en un idioma mediante modelos probabilisticos condicionados por el contexto. El veloz murcielago hindu comia feliz cardillo y kiwi. '.repeat(8),
-    sample: 'Los ingenieros examinaron los cuellos de botella de rendimiento bajo una carga realista.',
+    corpus:
+      'La teoria de la informacion mide la sorpresa media de los simbolos en un idioma mediante modelos probabilisticos condicionados por el contexto. El veloz murcielago hindu comia feliz cardillo y kiwi. '.repeat(
+        8
+      ),
+    sample:
+      'Los ingenieros examinaron los cuellos de botella de rendimiento bajo una carga realista.',
   },
   {
     code: 'fr',
     name: 'French',
-    corpus: "La theorie de l'information mesure la surprise moyenne des symboles dans une langue a l'aide de modeles probabilistes conditionnes par le contexte. Portez ce vieux whisky au juge blond qui fume. ".repeat(8),
-    sample: "Les ingenieurs ont examine les goulots d'etranglement de performance de l'application.",
+    corpus:
+      "La theorie de l'information mesure la surprise moyenne des symboles dans une langue a l'aide de modeles probabilistes conditionnes par le contexte. Portez ce vieux whisky au juge blond qui fume. ".repeat(
+        8
+      ),
+    sample:
+      "Les ingenieurs ont examine les goulots d'etranglement de performance de l'application.",
   },
   {
     code: 'de',
     name: 'German',
-    corpus: 'Die Informationstheorie misst die mittlere Ueberraschung von Symbolen in einer Sprache mit kontextabhaengigen Wahrscheinlichkeitsmodellen. Zwolf Boxkampfer jagen Viktor quer uber den grossen Sylter Deich. '.repeat(8),
-    sample: 'Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung unter realistischer Last.',
+    corpus:
+      'Die Informationstheorie misst die mittlere Ueberraschung von Symbolen in einer Sprache mit kontextabhaengigen Wahrscheinlichkeitsmodellen. Zwolf Boxkampfer jagen Viktor quer uber den grossen Sylter Deich. '.repeat(
+        8
+      ),
+    sample:
+      'Die Ingenieure untersuchten die Leistungsengpaesse der Anwendung unter realistischer Last.',
   },
   {
     code: 'it',
     name: 'Italian',
-    corpus: "La teoria dell'informazione misura la sorpresa media dei simboli in una lingua tramite modelli probabilistici condizionati dal contesto. Quel vituperabile xenofobo zelante assaggia il whisky ed esclama alleluja. ".repeat(8),
-    sample: 'Gli ingegneri hanno analizzato i colli di bottiglia delle prestazioni sotto carico realistico.',
+    corpus:
+      "La teoria dell'informazione misura la sorpresa media dei simboli in una lingua tramite modelli probabilistici condizionati dal contesto. Quel vituperabile xenofobo zelante assaggia il whisky ed esclama alleluja. ".repeat(
+        8
+      ),
+    sample:
+      'Gli ingegneri hanno analizzato i colli di bottiglia delle prestazioni sotto carico realistico.',
   },
   {
     code: 'pt',
     name: 'Portuguese',
-    corpus: 'A teoria da informacao mede a surpresa media dos simbolos em um idioma usando modelos probabilisticos condicionados pelo contexto. Bancos futeis pagavam-lhe queijo, whisky e xadrez. '.repeat(8),
-    sample: 'Os engenheiros investigaram os gargalos de desempenho do aplicativo sob carga realista.',
+    corpus:
+      'A teoria da informacao mede a surpresa media dos simbolos em um idioma usando modelos probabilisticos condicionados pelo contexto. Bancos futeis pagavam-lhe queijo, whisky e xadrez. '.repeat(
+        8
+      ),
+    sample:
+      'Os engenheiros investigaram os gargalos de desempenho do aplicativo sob carga realista.',
   },
 ];
 
@@ -564,7 +588,8 @@ Thermodynamics</textarea>
     if (!el) return;
     const act = this.codecStore.getActive();
     if (!act) {
-      el.innerHTML = 'No active codec — train one in <strong>Codec Lab</strong>, load a <strong>Tree Node Codec</strong>, or import <code>.ecdc</code>';
+      el.innerHTML =
+        'No active codec — train one in <strong>Codec Lab</strong>, load a <strong>Tree Node Codec</strong>, or import <code>.ecdc</code>';
       el.classList.remove('ready');
     } else {
       const strat = act.info?.strategy || 'codec';
@@ -577,7 +602,10 @@ Thermodynamics</textarea>
   _requireActive() {
     const act = this.codecStore.getActive();
     if (!act) {
-      this.toast('Load or train an active codec first (Codec Lab, Tree Node, Library, or Import .ecdc).', true);
+      this.toast(
+        'Load or train an active codec first (Codec Lab, Tree Node, Library, or Import .ecdc).',
+        true
+      );
       return null;
     }
     return act;
@@ -614,7 +642,8 @@ Thermodynamics</textarea>
         this.lastEncodedBytes = res.bytes;
         this.lastSymbolCount = res.symbolCount;
         const fmt = this._q('#b-enc-fmt').value;
-        this._q('#b-enc-hex').textContent = fmt === 'sorted-base64' ? bytesToSortedBase64(res.bytes) : bytesToHex(res.bytes);
+        this._q('#b-enc-hex').textContent =
+          fmt === 'sorted-base64' ? bytesToSortedBase64(res.bytes) : bytesToHex(res.bytes);
         const ratio = res.bytes.length > 0 ? bytes.length / res.bytes.length : 0;
         renderMetrics(this._q('#b-enc-metrics'), [
           ['Raw Size', fmtBytes(bytes.length)],
@@ -631,7 +660,9 @@ Thermodynamics</textarea>
       if (!this.lastEncodedBytes) return;
       const fmt = this._q('#b-enc-fmt').value;
       this._q('#b-enc-hex').textContent =
-        fmt === 'sorted-base64' ? bytesToSortedBase64(this.lastEncodedBytes) : bytesToHex(this.lastEncodedBytes);
+        fmt === 'sorted-base64'
+          ? bytesToSortedBase64(this.lastEncodedBytes)
+          : bytesToHex(this.lastEncodedBytes);
     });
 
     this._q('#b-btn-decode').addEventListener('click', async () => {
@@ -662,7 +693,9 @@ Thermodynamics</textarea>
         const restored = textDec.decode(dec.bytes);
         this._q('#b-enc-decoded').textContent = restored;
         if (restored === plain) {
-          this.toast(`Exact lossless round-trip verified (${bytes.length} B → ${enc.bytes.length} B)`);
+          this.toast(
+            `Exact lossless round-trip verified (${bytes.length} B → ${enc.bytes.length} B)`
+          );
         } else {
           this.toast('Round-trip mismatch!', true);
         }
@@ -682,7 +715,8 @@ Thermodynamics</textarea>
         this.lastHistFormat = fmt;
         const out = this._q('#b-hist-out');
         if (fmt === 'svg') out.innerHTML = res.content;
-        else out.innerHTML = `<pre class="hex-box" style="white-space:pre-wrap">${escHtml(res.content)}</pre>`;
+        else
+          out.innerHTML = `<pre class="hex-box" style="white-space:pre-wrap">${escHtml(res.content)}</pre>`;
         this._q('#b-btn-hist-copy').disabled = false;
         this._q('#b-btn-hist-dl').disabled = false;
       } catch (err) {
@@ -718,9 +752,13 @@ Thermodynamics</textarea>
       try {
         const bytes = textEnc.encode(this._q('#b-surp-input').value);
         const res = await this.backend.analyze(act.handle, bytes);
-        const ratio = res.compression_ratio ?? (res.bits_per_symbol > 0 ? 8 / res.bits_per_symbol : 0);
+        const ratio =
+          res.compression_ratio ?? (res.bits_per_symbol > 0 ? 8 / res.bits_per_symbol : 0);
         renderMetrics(this._q('#b-surp-metrics'), [
-          ['Empirical Entropy (H0)', `${(res.empirical_h0 ?? res.empirical_entropy ?? 0).toFixed(3)} b/sym`],
+          [
+            'Empirical Entropy (H0)',
+            `${(res.empirical_h0 ?? res.empirical_entropy ?? 0).toFixed(3)} b/sym`,
+          ],
           ['Bits / Symbol', `${(res.bits_per_symbol ?? 0).toFixed(3)} b/sym`],
           ['Redundancy', `${(res.redundancy_bits ?? res.coding_redundancy ?? 0).toFixed(3)} b/sym`],
           ['Ratio', `${ratio.toFixed(2)}×`],
@@ -730,7 +768,12 @@ Thermodynamics</textarea>
           .map((t, idx) => {
             const bits = t.b ?? t.bits ?? t.bit_len ?? 0;
             const symCode = t.s ?? t.symbol;
-            const rawSym = t.t ?? t.token ?? t.text ?? t.symbol_text ?? (symCode != null ? String.fromCharCode(symCode) : '');
+            const rawSym =
+              t.t ??
+              t.token ??
+              t.text ??
+              t.symbol_text ??
+              (symCode != null ? String.fromCharCode(symCode) : '');
             const display = rawSym === '\n' ? '↵\n' : rawSym;
             return `<span class="hm-tok" style="background:${surprisalColor(bits)}" title="pos ${t.i ?? idx} | state ${t.st ?? t.state ?? 0} | ${bits.toFixed(2)} bits">${escHtml(display)}</span>`;
           })
@@ -827,14 +870,24 @@ Thermodynamics</textarea>
           randomBytes = new Uint8Array(Math.max(256, symbols * 4));
           crypto.getRandomValues(randomBytes);
         }
-        const res = await this.backend.generate(act.handle, { symbols, seed, stopOnEos, randomBytes });
+        const res = await this.backend.generate(act.handle, {
+          symbols,
+          seed,
+          stopOnEos,
+          randomBytes,
+        });
         this._q('#b-gen-out').textContent = res.output_text ?? res.text ?? '';
         this._q('#b-gen-hex').textContent = res.random_hex ?? res.consumed_hex ?? '—';
         this._q('#b-btn-gen-copy').disabled = false;
         renderMetrics(this._q('#b-gen-metrics'), [
           ['Symbols Generated', String(res.symbols_generated ?? symbols)],
           ['Random Bits Consumed', String(res.bits_consumed ?? '—')],
-          ['Avg Bits / Symbol', res.bits_consumed && res.symbols_generated ? (res.bits_consumed / res.symbols_generated).toFixed(2) : '—'],
+          [
+            'Avg Bits / Symbol',
+            res.bits_consumed && res.symbols_generated
+              ? (res.bits_consumed / res.symbols_generated).toFixed(2)
+              : '—',
+          ],
           ['Time', `${(res.elapsedMs ?? 0).toFixed(1)} ms`],
         ]);
       } catch (err) {
@@ -903,7 +956,9 @@ Thermodynamics</textarea>
       if (mode === 'tree-hier' || mode === 'tree-flat') {
         const tree = this.getTreeStore?.();
         if (!tree || !tree.modelsMap.size) {
-          throw new Error('No precompiled tree node codecs loaded. Build & load wiki/data/tree/models/ first.');
+          throw new Error(
+            'No precompiled tree node codecs loaded. Build & load wiki/data/tree/models/ first.'
+          );
         }
 
         if (mode === 'tree-hier') {
@@ -926,7 +981,11 @@ Thermodynamics</textarea>
             }
             if (!childScores.length) break;
             childScores.sort((a, b) => a.mean_bits - b.mean_bits);
-            routeSteps.push({ parent: cur.id, winner: childScores[0], runnerUp: childScores[1] || null });
+            routeSteps.push({
+              parent: cur.id,
+              winner: childScores[0],
+              runnerUp: childScores[1] || null,
+            });
             scores.push(...childScores);
             cur = tree.getNode(childScores[0].nodeId);
           }
@@ -976,7 +1035,12 @@ Thermodynamics</textarea>
         if (neg) candidates.push({ name: `Negative: ${neg.name}`, handle: neg.handle });
         for (const c of candidates) {
           const hist = await this._scoreCodecHandle(c.handle, bytes);
-          scores.push({ name: c.name, handle: c.handle, mean_bits: hist.mean_bits, total_bits: hist.total_bits });
+          scores.push({
+            name: c.name,
+            handle: c.handle,
+            mean_bits: hist.mean_bits,
+            total_bits: hist.total_bits,
+          });
         }
         scores.sort((a, b) => a.mean_bits - b.mean_bits);
       } else {
@@ -1001,7 +1065,12 @@ Thermodynamics</textarea>
         }
         for (const m of this.langSuite.models) {
           const hist = await this._scoreCodecHandle(m.handle, bytes);
-          scores.push({ name: m.name, handle: m.handle, mean_bits: hist.mean_bits, total_bits: hist.total_bits });
+          scores.push({
+            name: m.name,
+            handle: m.handle,
+            mean_bits: hist.mean_bits,
+            total_bits: hist.total_bits,
+          });
         }
         scores.sort((a, b) => a.mean_bits - b.mean_bits);
       }
@@ -1047,11 +1116,13 @@ Thermodynamics</textarea>
         })
         .join('');
 
-      this._q('#b-cls-body').querySelectorAll('[data-jump-node]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          this.onSelectTreeNode?.(Number(btn.dataset.jumpNode));
+      this._q('#b-cls-body')
+        .querySelectorAll('[data-jump-node]')
+        .forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.onSelectTreeNode?.(Number(btn.dataset.jumpNode));
+          });
         });
-      });
 
       // Render Winner vs Runner-Up SVG Histograms
       const tree = this.getTreeStore?.();
@@ -1069,7 +1140,8 @@ Thermodynamics</textarea>
         return null;
       };
       const [winSvg, runSvg] = await Promise.all([loadSvg(winner), loadSvg(runnerUp)]);
-      this._q('#b-cls-win-title').textContent = `Winner: ${winner.name} (${winner.mean_bits.toFixed(3)} b/tok)`;
+      this._q('#b-cls-win-title').textContent =
+        `Winner: ${winner.name} (${winner.mean_bits.toFixed(3)} b/tok)`;
       this._q('#b-cls-win-hist').innerHTML = winSvg || '<span class="muted">Unavailable</span>';
       this._q('#b-cls-run-title').textContent = runnerUp
         ? `Runner-Up: ${runnerUp.name} (${runnerUp.mean_bits.toFixed(3)} b/tok)`
@@ -1155,7 +1227,11 @@ Thermodynamics</textarea>
           this._q('#b-mc-input').value = textDec.decode(art.decodedBytes.subarray(0, 4096));
         }
         updateBankUi();
-        this.toast(added.length ? `Added ${added.length} studio codecs to bank` : 'No new studio codecs available to add');
+        this.toast(
+          added.length
+            ? `Added ${added.length} studio codecs to bank`
+            : 'No new studio codecs available to add'
+        );
       } catch (err) {
         this.toast(err.message, true);
       }
@@ -1163,19 +1239,45 @@ Thermodynamics</textarea>
 
     this._q('#b-mc-demo').addEventListener('click', async () => {
       try {
-        const prose = 'The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. '.repeat(24);
+        const prose =
+          'The quick brown fox jumps over the lazy dog in the quiet sunlit meadow. '.repeat(24);
         const json = '{"service":"edge","region":"us-east-1","status":200,"ok":true}\n'.repeat(24);
-        const code = 'pub fn decode_segment(buf: &[u8]) -> Result<usize, Error> { Ok(buf.len()) }\n'.repeat(24);
-        const h1 = await this.wasm.train(textEnc.encode(prose), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
-        const h2 = await this.wasm.train(textEnc.encode(json), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
-        const h3 = await this.wasm.train(textEnc.encode(code), { order: 2, max_states: 256, alphabet: 'bytes', strategy: 'range', framing: 'eos_delimited' });
+        const code =
+          'pub fn decode_segment(buf: &[u8]) -> Result<usize, Error> { Ok(buf.len()) }\n'.repeat(
+            24
+          );
+        const h1 = await this.wasm.train(textEnc.encode(prose), {
+          order: 2,
+          max_states: 256,
+          alphabet: 'bytes',
+          strategy: 'range',
+          framing: 'eos_delimited',
+        });
+        const h2 = await this.wasm.train(textEnc.encode(json), {
+          order: 2,
+          max_states: 256,
+          alphabet: 'bytes',
+          strategy: 'range',
+          framing: 'eos_delimited',
+        });
+        const h3 = await this.wasm.train(textEnc.encode(code), {
+          order: 2,
+          max_states: 256,
+          alphabet: 'bytes',
+          strategy: 'range',
+          framing: 'eos_delimited',
+        });
         this.mcBank = [
           { name: 'prose-o2-range', handle: h1.handle },
           { name: 'json-o2-range', handle: h2.handle },
           { name: 'code-o2-range', handle: h3.handle },
         ];
         this.mcResultHandle = null;
-        this._q('#b-mc-input').value = (prose.slice(0, 160) + json.slice(0, 160) + code.slice(0, 160)).repeat(3);
+        this._q('#b-mc-input').value = (
+          prose.slice(0, 160) +
+          json.slice(0, 160) +
+          code.slice(0, 160)
+        ).repeat(3);
         updateBankUi();
         this.toast('Trained 3-regime demo bank');
       } catch (err) {
@@ -1203,7 +1305,8 @@ Thermodynamics</textarea>
       this.mcBank = [];
       this.mcResultHandle = null;
       this._q('#b-mc-metrics').innerHTML = '';
-      this._q('#b-mc-stats-body').innerHTML = '<tr><td colspan="5" class="muted">Run Bank PCA or Optimize Interleaving.</td></tr>';
+      this._q('#b-mc-stats-body').innerHTML =
+        '<tr><td colspan="5" class="muted">Run Bank PCA or Optimize Interleaving.</td></tr>';
       this._q('#b-mc-pca-sum').textContent = 'Run Bank PCA or Optimize Interleaving.';
       this._q('#b-mc-pca-bars').innerHTML = '';
       updateBankUi();
@@ -1216,7 +1319,10 @@ Thermodynamics</textarea>
         const res = await this.wasm.bankAnalyze(
           this.mcBank.map((c) => c.handle),
           inputBytes,
-          { pcaPreprocess: this._q('#b-mc-prep').value, pcaWindow: Number(this._q('#b-mc-win').value) || 16 }
+          {
+            pcaPreprocess: this._q('#b-mc-prep').value,
+            pcaWindow: Number(this._q('#b-mc-win').value) || 16,
+          }
         );
         renderStatsAndPca(res.stats, res.pca);
         renderMetrics(this._q('#b-mc-metrics'), [
@@ -1343,7 +1449,8 @@ Thermodynamics</textarea>
 
     this._q('#b-ecar-add-basket').addEventListener('click', async () => {
       const arts = this.getBasketArticles?.() || [];
-      if (!arts.length) return this.toast('Positive basket is empty. Add Wikipedia articles first.', true);
+      if (!arts.length)
+        return this.toast('Positive basket is empty. Add Wikipedia articles first.', true);
       this.toast(`Decoding ${arts.length} basket articles for .ecar packing…`);
       for (const art of arts) {
         const dec = await this.decodeArticle(art);
@@ -1358,7 +1465,11 @@ Thermodynamics</textarea>
     this._q('#b-ecar-add-files').addEventListener('click', () => filesIn.click());
     filesIn.addEventListener('change', async (e) => {
       for (const f of Array.from(e.target.files || [])) {
-        this.ecarQueue.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()), exec: false });
+        this.ecarQueue.push({
+          name: f.name,
+          data: new Uint8Array(await f.arrayBuffer()),
+          exec: false,
+        });
       }
       e.target.value = '';
       syncQueueUi();

@@ -641,8 +641,8 @@ export class CustomCodecWorkshop {
           this.config.combineMode === 'thermo'
             ? 'Mixed Size'
             : this.config.combineMode === 'interleave'
-            ? 'Interleaved Size'
-            : 'Pos Size';
+              ? 'Interleaved Size'
+              : 'Pos Size';
       }
     });
     this._q('#cc-thermo-temp').addEventListener('change', (e) => {
@@ -885,7 +885,9 @@ export class CustomCodecWorkshop {
       const added = this.toggleArticle(art);
       this._syncPopupActionButtons();
       this.toast(
-        added ? `Added "${art.title}" to positive samples` : `Removed "${art.title}" from positive samples`,
+        added
+          ? `Added "${art.title}" to positive samples`
+          : `Removed "${art.title}" from positive samples`,
         2000
       );
     });
@@ -895,7 +897,9 @@ export class CustomCodecWorkshop {
       const added = this.toggleNegative(art);
       this._syncPopupActionButtons();
       this.toast(
-        added ? `Added "${art.title}" to negative samples` : `Removed "${art.title}" from negative samples`,
+        added
+          ? `Added "${art.title}" to negative samples`
+          : `Removed "${art.title}" from negative samples`,
         2000
       );
     });
@@ -969,7 +973,11 @@ export class CustomCodecWorkshop {
       const blob = new Blob([bytes], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const slug = codec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || fallbackSlug;
+      const slug =
+        codec.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || fallbackSlug;
       a.href = url;
       a.download = `${slug}.ecdc`;
       a.click();
@@ -992,8 +1000,7 @@ export class CustomCodecWorkshop {
   _extractArticleText(article, bytes) {
     const raw = textDecoder.decode(bytes);
     const isMd =
-      article.path.toLowerCase().endsWith('.md.sfx') ||
-      article.title.toLowerCase().endsWith('.md');
+      article.path.toLowerCase().endsWith('.md.sfx') || article.title.toLowerCase().endsWith('.md');
     const markdown = isMd ? raw : wikitextToMarkdown(raw).markdown;
     return { raw, markdown };
   }
@@ -1255,7 +1262,9 @@ export class CustomCodecWorkshop {
         trainMs,
         generation: this.generation,
       };
-      this.toast(`Trained "${name}" (v${this.generation}) on ${fmtBytes(corpusBytes.length)} custom text in ${trainMs.toFixed(0)} ms`);
+      this.toast(
+        `Trained "${name}" (v${this.generation}) on ${fmtBytes(corpusBytes.length)} custom text in ${trainMs.toFixed(0)} ms`
+      );
       this.render();
       this.onCodecChanged?.(this.customCodec);
     } catch (err) {
@@ -1540,12 +1549,9 @@ export class CustomCodecWorkshop {
     if (combineMode === 'interleave') {
       if (dec.codecHandle > 0) {
         try {
-          const trace = await this.wasm.interleaveTrace(
-            dec.codecHandle,
-            codecHandle,
-            dec.bytes,
-            { useEos }
-          );
+          const trace = await this.wasm.interleaveTrace(dec.codecHandle, codecHandle, dec.bytes, {
+            useEos,
+          });
           if (token !== this.scanToken) return null;
           encodedBytes = trace.encoded_bytes;
           interleaved = true;
@@ -1562,12 +1568,11 @@ export class CustomCodecWorkshop {
     } else if (combineMode === 'thermo') {
       if (dec.codecHandle > 0) {
         try {
-          const trace = await this.wasm.thermoMixTrace(
-            dec.codecHandle,
-            codecHandle,
-            dec.bytes,
-            { useEos, temperature: thermoTemp, decay: thermoDecay }
-          );
+          const trace = await this.wasm.thermoMixTrace(dec.codecHandle, codecHandle, dec.bytes, {
+            useEos,
+            temperature: thermoTemp,
+            decay: thermoDecay,
+          });
           if (token !== this.scanToken) return null;
           encodedBytes = trace.encoded_bytes;
           thermoMixed = true;
@@ -1657,11 +1662,15 @@ export class CustomCodecWorkshop {
     const filterTerms = parseTitleFilterTerms(this.config.titleFilter);
     const candidates = source.articles.filter(
       (a) =>
-        (this.config.includeTrained || (!trainedPaths.has(a.path) && !negTrainedPaths.has(a.path))) &&
+        (this.config.includeTrained ||
+          (!trainedPaths.has(a.path) && !negTrainedPaths.has(a.path))) &&
         matchesTitleFilter(a.title, filterTerms)
     );
     const totalCandidates = candidates.length;
-    const limit = this.config.scanLimit > 0 ? Math.min(this.config.scanLimit, totalCandidates) : totalCandidates;
+    const limit =
+      this.config.scanLimit > 0
+        ? Math.min(this.config.scanLimit, totalCandidates)
+        : totalCandidates;
 
     if (limit === 0) {
       this.scanning = false;
@@ -1692,8 +1701,8 @@ export class CustomCodecWorkshop {
       (combineMode === 'interleave'
         ? 'interleaved '
         : combineMode === 'thermo'
-        ? 'thermo-mixed '
-        : '');
+          ? 'thermo-mixed '
+          : '');
     let lastYieldAt = performance.now();
     let lastRenderAt = 0;
 
@@ -1763,9 +1772,15 @@ export class CustomCodecWorkshop {
         const negRatio = hasNegative ? rawBytes / Math.max(1, negBytes) : null;
         const archiveRatio = rawBytes / Math.max(1, sfxBytes);
         const bitsPerByte = hasCustom ? (customBytes * 8) / Math.max(1, rawBytes) : null;
-        const gainPct = hasCustom ? ((sfxBytes - customBytes) / Math.max(1, sfxBytes)) * 100 : -Infinity;
-        const negGainPct = hasNegative ? ((negBytes - customBytes) / Math.max(1, negBytes)) * 100 : -Infinity;
-        const negBitsDelta = hasNegative ? ((negBytes - customBytes) * 8) / Math.max(1, rawBytes) : null;
+        const gainPct = hasCustom
+          ? ((sfxBytes - customBytes) / Math.max(1, sfxBytes)) * 100
+          : -Infinity;
+        const negGainPct = hasNegative
+          ? ((negBytes - customBytes) / Math.max(1, negBytes)) * 100
+          : -Infinity;
+        const negBitsDelta = hasNegative
+          ? ((negBytes - customBytes) * 8) / Math.max(1, rawBytes)
+          : null;
 
         const row = {
           article: art,
@@ -1869,7 +1884,8 @@ export class CustomCodecWorkshop {
     const items = [...this.basket.values()];
     const count = items.length;
     const totalRaw = items.reduce((acc, a) => acc + (a.rawBytes || 0), 0);
-    this._q('#cc-basket-meta').textContent = `${count} article${count === 1 ? '' : 's'} selected${totalRaw > 0 ? ` · ~${fmtBytes(totalRaw)}` : ''}`;
+    this._q('#cc-basket-meta').textContent =
+      `${count} article${count === 1 ? '' : 's'} selected${totalRaw > 0 ? ` · ~${fmtBytes(totalRaw)}` : ''}`;
     this._q('#cc-clear-basket').disabled = count === 0;
     this._q('#cc-train-btn').disabled = count === 0;
     this._q('#cc-basket-empty').hidden = count > 0;
@@ -1906,7 +1922,8 @@ export class CustomCodecWorkshop {
     const negItems = [...this.negativeBasket.values()];
     const negCount = negItems.length;
     const negTotalRaw = negItems.reduce((acc, a) => acc + (a.rawBytes || 0), 0);
-    this._q('#cc-neg-basket-meta').textContent = `${negCount} negative article${negCount === 1 ? '' : 's'}${negTotalRaw > 0 ? ` · ~${fmtBytes(negTotalRaw)}` : ''}`;
+    this._q('#cc-neg-basket-meta').textContent =
+      `${negCount} negative article${negCount === 1 ? '' : 's'}${negTotalRaw > 0 ? ` · ~${fmtBytes(negTotalRaw)}` : ''}`;
     this._q('#cc-clear-neg-basket').disabled = negCount === 0;
     this._q('#cc-train-neg-btn').disabled = negCount === 0;
     this._q('#cc-neg-basket-empty').hidden = negCount > 0;
@@ -1989,7 +2006,10 @@ export class CustomCodecWorkshop {
     const negStale = this._isNegativeCodecStale();
 
     if (!this.negativeCodec) {
-      negPill.textContent = this.negativeBasket.size > 0 ? `Neg: ${this.negativeBasket.size} Queued` : 'Neg: Not Trained';
+      negPill.textContent =
+        this.negativeBasket.size > 0
+          ? `Neg: ${this.negativeBasket.size} Queued`
+          : 'Neg: Not Trained';
       negPill.className = this.negativeBasket.size > 0 ? 'pill pill-amber' : 'pill pill-muted';
       negSummary.hidden = true;
       negDlBtn.disabled = true;
@@ -1997,11 +2017,15 @@ export class CustomCodecWorkshop {
       negTrainBtn.textContent = 'Train Negative Codec';
     } else {
       const nc = this.negativeCodec;
-      negPill.textContent = negStale ? `Neg: v${nc.generation} (Stale)` : `Neg: Active · v${nc.generation}`;
+      negPill.textContent = negStale
+        ? `Neg: v${nc.generation} (Stale)`
+        : `Neg: Active · v${nc.generation}`;
       negPill.className = negStale ? 'pill pill-amber' : 'pill pill-red';
       negDlBtn.disabled = false;
       negDiscBtn.disabled = false;
-      negTrainBtn.textContent = negStale ? 'Re-train Negative (Updated)' : 'Re-train Negative Codec';
+      negTrainBtn.textContent = negStale
+        ? 'Re-train Negative (Updated)'
+        : 'Re-train Negative Codec';
 
       negSummary.hidden = false;
       negSummary.innerHTML = [
@@ -2060,16 +2084,20 @@ export class CustomCodecWorkshop {
     const selectAllChk = this._q('#cc-select-all-matches');
     if (selectAllChk) {
       selectAllChk.checked = filtered.length > 0 && filteredSelectedCount === filtered.length;
-      selectAllChk.indeterminate = filteredSelectedCount > 0 && filteredSelectedCount < filtered.length;
+      selectAllChk.indeterminate =
+        filteredSelectedCount > 0 && filteredSelectedCount < filtered.length;
     }
     addBtn.disabled = selectedCount === 0;
     addNegBtn.disabled = selectedCount === 0;
     retrainBtn.disabled = selectedCount === 0;
     retrainNegBtn.disabled = selectedCount === 0;
     addBtn.textContent = selectedCount > 0 ? `Add (${selectedCount}) → Pos` : 'Add Selected → Pos';
-    addNegBtn.textContent = selectedCount > 0 ? `Add (${selectedCount}) → Neg` : 'Add Selected → Neg';
-    retrainBtn.textContent = selectedCount > 0 ? `Re-train Pos (${selectedCount})` : 'Re-train Pos on Selected';
-    retrainNegBtn.textContent = selectedCount > 0 ? `Re-train Neg (${selectedCount})` : 'Re-train Neg on Selected';
+    addNegBtn.textContent =
+      selectedCount > 0 ? `Add (${selectedCount}) → Neg` : 'Add Selected → Neg';
+    retrainBtn.textContent =
+      selectedCount > 0 ? `Re-train Pos (${selectedCount})` : 'Re-train Pos on Selected';
+    retrainNegBtn.textContent =
+      selectedCount > 0 ? `Re-train Neg (${selectedCount})` : 'Re-train Neg on Selected';
 
     if (!totalScanned) {
       kpis.hidden = true;
@@ -2089,7 +2117,9 @@ export class CustomCodecWorkshop {
       [
         'Scanned',
         `${totalScanned} articles`,
-        hasFilter ? `${filtered.length} match title filter · ${matchCount} match` : `${matchCount} matching`,
+        hasFilter
+          ? `${filtered.length} match title filter · ${matchCount} match`
+          : `${matchCount} matching`,
       ],
       [
         useNeg ? 'Best Pos vs Neg' : 'Best Gain',
@@ -2119,9 +2149,15 @@ export class CustomCodecWorkshop {
 
     const colHead = this._q('#cc-col-custom-size');
     if (colHead) {
-      const anyThermo = this.config.combineMode === 'thermo' || this.scanResults.some((r) => r.thermoMixed);
-      const anyInterleaved = this.config.combineMode === 'interleave' || this.scanResults.some((r) => r.interleaved);
-      colHead.textContent = anyThermo ? 'Mixed Size' : anyInterleaved ? 'Interleaved Size' : 'Pos Size';
+      const anyThermo =
+        this.config.combineMode === 'thermo' || this.scanResults.some((r) => r.thermoMixed);
+      const anyInterleaved =
+        this.config.combineMode === 'interleave' || this.scanResults.some((r) => r.interleaved);
+      colHead.textContent = anyThermo
+        ? 'Mixed Size'
+        : anyInterleaved
+          ? 'Interleaved Size'
+          : 'Pos Size';
     }
 
     if (!filtered.length) {
@@ -2146,19 +2182,19 @@ export class CustomCodecWorkshop {
       const sizeSub = r.encodeError
         ? `<div class="muted" style="font-size:11px" title="${escHtml(r.encodeError)}">unencodable</div>`
         : r.thermoMixed
-        ? `<div class="muted" style="font-size:11px" title="Boltzmann thermodynamic mix · mean weight entropy ${r.thermoEntropy.toFixed(2)} bits">${r.customSharePct.toFixed(0)}% custom · T=${r.thermoTemp}</div>`
-        : r.interleaved
-        ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
-        : r.combineFallback
-        ? `<div class="muted" style="font-size:11px" title="${escHtml(r.combineFallback)}">standalone</div>`
-        : '';
+          ? `<div class="muted" style="font-size:11px" title="Boltzmann thermodynamic mix · mean weight entropy ${r.thermoEntropy.toFixed(2)} bits">${r.customSharePct.toFixed(0)}% custom · T=${r.thermoTemp}</div>`
+          : r.interleaved
+            ? `<div class="muted" style="font-size:11px">${r.customSharePct.toFixed(0)}% custom · ${r.switches} sw</div>`
+            : r.combineFallback
+              ? `<div class="muted" style="font-size:11px" title="${escHtml(r.combineFallback)}">standalone</div>`
+              : '';
       const matchPill = r.encodeError
         ? `<span class="pill pill-muted" title="${escHtml(r.encodeError)}">Incompatible</span>`
         : r.isMatch
-        ? `<span class="pill pill-green">${showNegCols ? 'Pos Match' : 'Benefit'}</span>`
-        : r.hasNegative && r.negGainPct < 0
-        ? '<span class="pill pill-red">Neg Match</span>'
-        : '<span class="pill pill-muted">Below</span>';
+          ? `<span class="pill pill-green">${showNegCols ? 'Pos Match' : 'Benefit'}</span>`
+          : r.hasNegative && r.negGainPct < 0
+            ? '<span class="pill pill-red">Neg Match</span>'
+            : '<span class="pill pill-muted">Below</span>';
       const negSizeCell = showNegCols
         ? `<td class="num">${r.hasNegative ? fmtBytes(r.negBytes) : '—'}</td>`
         : '';

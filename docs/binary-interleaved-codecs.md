@@ -28,12 +28,12 @@ The same mechanism generalizes naturally to $K > 2$ codecs arranged in a **fixed
 
 All constituent codecs $C_0, C_1, \dots, C_{K-1}$ must operate over the **same input tokenizer and symbol alphabet** (`AlphabetKind`):
 
-| `AlphabetKind` | Shared Tokenization Requirement |
-|----------------|---------------------------------|
-| `Bytes` | Automatically compatible (raw byte stream `0..=255`). |
-| `Utf8` | Automatically compatible (Unicode scalar value stream `0..=0x10FFFF`). |
-| `Tokens { vocab_size }` | Must share the same `vocab_size` and `Tokenizer` (e.g., identical `ByteBpeTokenizer` merge table). |
-| `Words { vocab_size }` | Must share the same word segmentation (`segment_words`); if word dictionaries differ, segment lengths still count raw prefix-free word tokens uniformly. |
+| `AlphabetKind`          | Shared Tokenization Requirement                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Bytes`                 | Automatically compatible (raw byte stream `0..=255`).                                                                                                    |
+| `Utf8`                  | Automatically compatible (Unicode scalar value stream `0..=0x10FFFF`).                                                                                   |
+| `Tokens { vocab_size }` | Must share the same `vocab_size` and `Tokenizer` (e.g., identical `ByteBpeTokenizer` merge table).                                                       |
+| `Words { vocab_size }`  | Must share the same word segmentation (`segment_words`); if word dictionaries differ, segment lengths still count raw prefix-free word tokens uniformly. |
 
 Sharing the input tokenizer guarantees three properties:
 
@@ -91,12 +91,12 @@ With $K$ codecs in a fixed cyclic order $[C_0, C_1, \dots, C_{K-1}]$:
 
 Because `entropy-codec` operates at the bit level, the length prefix $L_j$ should itself be a compact **bit-level prefix-free integer code** rather than a byte-aligned integer:
 
-| Scheme | Cost of $L = 0$ (skip) | Cost of $L \ge 1$ | Notes |
-|--------|------------------------|-------------------|-------|
-| **1-bit skip + Exp-Golomb ($k$)** | **1 bit** (`0`) | `1` + Exp-Golomb$_k(L - 1)$ | Optimal when $K > 2$ skips occur; tuning $k$ (e.g. $k = 3$ or $k = 4$) matches typical segment lengths ($16\text{–}256$ symbols) tightly. |
-| **Elias Gamma / Delta** | 1 bit (with leading zero flag) | $2\lfloor\log_2 L\rfloor + 2$ bits | Parameter-free, good across wide length ranges. |
-| **Tiered Unary + Extra Bits** | 1 bit | Matches `lz77.rs` length coding (`3..17` bits) | Reuses existing bit-level prefix-free integer machinery in `entropy-codec`. |
-| **LEB128 (`VarIntCode`)** | 8 bits | $8 \cdot \lceil \text{bits}(L) / 7 \rceil$ bits | Simpler for byte-aligned framing, but higher switching threshold. |
+| Scheme                            | Cost of $L = 0$ (skip)         | Cost of $L \ge 1$                               | Notes                                                                                                                                     |
+| --------------------------------- | ------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **1-bit skip + Exp-Golomb ($k$)** | **1 bit** (`0`)                | `1` + Exp-Golomb$_k(L - 1)$                     | Optimal when $K > 2$ skips occur; tuning $k$ (e.g. $k = 3$ or $k = 4$) matches typical segment lengths ($16\text{–}256$ symbols) tightly. |
+| **Elias Gamma / Delta**           | 1 bit (with leading zero flag) | $2\lfloor\log_2 L\rfloor + 2$ bits              | Parameter-free, good across wide length ranges.                                                                                           |
+| **Tiered Unary + Extra Bits**     | 1 bit                          | Matches `lz77.rs` length coding (`3..17` bits)  | Reuses existing bit-level prefix-free integer machinery in `entropy-codec`.                                                               |
+| **LEB128 (`VarIntCode`)**         | 8 bits                         | $8 \cdot \lceil \text{bits}(L) / 7 \rceil$ bits | Simpler for byte-aligned framing, but higher switching threshold.                                                                         |
 
 With **1-bit skip + Exp-Golomb ($k = 4$)**, a typical segment of $L = 32$ symbols costs only $1 + 7 = 8$ bits of framing overhead, and skipping a codec in a $K > 2$ cycle costs just **1 bit**.
 
@@ -121,7 +121,7 @@ For batch encoding (e.g., archiving Wikipedia articles or compressing files), dy
    $$\text{dp}[i][k] = w_k(i) + \min_{p \in \{0, \dots, K-1\}} \Big(\text{dp}[i-1][p] + \mathbb{1}[p \ne k] \cdot \big(\lambda + d(p \to k) \cdot b_{\text{skip}}\big)\Big)$$
    where $d(p \to k) = (k - p - 1) \bmod K$.
 3. **Backtrack & Coalesce**: Recover the optimal codec sequence $(k_0, k_1, \dots, k_{N-1})$ and group maximal contiguous runs into segments $(k_j, L_j)$.
-4. **Exact Cost Verification Pass** *(optional)*: Because $b_{\text{len}}(L)$ varies slightly with $L$, perform a single greedy merge pass over adjacent segments—if merging a short segment into its neighbor reduces the *exact* bit count (including actual `BitWriter` output and skip bits), merge them.
+4. **Exact Cost Verification Pass** _(optional)_: Because $b_{\text{len}}(L)$ varies slightly with $L$, perform a single greedy merge pass over adjacent segments—if merging a short segment into its neighbor reduces the _exact_ bit count (including actual `BitWriter` output and skip bits), merge them.
 5. **Single-Codec Guarantee**: Compare the final interleaved bit length against encoding the entire stream as a single segment on the best single codec ($\min_k \big(k \cdot b_{\text{skip}} + b_{\text{len}}(N) + \sum_i w_k(i)\big)$). The interleaved encoder can never lose to its best constituent codec by more than the single-segment length prefix.
 
 ### 3.2 Streaming / Bounded-Lookahead Hysteresis Encoder
@@ -148,14 +148,14 @@ This guarantees that the encoder **only switches when the winning codec demonstr
 
 The fixed cyclic progression is what eliminates per-segment codec-ID tags. Analyzing its overhead as $K$ grows shows where it excels and where it hits diminishing returns:
 
-| Codec Count ($K$) | Skip Bits per Switch (1-bit zero) | Expected Skip Bits (uniform transitions) | Explicit Fixed Tag Cost ($\lceil \log_2 K \rceil$) | Advantage of Cyclic |
-|-------------------|-----------------------------------|------------------------------------------|--------------------------------------------------|---------------------|
-| **$K = 2$** | **0 bits** (always) | **0.0 bits** | 1 bit | **Strictly better** (-1 bit/switch) |
-| **$K = 3$** | 0 or 1 bit | **0.5 bits** | 2 bits | **Strictly better** (-1.5 bits/switch) |
-| **$K = 4$** | 0, 1, or 2 bits | **1.0 bit** | 2 bits | **Better** (-1.0 bit/switch) |
-| **$K = 5$** | 0–3 bits | **1.5 bits** | 3 bits | **Better** (-1.5 bits/switch) |
-| **$K = 8$** | 0–6 bits | **3.0 bits** | 3 bits | Roughly break-even (depends on order) |
-| **$K > 8$** | 0–$(K-2)$ bits | $(K-2)/2$ bits | $\lceil \log_2 K \rceil$ bits | Explicit or Huffman-coded codec IDs win |
+| Codec Count ($K$) | Skip Bits per Switch (1-bit zero) | Expected Skip Bits (uniform transitions) | Explicit Fixed Tag Cost ($\lceil \log_2 K \rceil$) | Advantage of Cyclic                     |
+| ----------------- | --------------------------------- | ---------------------------------------- | -------------------------------------------------- | --------------------------------------- |
+| **$K = 2$**       | **0 bits** (always)               | **0.0 bits**                             | 1 bit                                              | **Strictly better** (-1 bit/switch)     |
+| **$K = 3$**       | 0 or 1 bit                        | **0.5 bits**                             | 2 bits                                             | **Strictly better** (-1.5 bits/switch)  |
+| **$K = 4$**       | 0, 1, or 2 bits                   | **1.0 bit**                              | 2 bits                                             | **Better** (-1.0 bit/switch)            |
+| **$K = 5$**       | 0–3 bits                          | **1.5 bits**                             | 3 bits                                             | **Better** (-1.5 bits/switch)           |
+| **$K = 8$**       | 0–6 bits                          | **3.0 bits**                             | 3 bits                                             | Roughly break-even (depends on order)   |
+| **$K > 8$**       | 0–$(K-2)$ bits                    | $(K-2)/2$ bits                           | $\lceil \log_2 K \rceil$ bits                      | Explicit or Huffman-coded codec IDs win |
 
 ### Ordering the Cycle for $K > 2$
 
@@ -170,11 +170,11 @@ When $K \ge 3$, the fixed cyclic order matters. If the stream frequently transit
 
 When control switches from $C_a$ to $C_b$ at symbol index $i$, how should $C_b$'s internal Markov (or neural / LZ77) state be initialized? Three policies are possible, trading off compression ratio against decode speed:
 
-| Policy | Behavior on Inactive Codecs | Compression | Decode Cost | Compatibility |
-|--------|-----------------------------|-------------|-------------|---------------|
-| **`Lockstep`** *(recommended for Markov)* | Every decoded symbol $s_i$ advances `next_state(state_k, s_i)` for **all** $K$ codecs, even inactive ones. | **Best**: when $C_b$ takes over, it already has warm $n$-gram context from the preceding symbols. | Tiny overhead: $K - 1$ integer table lookups per symbol. | Any Markov codecs (and shared LZ77 window). |
-| **`ResumeOwn`** | Each codec freezes its state while inactive and resumes from its own last state when it becomes active again. | Good when regimes are self-contained (e.g., resuming a JSON block after an English interruption). | Zero work on inactive codecs. | All codec types (Markov, Neural, Adaptive). |
-| **`ResetPerSegment`** | Each segment starts from root state `0`. | Slightly worse on short segments (cold start per switch). | Zero work on inactive codecs; enables random-access segment decoding. | All codec types. |
+| Policy                                    | Behavior on Inactive Codecs                                                                                   | Compression                                                                                       | Decode Cost                                                           | Compatibility                               |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------- |
+| **`Lockstep`** _(recommended for Markov)_ | Every decoded symbol $s_i$ advances `next_state(state_k, s_i)` for **all** $K$ codecs, even inactive ones.    | **Best**: when $C_b$ takes over, it already has warm $n$-gram context from the preceding symbols. | Tiny overhead: $K - 1$ integer table lookups per symbol.              | Any Markov codecs (and shared LZ77 window). |
+| **`ResumeOwn`**                           | Each codec freezes its state while inactive and resumes from its own last state when it becomes active again. | Good when regimes are self-contained (e.g., resuming a JSON block after an English interruption). | Zero work on inactive codecs.                                         | All codec types (Markov, Neural, Adaptive). |
+| **`ResetPerSegment`**                     | Each segment starts from root state `0`.                                                                      | Slightly worse on short segments (cold start per switch).                                         | Zero work on inactive codecs; enables random-access segment decoding. | All codec types.                            |
 
 > **Note on Lockstep & Determinism:** Because `CompiledCodec`'s Markov transitions (`next_state(state, sym)`) depend strictly on already-decoded symbols, `Lockstep` mode keeps encoder and decoder in exact synchronization with **zero side-channel bits**.
 
@@ -193,7 +193,7 @@ Prefix-free codecs compose **seamlessly** in a single continuous `BitWriter` / `
 
 Arithmetic/Range coders maintain fractional interval state (`low`, `high`/`range`):
 
-- **Option A — Shared Range/Arithmetic Engine *(zero flush cost)***: Because all $K$ codecs use the same underlying range/arithmetic coder, the interleaved codec can own a single `RangeEncoder` / `BitArithEncoder` and swap which codec's quantized CDF table is queried at each segment boundary! Length prefixes can also be coded via the same engine (using a fixed geometric/Exp-Golomb bit probability model). This eliminates flush overhead completely ($b_{\text{flush}} = 0$).
+- **Option A — Shared Range/Arithmetic Engine _(zero flush cost)_**: Because all $K$ codecs use the same underlying range/arithmetic coder, the interleaved codec can own a single `RangeEncoder` / `BitArithEncoder` and swap which codec's quantized CDF table is queried at each segment boundary! Length prefixes can also be coded via the same engine (using a fixed geometric/Exp-Golomb bit probability model). This eliminates flush overhead completely ($b_{\text{flush}} = 0$).
 - **Option B — Independent Segment Flush**: Each segment flushes its range/arithmetic coder to a byte boundary before the next length prefix. Simpler to implement and allows mixing a prefix-free codec with a range/neural codec, at the cost of $b_{\text{flush}} \approx 16\text{–}32$ bits per switch (which the DP/hysteresis encoder automatically accounts for).
 
 ### 6.3 Integrated LZ77 Sliding Window

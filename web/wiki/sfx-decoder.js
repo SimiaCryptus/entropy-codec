@@ -139,8 +139,7 @@ export class WasmSfxDecoder {
       } else {
         const aliased = source.manifest?.codec_aliases?.[parsed.aliasId];
         if (aliased) {
-          codecPath =
-            source.manifest?.codec_files?.[aliased] || `codecs/${aliased}.ecdc`;
+          codecPath = source.manifest?.codec_files?.[aliased] || `codecs/${aliased}.ecdc`;
           this.aliasCache.set(parsed.aliasId, codecPath);
         } else {
           // Read the runnable alias wrapper script (`0`, `1`, ...) directly from the archive
@@ -162,8 +161,7 @@ export class WasmSfxDecoder {
     }
     if (!codecPath && article.codecId) {
       codecPath =
-        source.manifest?.codec_files?.[article.codecId] ||
-        `codecs/${article.codecId}.ecdc`;
+        source.manifest?.codec_files?.[article.codecId] || `codecs/${article.codecId}.ecdc`;
     }
 
     if (!codecPath) {
@@ -193,7 +191,10 @@ export class WasmSfxDecoder {
     );
     const decodeMs = performance.now() - tDec0;
     const text = textDecoder.decode(res.bytes);
-    const codecId = codecPath.split('/').pop().replace(/\.(?:ecdc|ecic)$/i, '');
+    const codecId = codecPath
+      .split('/')
+      .pop()
+      .replace(/\.(?:ecdc|ecic)$/i, '');
 
     return {
       text,

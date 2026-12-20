@@ -12,13 +12,13 @@ This document specifies the binary and wire formats read and written by **Entrop
 
 ## 1. Format Identity
 
-| Artifact | Extension | MIME Type | Magic Bytes | Endianness | Current Version |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Compiled Codec | `.ecdc` | `application/octet-stream` | `45 43 44 43` (`"ECDC"`) | Little-endian | v1, v2, v3 |
-| Entropy-Coded Archive | `.ecar` | `application/octet-stream` | `45 43 41 52` (`"ECAR"`) | Little-endian | v1 |
-| Interleaved Codec | `.ecic` | `application/octet-stream` | `45 43 49 43` (`"ECIC"`) | Little-endian | v1 |
-| Self-Extracting File | `.sfx` | `application/octet-stream` | `23 21` (`"#!"` shebang) | N/A | v1 |
-| Encoded Payload (Wire) | — | `application/octet-stream` / `text/plain` | Raw bitstream / Hex / SortedBase64 | MSB-first bit order | — |
+| Artifact               | Extension | MIME Type                                 | Magic Bytes                        | Endianness          | Current Version |
+| :--------------------- | :-------- | :---------------------------------------- | :--------------------------------- | :------------------ | :-------------- |
+| Compiled Codec         | `.ecdc`   | `application/octet-stream`                | `45 43 44 43` (`"ECDC"`)           | Little-endian       | v1, v2, v3      |
+| Entropy-Coded Archive  | `.ecar`   | `application/octet-stream`                | `45 43 41 52` (`"ECAR"`)           | Little-endian       | v1              |
+| Interleaved Codec      | `.ecic`   | `application/octet-stream`                | `45 43 49 43` (`"ECIC"`)           | Little-endian       | v1              |
+| Self-Extracting File   | `.sfx`    | `application/octet-stream`                | `23 21` (`"#!"` shebang)           | N/A                 | v1              |
+| Encoded Payload (Wire) | —         | `application/octet-stream` / `text/plain` | Raw bitstream / Hex / SortedBase64 | MSB-first bit order | —               |
 
 ---
 
@@ -28,23 +28,23 @@ All multi-byte integers are unsigned **little-endian**. Encoded bitstreams produ
 
 ### 2.1 Header & Body Table
 
-| Offset | Size (bytes) | Field | Type | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `0` | `4` | `magic` | `[u8; 4]` | ASCII `"ECDC"` (`0x45 0x43 0x44 0x43`) |
-| `4` | `1` | `version` | `u8` | `1` = prefix-free (Huffman / Garsia-Wachs / Gilbert-Moore); `2` = Arithmetic / Range / Fuzzy Huffman; `3` = Neural autoregressive + Arithmetic |
-| `5` | `1` | `flags` | `u8` | Bit 0 (`0x01`): `EOS_DELIMITED`<br>Bits 1..2 (`0x06`): v1 strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs)<br>Bits 3..4 (`0x18`): Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words)<br>Bit 5 (`0x20`): `LZ77_ENABLED` |
-| `6` | `1` | `order` | `u8` | Markov context order $k$ (`0..=8`) |
-| `7` | `1` | `max_code_len` | `u8` | Maximum codeword length (`1..=24`) |
-| `8` | `1` | `root_bits` | `u8` | Root decode lookup table width (`4..=12`) |
-| `9` | `3` | `reserved` | `[u8; 3]` | v1: `[0, 0, 0]`<br>v2/v3: `[strategy_id, cdf_bits, extra]` |
-| `12` | `4` | `vocab_size` | `u32` | Token or Word dictionary size (`0` for Bytes/Utf8) |
-| `16` | `4` | `num_states` | `u32` | Total Markov states ($\ge 1$; state `0` is always root) |
-| `20` | `4` | `single_sym_count` | `u32` | Number of 1-symbol fallback context mappings |
-| `24` | `0` or `11` | `lz77_config` | struct | Present iff `flags & 0x20 != 0`: `window_size: u32`, `min_match: u16`, `max_match: u16`, `max_chain: u16`, `lz_flags: u8` |
-| `…` | `8 * single_sym_count` | `single_sym_states` | `[(u32, u32)]` | Pairs of `(sym, state_id)` |
-| `…` | variable | `word_dictionary` | `[len: u8, bytes]` | Present iff Alphabet = `3` (`Words`): `vocab_size` entries |
-| `…` | variable | `states[0..num_states]` | state table | Per-state leaf table (tags: `0`=Eos, `1`=Symbol, `2`=Interval, `3`=Escape, `4`=Match) + transition table (or quantized CDF / neural weights for v2/v3) |
-| `EOF - 4` | `4` | `crc32` | `u32` | IEEE 802.3 CRC-32 checksum over bytes `0 .. EOF - 4` |
+| Offset    | Size (bytes)           | Field                   | Type               | Description                                                                                                                                                                                                                        |
+| :-------- | :--------------------- | :---------------------- | :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | `4`                    | `magic`                 | `[u8; 4]`          | ASCII `"ECDC"` (`0x45 0x43 0x44 0x43`)                                                                                                                                                                                             |
+| `4`       | `1`                    | `version`               | `u8`               | `1` = prefix-free (Huffman / Garsia-Wachs / Gilbert-Moore); `2` = Arithmetic / Range / Fuzzy Huffman; `3` = Neural autoregressive + Arithmetic                                                                                     |
+| `5`       | `1`                    | `flags`                 | `u8`               | Bit 0 (`0x01`): `EOS_DELIMITED`<br>Bits 1..2 (`0x06`): v1 strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs)<br>Bits 3..4 (`0x18`): Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words)<br>Bit 5 (`0x20`): `LZ77_ENABLED` |
+| `6`       | `1`                    | `order`                 | `u8`               | Markov context order $k$ (`0..=8`)                                                                                                                                                                                                 |
+| `7`       | `1`                    | `max_code_len`          | `u8`               | Maximum codeword length (`1..=24`)                                                                                                                                                                                                 |
+| `8`       | `1`                    | `root_bits`             | `u8`               | Root decode lookup table width (`4..=12`)                                                                                                                                                                                          |
+| `9`       | `3`                    | `reserved`              | `[u8; 3]`          | v1: `[0, 0, 0]`<br>v2/v3: `[strategy_id, cdf_bits, extra]`                                                                                                                                                                         |
+| `12`      | `4`                    | `vocab_size`            | `u32`              | Token or Word dictionary size (`0` for Bytes/Utf8)                                                                                                                                                                                 |
+| `16`      | `4`                    | `num_states`            | `u32`              | Total Markov states ($\ge 1$; state `0` is always root)                                                                                                                                                                            |
+| `20`      | `4`                    | `single_sym_count`      | `u32`              | Number of 1-symbol fallback context mappings                                                                                                                                                                                       |
+| `24`      | `0` or `11`            | `lz77_config`           | struct             | Present iff `flags & 0x20 != 0`: `window_size: u32`, `min_match: u16`, `max_match: u16`, `max_chain: u16`, `lz_flags: u8`                                                                                                          |
+| `…`       | `8 * single_sym_count` | `single_sym_states`     | `[(u32, u32)]`     | Pairs of `(sym, state_id)`                                                                                                                                                                                                         |
+| `…`       | variable               | `word_dictionary`       | `[len: u8, bytes]` | Present iff Alphabet = `3` (`Words`): `vocab_size` entries                                                                                                                                                                         |
+| `…`       | variable               | `states[0..num_states]` | state table        | Per-state leaf table (tags: `0`=Eos, `1`=Symbol, `2`=Interval, `3`=Escape, `4`=Match) + transition table (or quantized CDF / neural weights for v2/v3)                                                                             |
+| `EOF - 4` | `4`                    | `crc32`                 | `u32`              | IEEE 802.3 CRC-32 checksum over bytes `0 .. EOF - 4`                                                                                                                                                                               |
 
 ### 2.2 Semantics & Validation Rules
 

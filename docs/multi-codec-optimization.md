@@ -30,6 +30,7 @@ flowchart LR
 ```
 
 Key capabilities:
+
 - **Single-File & SFX Auto-Selection:** Point `ecdc sfx` or `ecdc encode` at an entire `--codec-dir` (e.g., `library/`) and let the optimizer pick the globally best single codec ($K = 1$) or interleaved schedule ($K \ge 2$), emitting deduplicated sidecar `.ecic` bundles when needed.
 - **Per-Codec Statistics & Cross-Codec PCA:** Summarize codec specialization, redundancy, and effective regime dimensionality in $O(M^2)$ memory with zero external dependencies (`#![no_std]` Jacobi eigensolver).
 - **Orthogonal LZ77 Layer:** Decouple LZ77 sliding-window matching onto an orthogonal front-end layer ahead of the scheduled-interleave encoder so backreferences span across regimes and only literal fallthroughs invoke the interleaved coder.
@@ -45,7 +46,7 @@ Given $M$ compatible codecs sharing the same `AlphabetKind` and tokenizer (parti
 
 For very large streams where materializing $N \times M$ costs is undesirable, `StreamingCostAccumulator` computes running per-codec statistics and the $M \times M$ PCA covariance matrix in a single pass using $O(M^2)$ RAM.
 
-### 2.2 Per-Codec Statistics (`CodecBankStats`) — *Default Summary*
+### 2.2 Per-Codec Statistics (`CodecBankStats`) — _Default Summary_
 
 By default, analysis and auto-selection commands always emit **compact summaries** rather than dumping massive per-symbol tables:
 
@@ -53,19 +54,19 @@ By default, analysis and auto-selection commands always emit **compact summaries
 - **Surprisal distribution:** mean, standard deviation, and quantiles ($p_{50}, p_{90}, p_{99}$).
 - **Oracle competition:**
   - `oracle_wins` & `oracle_share`: fraction of symbols where $C_m$ achieves $\min_{m'} W_{i,m'}$.
-  - `unique_win_bits`: total bits saved by $C_m$ over the *second-best* codec on symbols where $C_m$ wins (isolates irreplaceable domain specialists).
+  - `unique_win_bits`: total bits saved by $C_m$ over the _second-best_ codec on symbols where $C_m$ wins (isolates irreplaceable domain specialists).
   - `mean_regret_vs_oracle`: average excess bit cost above the per-symbol oracle.
 - **Interleaved attribution (post-optimization):** assigned symbol count, segment count, mean segment length, and pairwise Pearson correlation matrix across codecs.
 
-### 2.3 Per-Symbol Encoding Database — *Opt-In on Request*
+### 2.3 Per-Symbol Encoding Database — _Opt-In on Request_
 
 When full per-symbol inspection is explicitly requested (`--export-db <path>`), `CostTable` exports per-symbol records in three formats (`SymbolDbFormat`):
 
-| Format | Flag | Description |
-|---|---|---|
-| **`.ecdb`** | `--db-format ecdb` | Compact binary columnar format (magic `"ECDB"`, version `1`, typed `u64`/`u32`/`u16`/`f32` fields, trailing IEEE 802.3 CRC-32). |
-| **CSV** | `--db-format csv` | Standard headered CSV; supports `--db-window <B>` block averaging for compact inspection on large files. |
-| **JSONL** | `--db-format jsonl` | Line-delimited JSON objects; also supports `--db-window <B>` and `--all-codecs` vs. selected-subset columns. |
+| Format      | Flag                | Description                                                                                                                     |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **`.ecdb`** | `--db-format ecdb`  | Compact binary columnar format (magic `"ECDB"`, version `1`, typed `u64`/`u32`/`u16`/`f32` fields, trailing IEEE 802.3 CRC-32). |
+| **CSV**     | `--db-format csv`   | Standard headered CSV; supports `--db-window <B>` block averaging for compact inspection on large files.                        |
+| **JSONL**   | `--db-format jsonl` | Line-delimited JSON objects; also supports `--db-window <B>` and `--all-codecs` vs. selected-subset columns.                    |
 
 Each record includes `symbol_idx`, `byte_offset`, `byte_len`, `symbol_id`, `oracle_codec`, `oracle_bits`, `margin_bits`, `assigned_codec`, `segment_id`, `regret_bits`, and per-codec `costs`.
 
@@ -73,17 +74,18 @@ Each record includes `symbol_idx`, `byte_offset`, `byte_len`, `symbol_id`, `orac
 
 ## 3. Cross-Codec Streaming PCA
 
-Because raw bit costs $W_{i,m}$ are dominated by *intrinsic symbol difficulty* (common symbols are cheap for every codec; rare symbols are expensive for every codec), `PcaConfig` supports three preprocessing modes (`PcaPreprocess`):
+Because raw bit costs $W_{i,m}$ are dominated by _intrinsic symbol difficulty_ (common symbols are cheap for every codec; rare symbols are expensive for every codec), `PcaConfig` supports three preprocessing modes (`PcaPreprocess`):
 
-| Mode | Transform | What Principal Components Capture |
-|---|---|---|
-| **`RowCentered`** *(default)* | $R_{i,m} = (W_{i,m} - \bar{w}_{i,\cdot}) - \mu_m$ | Strips intrinsic symbol entropy; every PC isolates **inter-codec regime divergence**. |
-| **`ExcessOverOracle`** | $\Delta_{i,m} = W_{i,m} - \min_{m'} W_{i,m'}$ | Non-negative specialization penalties; codecs failing on the same regimes cluster together. |
-| **`ColumnCentered`** | $\tilde{W}_{i,m} = W_{i,m} - \bar{w}_{\cdot, m}$ | PC1 captures baseline symbol difficulty; PC2+ capture cross-codec divergence. |
+| Mode                          | Transform                                         | What Principal Components Capture                                                           |
+| ----------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| **`RowCentered`** _(default)_ | $R_{i,m} = (W_{i,m} - \bar{w}_{i,\cdot}) - \mu_m$ | Strips intrinsic symbol entropy; every PC isolates **inter-codec regime divergence**.       |
+| **`ExcessOverOracle`**        | $\Delta_{i,m} = W_{i,m} - \min_{m'} W_{i,m'}$     | Non-negative specialization penalties; codecs failing on the same regimes cluster together. |
+| **`ColumnCentered`**          | $\tilde{W}_{i,m} = W_{i,m} - \bar{w}_{\cdot, m}$  | PC1 captures baseline symbol difficulty; PC2+ capture cross-codec divergence.               |
 
 Optional block smoothing (`window_size > 1`, e.g., `--pca-window 16`) averages consecutive symbol rows before PCA to suppress single-byte noise and highlight macroscopic regimes.
 
 **Zero-dependency `#![no_std]` computation:**
+
 1. Accumulates the symmetric $M \times M$ covariance matrix $C = \frac{1}{N'-1}\tilde{W}^\top\tilde{W}$ in $O(M^2)$ memory (for $M = 200$, $C$ is only 320 KB).
 2. Computes exact eigenpairs via a deterministic cyclic **Jacobi symmetric eigensolver** with canonical sign convention (largest-magnitude entry positive).
 3. Outputs `eigenvalues`, `explained_variance_ratio`, `cumulative_variance`, `effective_dimensions(0.95)`, `codec_loadings` ($M \times r$), and opt-in `symbol_scores` ($Z = \tilde{W}V$, disabled by default).
@@ -97,7 +99,7 @@ Optional block smoothing (`window_size > 1`, e.g., `--pca-window 16`) averages c
 `InterleavedOptimizer` jointly chooses the **codec subset $S$**, **cyclic order $\pi$**, **segment boundaries**, and **Exp-Golomb parameter $g$** in four stages:
 
 1. **Stage 1 — Candidate Pre-Filtering ($M \to P$):** Builds a high-value shortlist $P$ (default `20`) combining top generalists (lowest total bits), top specialists (highest `unique_win_bits` / `oracle_wins`), and **PCA loading extremal codecs** ($\arg\min/\arg\max$ along top PCs) to guarantee orthogonal regime coverage while dropping duplicates.
-2. **Stage 2 — Subset Selection ($1 \le K \le K_{\max}$):**
+2. **Stage 2 — Subset Selection ($1 \le K \le K\_{\max}$):**
    - $K = 1$: exact bit-length baseline across all $M$ codecs.
    - $K = 2$: exact pairwise Viterbi evaluation across all $\binom{P}{2}$ pairs (zero cyclic skip bits).
    - $K \ge 3$: forward beam search (default width `4`) using an $O(N)$ lower-bound marginal-gain filter before invoking Viterbi DP, followed by 1-swap local search refinement and early stopping when gain $< \text{min\_gain\_bits}$.
@@ -262,13 +264,13 @@ println!("Validation: {} B -> {} B", res.initial_val_bytes, res.best_val_bytes);
 
 Measured by `crates/entropy-codec/tests/multi_codec_pipeline.rs` on a 2,400-byte mixed 3-regime document (natural-language prose + MediaWiki infobox markup + Rust source code) using a 5-codec candidate bank (3 domain codecs + 1 duplicate + 1 noise codec):
 
-| Encoding Scheme | Encoded Size | Compression Ratio | Notes |
-|---|---:|---:|---|
-| Best Single Codec ($K = 1$) | 1,997 B | 1.20× | Any single domain codec pays high surprisal on the other 2 regimes |
-| Thermodynamic Mixture (`.ecmc`) | 338 B | 7.10× | Continuous Boltzmann blending, zero switch framing |
-| **Jointly Optimized Interleaved ($K = 3$)** | **136 B** | **17.65×** | Stage 1–4 optimizer picks optimal 3-cycle + `length_golomb_k` |
-| **Interleaved + Orthogonal LZ77** | **71 B** | **33.80×** | Shared sliding window + continuous interleaved literal fallthrough |
-| Symbol-Level Hard EM (from polluted seeds) | 1,269 B → **151 B** | 15.89× | Masked `Lockstep` EM eliminates cross-regime seed dilution |
+| Encoding Scheme                             |        Encoded Size | Compression Ratio | Notes                                                              |
+| ------------------------------------------- | ------------------: | ----------------: | ------------------------------------------------------------------ |
+| Best Single Codec ($K = 1$)                 |             1,997 B |             1.20× | Any single domain codec pays high surprisal on the other 2 regimes |
+| Thermodynamic Mixture (`.ecmc`)             |               338 B |             7.10× | Continuous Boltzmann blending, zero switch framing                 |
+| **Jointly Optimized Interleaved ($K = 3$)** |           **136 B** |        **17.65×** | Stage 1–4 optimizer picks optimal 3-cycle + `length_golomb_k`      |
+| **Interleaved + Orthogonal LZ77**           |            **71 B** |        **33.80×** | Shared sliding window + continuous interleaved literal fallthrough |
+| Symbol-Level Hard EM (from polluted seeds)  | 1,269 B → **151 B** |            15.89× | Masked `Lockstep` EM eliminates cross-regime seed dilution         |
 
 - **PCA Diagnostic (`RowCentered`, `window = 16`):** `effective_dim_95 = 2` (exact intrinsic contrast dimensionality $R - 1 = 2$ for 3 regimes), with duplicate codecs clustering identically in loading space.
 - **SFX Sidecar Deduplication:** Encoding two distinct mixed-regime documents into the same `--sidecar-dir` produced two independent executable `.sfx` files sharing **1 deduplicated `.ecic` sidecar** (`reused/dedup`), both round-tripping bit-identically.

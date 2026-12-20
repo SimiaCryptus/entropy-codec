@@ -65,9 +65,7 @@
         "badge": "EPISODE 05 · TEST BENCH",
         "title": "Encode, Sort-Preservation & Generate",
         "subtitle": "Round-trip Sorted Base64, lexicographical Wikipedia title sorting, throughput, and random-bitstream generation.",
-        "commands": [
-          "ecdc encode --codec node-1.ecdc -f sorted-base64"
-        ],
+        "commands": ["ecdc encode --codec node-1.ecdc -f sorted-base64"],
         "theme": "system"
       },
       "id": 1,

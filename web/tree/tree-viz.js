@@ -30,7 +30,15 @@ export function formatCount(n) {
 /**
  * Renders the collapsible hierarchical tree list into `container`.
  */
-export function renderTreeList(container, tree, selectedId, expandedSet, filterText, onSelect, onToggle) {
+export function renderTreeList(
+  container,
+  tree,
+  selectedId,
+  expandedSet,
+  filterText,
+  onSelect,
+  onToggle
+) {
   container.innerHTML = '';
   if (!tree || !tree.nodes || !tree.nodes.length) return;
 
@@ -50,9 +58,7 @@ export function renderTreeList(container, tree, selectedId, expandedSet, filterT
       const words = (n.top_words || []).map((w) => w.word.toLowerCase());
       const seeds = (n.split?.seed_words || []).map((w) => w.toLowerCase());
       let ok =
-        String(n.id) === q ||
-        words.some((w) => w.includes(q)) ||
-        seeds.some((w) => w.includes(q));
+        String(n.id) === q || words.some((w) => w.includes(q)) || seeds.some((w) => w.includes(q));
       for (const cid of n.children || []) {
         if (check(cid)) ok = true;
       }
@@ -98,7 +104,10 @@ export function renderTreeList(container, tree, selectedId, expandedSet, filterT
 
     const label = document.createElement('span');
     label.className = 'tree-label';
-    const topW = (n.top_words || []).slice(0, 2).map((w) => w.word).join(', ');
+    const topW = (n.top_words || [])
+      .slice(0, 2)
+      .map((w) => w.word)
+      .join(', ');
     label.textContent = n.depth === 0 ? `Root` : topW || `Cluster #${n.id}`;
     row.appendChild(label);
 
@@ -147,7 +156,8 @@ export function renderIcicleChart(container, tree, selectedId, sizeBy, onSelect)
   svg.style.width = '100%';
   svg.style.height = `${height}px`;
 
-  const weightOf = (n) => (sizeBy === 'bytes' ? Math.max(1, n.raw_bytes) : Math.max(1, n.record_count));
+  const weightOf = (n) =>
+    sizeBy === 'bytes' ? Math.max(1, n.raw_bytes) : Math.max(1, n.record_count);
 
   const drawNode = (id, x, w) => {
     const n = nodeById.get(id);
@@ -169,7 +179,10 @@ export function renderIcicleChart(container, tree, selectedId, sizeBy, onSelect)
     g.appendChild(rect);
 
     const title = document.createElementNS(svgNS, 'title');
-    const words = (n.top_words || []).slice(0, 4).map((tw) => tw.word).join(', ');
+    const words = (n.top_words || [])
+      .slice(0, 4)
+      .map((tw) => tw.word)
+      .join(', ');
     title.textContent = `Node #${n.id} (depth ${n.depth})\n${n.record_count.toLocaleString()} lines · ${formatBytes(n.raw_bytes)}\n${(n.codec?.bpb ?? 0).toFixed(2)} bpb\nWords: ${words}`;
     g.appendChild(title);
 
@@ -180,7 +193,7 @@ export function renderIcicleChart(container, tree, selectedId, sizeBy, onSelect)
       txt.setAttribute('fill', '#ffffff');
       txt.setAttribute('font-size', '11');
       txt.setAttribute('font-family', 'var(--sans)');
-      const lbl = n.depth === 0 ? 'Root' : (n.top_words?.[0]?.word || `#${n.id}`);
+      const lbl = n.depth === 0 ? 'Root' : n.top_words?.[0]?.word || `#${n.id}`;
       const maxChars = Math.max(2, Math.floor((w - 10) / 6.5));
       txt.textContent = lbl.length > maxChars ? lbl.slice(0, maxChars - 1) + '…' : lbl;
       g.appendChild(txt);

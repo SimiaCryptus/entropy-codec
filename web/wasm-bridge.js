@@ -37,8 +37,8 @@ export class WasmBackend {
     } catch (err) {
       throw new Error(
         `Failed to load WebAssembly module (${wasmUrl}): ${err.message}. ` +
-        `Build it with: cargo build --release --target wasm32-unknown-unknown -p entropy-codec-wasm ` +
-        `and copy target/wasm32-unknown-unknown/release/ecdc_wasm.wasm to web/ecdc.wasm`
+          `Build it with: cargo build --release --target wasm32-unknown-unknown -p entropy-codec-wasm ` +
+          `and copy target/wasm32-unknown-unknown/release/ecdc_wasm.wasm to web/ecdc.wasm`
       );
     }
     return new WasmBackend(instance);
@@ -81,24 +81,24 @@ export class WasmBackend {
       opts.alphabet === 'utf8'
         ? 1
         : opts.alphabet === 'tokens' || opts.alphabet === 'bpe'
-        ? 2
-        : opts.alphabet === 'words'
-        ? 3
-        : 0;
+          ? 2
+          : opts.alphabet === 'words'
+            ? 3
+            : 0;
     const stratId =
       opts.strategy === 'gilbert_moore'
         ? 1
         : opts.strategy === 'garsia_wachs'
-        ? 2
-        : opts.strategy === 'arithmetic'
-        ? 3
-        : opts.strategy === 'range'
-        ? 4
-        : opts.strategy === 'neural'
-        ? 5
-        : opts.strategy === 'fuzzy_huffman'
-        ? 6
-        : 0;
+          ? 2
+          : opts.strategy === 'arithmetic'
+            ? 3
+            : opts.strategy === 'range'
+              ? 4
+              : opts.strategy === 'neural'
+                ? 5
+                : opts.strategy === 'fuzzy_huffman'
+                  ? 6
+                  : 0;
     const framingId = opts.framing === 'length_declared' ? 0 : 1;
 
     let handle;
@@ -287,11 +287,20 @@ export class WasmBackend {
     const t0 = performance.now();
     const seedLo = seed >>> 0;
     const seedHi = Math.floor(seed / 0x100000000) >>> 0;
-    const rc = randomBytes && randomBytes.length
-      ? this._withInputBytes(randomBytes, (ptr, len) =>
-          this.exp.ecdc_wasm_generate(handle, ptr, len, symbols, seedLo, seedHi, stopOnEos ? 1 : 0)
-        )
-      : this.exp.ecdc_wasm_generate(handle, 0, 0, symbols, seedLo, seedHi, stopOnEos ? 1 : 0);
+    const rc =
+      randomBytes && randomBytes.length
+        ? this._withInputBytes(randomBytes, (ptr, len) =>
+            this.exp.ecdc_wasm_generate(
+              handle,
+              ptr,
+              len,
+              symbols,
+              seedLo,
+              seedHi,
+              stopOnEos ? 1 : 0
+            )
+          )
+        : this.exp.ecdc_wasm_generate(handle, 0, 0, symbols, seedLo, seedHi, stopOnEos ? 1 : 0);
     const elapsedMs = performance.now() - t0;
     if (rc < 0) throw new Error(this._readError());
     const data = JSON.parse(decoder.decode(this._readResultBytes()));
@@ -303,7 +312,9 @@ export class WasmBackend {
 
   ecarParseHeader(headerBytes) {
     if (!this.exp.ecdc_wasm_ecar_parse_header) {
-      throw new Error('WASM binary does not export ecdc_wasm_ecar_parse_header; rebuild web/ecdc.wasm');
+      throw new Error(
+        'WASM binary does not export ecdc_wasm_ecar_parse_header; rebuild web/ecdc.wasm'
+      );
     }
     const rc = this._withInputBytes(headerBytes, (ptr, len) =>
       this.exp.ecdc_wasm_ecar_parse_header(ptr, len)
@@ -350,12 +361,12 @@ export class WasmBackend {
       strategy === 'gilbert_moore'
         ? 1
         : strategy === 'garsia_wachs'
-        ? 2
-        : strategy === 'arithmetic'
-        ? 3
-        : strategy === 'range'
-        ? 4
-        : 0;
+          ? 2
+          : strategy === 'arithmetic'
+            ? 3
+            : strategy === 'range'
+              ? 4
+              : 0;
 
     const encodedNames = entries.map((e) => encoder.encode(e.name));
     let totalLen = 4;
@@ -414,8 +425,7 @@ export class WasmBackend {
         'WASM binary does not export ecdc_wasm_interleave_trace; rebuild web/ecdc.wasm'
       );
     }
-    const policyId =
-      contextPolicy === 'resume' ? 1 : contextPolicy === 'reset' ? 2 : 0;
+    const policyId = contextPolicy === 'resume' ? 1 : contextPolicy === 'reset' ? 2 : 0;
     const rc = this._withInputBytes(inputBytes, (ptr, len) =>
       this.exp.ecdc_wasm_interleave_trace(
         handleA,
@@ -468,11 +478,7 @@ export class WasmBackend {
    * Evaluates a bank of loaded single-codec handles against `inputBytes`, returning
    * `{ stats, pca }` (summary-only by default).
    */
-  async bankAnalyze(
-    handles,
-    inputBytes,
-    { pcaPreprocess = 'row-centered', pcaWindow = 16 } = {}
-  ) {
+  async bankAnalyze(handles, inputBytes, { pcaPreprocess = 'row-centered', pcaWindow = 16 } = {}) {
     if (!this.exp.ecdc_wasm_bank_analyze) {
       throw new Error('WASM binary does not export ecdc_wasm_bank_analyze; rebuild web/ecdc.wasm');
     }

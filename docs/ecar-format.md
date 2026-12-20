@@ -121,6 +121,7 @@ Any existing `.ecar` archive of `.sfx` files can be iteratively refined using **
 ```
 
 How `ecar em-refine` avoids rewriting the entire archive on every iteration:
+
 1. **Copy once:** Copies `<input.ecar>` to a single working scratch file `<output>.em-work` (automatically removed on exit).
 2. **Seek-scan index:** Indexes every `.sfx` entry's `(data_offset, current_len, allocated_capacity)` without buffering payloads in RAM.
 3. **In-place monotonic-shrink overwrite:** Each EM iteration decodes `.sfx` entries to cluster plaintext, retrains per-cluster successor `.ecdc` codecs plus an optional symbol-level Hard EM interleaved `.ecic` bundle (with orthogonal LZ77), and—whenever `new_sfx.len() < current_len` (mathematically guaranteed `<= allocated_capacity`)—seeks directly to `data_offset` and overwrites that slot in-place.
@@ -206,6 +207,7 @@ In **ECAR v2**, filename metadata is separated from payload data into **incremen
 ```
 
 Why ECAR v2 is much more efficient over block access and compression:
+
 1. **Block-reading of file indexes**: Index readers (e.g., browser `EcarBlobSource.open()` or `ecar list --names-only`) jump directly from `Index Block 0` → `next_block_offset` → `Index Block 1` → ... in 1 KiB reads without touching a single payload byte.
 2. **Effective LZ77 filename compression**: Compressing ~70–150 NUL-delimited filenames together per 1 KiB block gives LZ77 (`window_size = 4096, min_match = 3`) rich cross-filename backreferences across shared directory prefixes and extensions, while eliminating per-filename EOS flush overhead.
 3. **Zero-copy streaming writes**: Writers reserve a 1 KiB slot on the stream, stream aligned `[varint(data_len)][data]` blocks in O(1) memory, and back-patch the 1 KiB index block with `next_block_offset` whenever the batch fills 1 KiB.
@@ -229,25 +231,25 @@ Why ECAR v2 is much more efficient over block access and compression:
 
 #### Header Fields
 
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `magic` | `[u8; 4]` | Must equal `b"ECAR"` (`45 43 41 52`). |
-| `version` | `u8` | Must equal `1` (`ECAR_VERSION`). Readers MUST reject unknown versions. |
-| `flags` | `u8` | Archive-level feature flags. Reserved (`0x00`) in v1. |
-| `name_codec_len` | `u32 LE` | Exact byte length of `name_codec`. Records begin at byte offset `10 + name_codec_len`. |
-| `name_codec` | `[u8; name_codec_len]` | Standard serialized `.ecdc` `CompiledCodec` (`ECDC` magic). Must use `AlphabetKind::Bytes` and `Framing::EosDelimited`. |
+| Field            | Type                   | Description                                                                                                             |
+| :--------------- | :--------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| `magic`          | `[u8; 4]`              | Must equal `b"ECAR"` (`45 43 41 52`).                                                                                   |
+| `version`        | `u8`                   | Must equal `1` (`ECAR_VERSION`). Readers MUST reject unknown versions.                                                  |
+| `flags`          | `u8`                   | Archive-level feature flags. Reserved (`0x00`) in v1.                                                                   |
+| `name_codec_len` | `u32 LE`               | Exact byte length of `name_codec`. Records begin at byte offset `10 + name_codec_len`.                                  |
+| `name_codec`     | `[u8; name_codec_len]` | Standard serialized `.ecdc` `CompiledCodec` (`ECDC` magic). Must use `AlphabetKind::Bytes` and `Framing::EosDelimited`. |
 
 #### Record Fields
 
 Records immediately follow the header at offset `10 + name_codec_len` and repeat back-to-back with no inter-record padding or end-of-archive sentinel until exact EOF:
 
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `rec_flags` | `u8` | Bit `0` (`0x01`, `ECAR_FLAG_EXECUTABLE`): if set, restore mode `0o755` on Unix; otherwise `0o644`. Bits `1..7` are reserved and must be `0`. |
-| `enc_name_len` | `varint` | Byte length of `enc_name`. Allows readers to read or skip the encoded filename without probing. |
-| `enc_name` | `[u8; enc_name_len]` | Output of `name_codec.encode_bytes_eos(utf8_name.as_bytes())`. Decoded via `name_codec.decode_bytes_eos(&enc_name)` and validated as UTF-8. |
-| `data_len` | `varint` | Exact byte length of the raw file payload `data`. |
-| `data` | `[u8; data_len]` | Unmodified file contents (e.g., already-compressed `.sfx` or `.ecdc` bytes). Zero padding. |
+| Field          | Type                 | Description                                                                                                                                  |
+| :------------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rec_flags`    | `u8`                 | Bit `0` (`0x01`, `ECAR_FLAG_EXECUTABLE`): if set, restore mode `0o755` on Unix; otherwise `0o644`. Bits `1..7` are reserved and must be `0`. |
+| `enc_name_len` | `varint`             | Byte length of `enc_name`. Allows readers to read or skip the encoded filename without probing.                                              |
+| `enc_name`     | `[u8; enc_name_len]` | Output of `name_codec.encode_bytes_eos(utf8_name.as_bytes())`. Decoded via `name_codec.decode_bytes_eos(&enc_name)` and validated as UTF-8.  |
+| `data_len`     | `varint`             | Exact byte length of the raw file payload `data`.                                                                                            |
+| `data`         | `[u8; data_len]`     | Unmodified file contents (e.g., already-compressed `.sfx` or `.ecdc` bytes). Zero padding.                                                   |
 
 ---
 
@@ -260,6 +262,7 @@ Both `enc_name_len` and `data_len` use standard unsigned LEB128:
 - Encodings up to 10 bytes are valid (`u64`); decoders MUST reject varints exceeding 10 bytes (`InvalidFormat`) or hitting EOF mid-varint (`UnexpectedEof`).
 
 Examples:
+
 - `0..127` → **1 byte** (covers virtually all `enc_name_len` values)
 - `128..16,383` → **2 bytes** (covers most Wikipedia article `.sfx` payloads)
 - `16,384..2,097,151` → **3 bytes**
@@ -297,11 +300,13 @@ When packing an archive, the encoder collects all normalized archive paths (forw
 ### 2.6 Streaming & Random-Access Architecture
 
 #### Native Streaming (`ecar` CLI)
+
 - **Packing**: Collects file metadata (paths, sizes, exec bits) in pass 1, trains the filename codec, writes the header, and then streams each file's payload through a 256 KiB copy buffer. Peak payload memory is O(1).
 - **Listing**: Reads the header, then loops: reads `rec_flags` + `enc_name_len` + `enc_name` + `data_len`, decodes the filename, and calls `SeekFrom::Current(data_len)` to jump directly over the payload. Scanning 227,961 entries in `enwik9.ecar` takes **~2 seconds**.
 - **Unpacking**: Single sequential pass through a 256 KiB `BufReader`, streaming each payload directly to disk and restoring `0o755` when `ECAR_FLAG_EXECUTABLE` is set.
 
 #### Browser Zero-Copy Random Access (`EcarBlobSource` + `ecdc.wasm`)
+
 In `web/wiki/tar-reader.js`, local multi-gigabyte `.ecar` files are opened via the browser `File.slice()` API without reading payloads into memory:
 
 1. Read bytes `[0..10)` via `file.slice(0, 10)` to verify `"ECAR"` and read `name_codec_len`.
@@ -316,24 +321,24 @@ In `web/wiki/tar-reader.js`, local multi-gigabyte `.ecar` files are opened via t
 
 Measured on the full `enwik9` archive (227,945 `.sfx` articles + 7 `.ecdc` codecs + 7 alias wrappers + `index.json` + `manifest.json`, totaling **375.83 MB** of raw payloads):
 
-| Metric | POSIX `tar` (`enwik9.ecdc.tar`) | `.ecar` (`enwik9.ecar`, order 2, Range) | Improvement |
-| :--- | ---: | ---: | ---: |
-| **Total archive size** | **566.09 MB** | **381.09 MB** | **−184.99 MB (−32.7%)** |
-| Raw payload bytes | 375.83 MB | 375.83 MB | — |
-| Raw filename bytes | 9.17 MB | 9.17 MB | — |
-| Encoded filename bytes | 9.17 MB (uncompressed) | **3.84 MB** | **2.39× smaller** |
-| Embedded filename codec | 0 B | 591.1 KB | — |
-| **Total container overhead** | **190.26 MB** | **5.27 MB** | **36.1× smaller** |
-| **Overhead per file** | **834.6 B/file** | **23.1 B/file** | **36.1× smaller** |
+| Metric                       | POSIX `tar` (`enwik9.ecdc.tar`) | `.ecar` (`enwik9.ecar`, order 2, Range) |             Improvement |
+| :--------------------------- | ------------------------------: | --------------------------------------: | ----------------------: |
+| **Total archive size**       |                   **566.09 MB** |                           **381.09 MB** | **−184.99 MB (−32.7%)** |
+| Raw payload bytes            |                       375.83 MB |                               375.83 MB |                       — |
+| Raw filename bytes           |                         9.17 MB |                                 9.17 MB |                       — |
+| Encoded filename bytes       |          9.17 MB (uncompressed) |                             **3.84 MB** |       **2.39× smaller** |
+| Embedded filename codec      |                             0 B |                                591.1 KB |                       — |
+| **Total container overhead** |                   **190.26 MB** |                             **5.27 MB** |       **36.1× smaller** |
+| **Overhead per file**        |                **834.6 B/file** |                         **23.1 B/file** |       **36.1× smaller** |
 
 ---
 
 ### 2.8 Implementation Reference
 
-| Component | Location | Key APIs / Exports |
-| :--- | :--- | :--- |
-| `#![no_std]` Core Library | [crates/entropy-codec/src/archive.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec/src/archive.rs) | `train_filename_codec`, `encode_archive_header`, `encode_archive_record`, `encode_archive_record_header`, `parse_archive_header`, `read_record_meta`, `list_archive_entries`, `pack_archive_entries` |
-| Standalone CLI | [crates/entropy-codec-cli/src/bin/ecar.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar.rs) | `ecar pack`, `ecar unpack`, `ecar list`, `ecar convert-tar` |
-| WebAssembly ABI | [crates/entropy-codec-wasm/src/lib.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-wasm/src/lib.rs) | `ecdc_wasm_ecar_parse_header`, `ecdc_wasm_ecar_decode_name`, `ecdc_wasm_ecar_pack`, `ecdc_wasm_ecar_list` |
-| JS WASM Bridge | [web/wasm-bridge.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wasm-bridge.js) | `ecarParseHeader`, `ecarDecodeName`, `ecarFreeCodec`, `ecarPack`, `ecarList` |
-| Browser Readers & UI | [web/wiki/tar-reader.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wiki/tar-reader.js), [web/app.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/app.js) | `EcarBlobSource`, `createLocalArchiveSource`, Studio Tab **8. Archive (.ecar)** |
+| Component                 | Location                                                                                                                                                                                                       | Key APIs / Exports                                                                                                                                                                                   |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `#![no_std]` Core Library | [crates/entropy-codec/src/archive.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec/src/archive.rs)                                                                   | `train_filename_codec`, `encode_archive_header`, `encode_archive_record`, `encode_archive_record_header`, `parse_archive_header`, `read_record_meta`, `list_archive_entries`, `pack_archive_entries` |
+| Standalone CLI            | [crates/entropy-codec-cli/src/bin/ecar.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar.rs)                                                         | `ecar pack`, `ecar unpack`, `ecar list`, `ecar convert-tar`                                                                                                                                          |
+| WebAssembly ABI           | [crates/entropy-codec-wasm/src/lib.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-wasm/src/lib.rs)                                                                 | `ecdc_wasm_ecar_parse_header`, `ecdc_wasm_ecar_decode_name`, `ecdc_wasm_ecar_pack`, `ecdc_wasm_ecar_list`                                                                                            |
+| JS WASM Bridge            | [web/wasm-bridge.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wasm-bridge.js)                                                                                                     | `ecarParseHeader`, `ecarDecodeName`, `ecarFreeCodec`, `ecarPack`, `ecarList`                                                                                                                         |
+| Browser Readers & UI      | [web/wiki/tar-reader.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wiki/tar-reader.js), [web/app.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/app.js) | `EcarBlobSource`, `createLocalArchiveSource`, Studio Tab **8. Archive (.ecar)**                                                                                                                      |

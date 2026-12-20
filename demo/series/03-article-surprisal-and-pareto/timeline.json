@@ -65,9 +65,7 @@
         "badge": "EPISODE 03 · ARTICLE READER",
         "title": "Surprisal Heatmap & Pareto Analysis",
         "subtitle": "WASM .sfx decoding, tree breadcrumbs, per-symbol surprisal shading, and live codec benchmarks.",
-        "commands": [
-          "ecdc analyze --codec model.ecdc article.txt --surprisal"
-        ],
+        "commands": ["ecdc analyze --codec model.ecdc article.txt --surprisal"],
         "theme": "system"
       },
       "id": 1,

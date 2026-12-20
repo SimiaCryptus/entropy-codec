@@ -15,14 +15,14 @@ What remains is packaging these pieces into a cohesive, repeatable experience fo
 
 ## 2. Current-State Audit (Gaps to Close)
 
-| Area | Current State | Gap |
-|---|---|---|
-| **Studio Frontend (`web/`)** | `web/index.html` and `web/app.js` hard-code Wikipedia terminology (`All Wikipedia (#0)`, `Search 157k Wikipedia articles`, `DEFAULT_WIKI_URL = './wiki/data'`) and assume `ExplodedUrlSource`/`TarBlobSource` with `index.json` + `.sfx` wikitext. | Cannot open generic `ecdc line-tree` outputs directly in the unified Studio; two incompatible manifest schemas exist (`wiki-tree-overlay` vs. `ecdc-line-tree-export`). |
-| **Native UI Server (`crates/entropy-codec-cli/src/server.rs`)** | `ecdc ui` embeds only 5 legacy files (`index.html`, `styles.css`, `app.js`, `backend.js`, `wasm-bridge.js`). It does not embed `active-codec-store.js`, `logger.js`, `tree/*`, `wiki/*`, or `bench/*`, and has no `--dataset` mount or HTTP `Range` support. | Running `ecdc ui` from an installed binary serves a broken Studio UI and cannot mount a local dataset. |
-| **Line-Tree Server & Export (`crates/entropy-codec-cli/src/line_tree_cli.rs`)** | `ecdc line-tree serve` and `export --copy-ui` look for `web/line-tree/index.html` on disk, which no longer exists after the Studio unification. | Broken when run from an installed binary (and even inside the repo). |
-| **Release Pipeline (`.github/workflows/release.yml` & `install.sh`)** | `install.sh` already installs `ecdc` + optional `ecar` with SHA-256 verification and is hosted at `https://ecdc.cognotik.com/install.sh`. However, `release.yml` only builds `--bin ecdc` (omitting `ecar`) and does not attach kit scripts or onboarding docs. | Release archives omit `ecar` and agent-kit assets; no smoke test for `ecdc ui --dataset` or `line-tree`. |
-| **Analysis Wrapper Scripts (`scripts/`)** | `scripts/analyze-line-tree.sh` (Bash, assumes repo checkout) and `scripts/build-wiki-tree.sh` + `extract-wiki-lines.py` (Python + repo checkout). | No portable, cross-platform, zero-dependency Node.js entrypoint that works outside the repo using an installed `ecdc` binary. |
-| **Onboarding & Discoverability** | Technical docs exist in `docs/` (`line-tree.md`, `cli.md`, `model.md`), linked externally to GitHub inside `More ▾`. | No unified human + agent `onboarding.md`, no in-app Docs/Onboarding reader, no `<link rel="alternate" type="text/markdown">`, and no "Analyze Your Own Data" affordance on the live Wikipedia demo. |
+| Area                                                                            | Current State                                                                                                                                                                                                                                                   | Gap                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Studio Frontend (`web/`)**                                                    | `web/index.html` and `web/app.js` hard-code Wikipedia terminology (`All Wikipedia (#0)`, `Search 157k Wikipedia articles`, `DEFAULT_WIKI_URL = './wiki/data'`) and assume `ExplodedUrlSource`/`TarBlobSource` with `index.json` + `.sfx` wikitext.              | Cannot open generic `ecdc line-tree` outputs directly in the unified Studio; two incompatible manifest schemas exist (`wiki-tree-overlay` vs. `ecdc-line-tree-export`).                             |
+| **Native UI Server (`crates/entropy-codec-cli/src/server.rs`)**                 | `ecdc ui` embeds only 5 legacy files (`index.html`, `styles.css`, `app.js`, `backend.js`, `wasm-bridge.js`). It does not embed `active-codec-store.js`, `logger.js`, `tree/*`, `wiki/*`, or `bench/*`, and has no `--dataset` mount or HTTP `Range` support.    | Running `ecdc ui` from an installed binary serves a broken Studio UI and cannot mount a local dataset.                                                                                              |
+| **Line-Tree Server & Export (`crates/entropy-codec-cli/src/line_tree_cli.rs`)** | `ecdc line-tree serve` and `export --copy-ui` look for `web/line-tree/index.html` on disk, which no longer exists after the Studio unification.                                                                                                                 | Broken when run from an installed binary (and even inside the repo).                                                                                                                                |
+| **Release Pipeline (`.github/workflows/release.yml` & `install.sh`)**           | `install.sh` already installs `ecdc` + optional `ecar` with SHA-256 verification and is hosted at `https://ecdc.cognotik.com/install.sh`. However, `release.yml` only builds `--bin ecdc` (omitting `ecar`) and does not attach kit scripts or onboarding docs. | Release archives omit `ecar` and agent-kit assets; no smoke test for `ecdc ui --dataset` or `line-tree`.                                                                                            |
+| **Analysis Wrapper Scripts (`scripts/`)**                                       | `scripts/analyze-line-tree.sh` (Bash, assumes repo checkout) and `scripts/build-wiki-tree.sh` + `extract-wiki-lines.py` (Python + repo checkout).                                                                                                               | No portable, cross-platform, zero-dependency Node.js entrypoint that works outside the repo using an installed `ecdc` binary.                                                                       |
+| **Onboarding & Discoverability**                                                | Technical docs exist in `docs/` (`line-tree.md`, `cli.md`, `model.md`), linked externally to GitHub inside `More ▾`.                                                                                                                                            | No unified human + agent `onboarding.md`, no in-app Docs/Onboarding reader, no `<link rel="alternate" type="text/markdown">`, and no "Analyze Your Own Data" affordance on the live Wikipedia demo. |
 
 ---
 
@@ -62,6 +62,7 @@ Standardize on a single manifest format (`format: "ecdc-dataset"`, `version: 1`)
 ```
 
 Supported `source.kind` backends behind a single JS interface (`CorpusSource`):
+
 - **`indexed-lines`**: Random-access `O(1)` line reads via `.ltidx` + HTTP `Range` (`206 Partial Content`) or `File.slice()` — handles multi-GB datasets with zero duplication.
 - **`exported-leaves`**: Static per-leaf files (`leaves/leaf-<id>.jsonl`) from `ecdc line-tree export` — ideal for static S3/GitHub Pages hosting.
 - **`wiki-archive`**: Existing `ExplodedUrlSource` / `TarBlobSource` (`.ecar` / `.ecdc.tar` + `index.json` + `.sfx` decoding) used for the Wikipedia reference demo.
@@ -128,7 +129,7 @@ flowchart LR
    - Priority order on startup:
      1. Query param `?dataset=<url>` (load remote/relative `ecdc-dataset` bundle).
      2. Native server auto-mount: probe `/api/dataset`; if `mounted: true`, load `/dataset` automatically.
-     3. Fallback: load the hosted Wikipedia reference demo (`./wiki/data`), and show a dismissible pill/banner: *"Reference Demo: Wikipedia (enwik9) — [Analyze Your Own Data →]"*.
+     3. Fallback: load the hosted Wikipedia reference demo (`./wiki/data`), and show a dismissible pill/banner: _"Reference Demo: Wikipedia (enwik9) — [Analyze Your Own Data →]"_.
 3. **Generalize UI copy & adaptive Record Reader (`web/index.html`, `web/app.js`)**:
    - Update page title and generic labels:
      - `<title>ecdc — Entropy Codec Studio</title>`
@@ -252,7 +253,7 @@ flowchart LR
    - `cargo test --workspace` and `cargo check -p entropy-codec --no-default-features` pass.
    - Integration test confirms `ecdc ui --dataset <dir>` serves all Studio JS/CSS/HTML modules, `/docs.html`, `/onboarding.md`, `/api/dataset`, and HTTP `206` Range reads on `.ltidx`/`.ltmap`/`.ltemb`.
 2. **End-to-End Agent Kit Smoke Test**:
-   - In a clean temp directory *outside* the repo, run:
+   - In a clean temp directory _outside_ the repo, run:
      - `node scripts/ecdc-analyze.mjs <sample.jsonl> -o /tmp/test-out --no-serve --json` → valid JSON summary, `manifest.json`, `tree.ltree.json`, `tree.ltmap`, `embeddings/leaves.ltemb`, `models/node-*.ecdc`.
      - `node scripts/ecdc-analyze.mjs <docs-dir> --mode docs -o /tmp/test-docs --no-serve --json` → packs files, builds tree, writes `records.meta.json` + `manifest.json`.
      - `node scripts/ecdc-analyze.mjs serve /tmp/test-out --port 7888` → Studio opens in browser showing the custom dataset (tree, 3D embeddings, formatted JSONL/doc records, surprisal heatmap, node codecs, contrastive lab) with zero console errors.

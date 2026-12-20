@@ -55,15 +55,16 @@ This indexes `events.jsonl`, builds the entropy tree + per-cluster `.ecdc` codec
 
 `ecdc-analyze.mjs` auto-detects common formats, or you can pick an explicit `--preset` and `--mode`:
 
-| Dataset Type | Example Command | What It Does |
-|---|---|---|
-| **JSONL / NDJSON events** | `node ecdc-analyze.mjs events.jsonl -o ./out --preset jsonl` | Uses `--extractor jsonl` to cluster by JSON keys & structural tokens. |
-| **Server / system logs** | `node ecdc-analyze.mjs app.log -o ./out --preset logs` | Uses `--extractor ascii-word --normalize-digits` so timestamps/IDs fold cleanly. |
-| **Directory of line files** | `node ecdc-analyze.mjs ./dump-dir --ext jsonl -o ./out` | Indexes all matching `.jsonl` shards into one unified `.ltidx` without copying. |
+| Dataset Type                      | Example Command                                              | What It Does                                                                                      |
+| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| **JSONL / NDJSON events**         | `node ecdc-analyze.mjs events.jsonl -o ./out --preset jsonl` | Uses `--extractor jsonl` to cluster by JSON keys & structural tokens.                             |
+| **Server / system logs**          | `node ecdc-analyze.mjs app.log -o ./out --preset logs`       | Uses `--extractor ascii-word --normalize-digits` so timestamps/IDs fold cleanly.                  |
+| **Directory of line files**       | `node ecdc-analyze.mjs ./dump-dir --ext jsonl -o ./out`      | Indexes all matching `.jsonl` shards into one unified `.ltidx` without copying.                   |
 | **Directory of documents / code** | `node ecdc-analyze.mjs ./docs --mode docs --ext md -o ./out` | Packs each file into 1 line (`corpus.lines` + `records.meta.json`) and clusters files by content. |
-| **Fast exploratory pass** | `node ecdc-analyze.mjs data.txt -o ./out --preset fast` | Lower node budget (`--target-nodes 64`, `--order 3`) for rapid iteration. |
+| **Fast exploratory pass**         | `node ecdc-analyze.mjs data.txt -o ./out --preset fast`      | Lower node budget (`--target-nodes 64`, `--order 3`) for rapid iteration.                         |
 
 Common tuning flags (all forwarded to `ecdc line-tree build`):
+
 - `--target-nodes <M>`: target total tree nodes (e.g., `64`, `128`, `512`).
 - `--order <k>`: PPM Markov order per node codec (`3`–`6`; default `4`).
 - `--max-states <S>`: max Markov context states per node codec (default `512`).

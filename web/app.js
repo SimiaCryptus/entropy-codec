@@ -7,7 +7,13 @@ import { WasmBackend } from './wasm-bridge.js';
 import { ActiveCodecStore } from './active-codec-store.js';
 import { HttpTreeFolder, LocalTreeFolder, WikiTreeStore } from './tree/wiki-tree-store.js';
 import { DatasetFolderSource, detectFolderManifest } from './data/corpus-source.js';
-import { renderTreeList, renderIcicleChart, formatBytes, formatCount, bpbToColor } from './tree/tree-viz.js';
+import {
+  renderTreeList,
+  renderIcicleChart,
+  formatBytes,
+  formatCount,
+  bpbToColor,
+} from './tree/tree-viz.js';
 import { LtembReader, EmbeddingsViewController } from './tree/embeddings-view.js';
 import { ExplodedUrlSource, createLocalArchiveSource } from './wiki/tar-reader.js';
 import { WasmSfxDecoder } from './wiki/sfx-decoder.js';
@@ -63,7 +69,12 @@ function toast(msg, isError = false) {
   el.style.borderColor = isError ? 'var(--red)' : 'var(--accent)';
   el.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.hidden = true; }, isError ? 4600 : 3000);
+  toast._t = setTimeout(
+    () => {
+      el.hidden = true;
+    },
+    isError ? 4600 : 3000
+  );
 }
 
 function showProgress(label, frac) {
@@ -234,12 +245,8 @@ function renderTreeSidebar() {
       }
     );
   } else {
-    renderIcicleChart(
-      container,
-      ts.tree,
-      state.selectedNodeId,
-      state.icicleSizeBy,
-      (id) => selectTreeNode(id, { switchView: true })
+    renderIcicleChart(container, ts.tree, state.selectedNodeId, state.icicleSizeBy, (id) =>
+      selectTreeNode(id, { switchView: true })
     );
   }
 }
@@ -412,7 +419,8 @@ async function renderExplorerArticleList() {
 
   const unit = isWikiMode() ? 'articles' : 'records';
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  $('page-info').textContent = `Page ${state.expPage + 1} / ${totalPages} (${totalCount.toLocaleString()} ${unit})`;
+  $('page-info').textContent =
+    `Page ${state.expPage + 1} / ${totalPages} (${totalCount.toLocaleString()} ${unit})`;
   $('btn-prev-page').disabled = state.expPage <= 0;
   $('btn-next-page').disabled = state.expPage + 1 >= totalPages;
 
@@ -425,7 +433,11 @@ async function renderExplorerArticleList() {
     .map((r, i) => {
       const art = r.article;
       const bpbStr = r.bpb != null ? ` · ${r.bpb.toFixed(2)} bpb` : '';
-      const szStr = art.sfxBytes ? fmtBytes(art.sfxBytes) : (art.rawBytes ? fmtBytes(art.rawBytes) : '');
+      const szStr = art.sfxBytes
+        ? fmtBytes(art.sfxBytes)
+        : art.rawBytes
+          ? fmtBytes(art.rawBytes)
+          : '';
       const inPos = workshopCtrl?.hasArticle(art);
       const inNeg = workshopCtrl?.hasNegative(art);
       return `<div class="exp-art-row">
@@ -490,7 +502,11 @@ function setArticleTab(tab) {
 function isWikiMode() {
   const fmt = state.wikiSource?.recordFormat;
   if (fmt) return fmt === 'wikitext';
-  return state.wikiSource?.kind === 'url' || state.wikiSource?.kind === 'tar' || state.wikiSource?.kind === 'ecar';
+  return (
+    state.wikiSource?.kind === 'url' ||
+    state.wikiSource?.kind === 'tar' ||
+    state.wikiSource?.kind === 'ecar'
+  );
 }
 
 function syncDatasetChrome() {
@@ -501,7 +517,8 @@ function syncDatasetChrome() {
   const nounPlur = wiki ? 'Articles' : 'Records';
 
   const isPathLike = !label || label.startsWith('./') || label.startsWith('/');
-  document.title = state.wikiSource && !isPathLike ? `ecdc — ${label}` : 'ecdc — Entropy Codec Studio';
+  document.title =
+    state.wikiSource && !isPathLike ? `ecdc — ${label}` : 'ecdc — Entropy Codec Studio';
   if ($('nav-ws-article')) $('nav-ws-article').textContent = nounSing;
   if ($('exp-tab-records')) $('exp-tab-records').textContent = nounPlur;
   if ($('emb-scope-all-opt')) {
@@ -580,7 +597,9 @@ async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } 
         )
         .join('');
       bcEl.querySelectorAll('[data-art-crumb]').forEach((b) => {
-        b.addEventListener('click', () => selectTreeNode(Number(b.dataset.artCrumb), { switchView: true }));
+        b.addEventListener('click', () =>
+          selectTreeNode(Number(b.dataset.artCrumb), { switchView: true })
+        );
       });
       state.selectedNodeId = leafId;
       expandPathToNode(leafId);
@@ -629,7 +648,9 @@ async function openArticle(article, { redirectedFrom = null, tab = 'rendered' } 
       if (parsed.infobox && parsed.infobox.length) {
         ibEl.innerHTML =
           `<h3>${escHtml(article.title)}</h3><table>` +
-          parsed.infobox.map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`).join('') +
+          parsed.infobox
+            .map(([k, v]) => `<tr><th>${escHtml(k)}</th><td>${escHtml(v)}</td></tr>`)
+            .join('') +
           `</table>`;
         ibEl.hidden = false;
       } else {
@@ -733,7 +754,10 @@ async function activateDatasetFolder(folder, { label = null, silentOnMissing = f
   }
 }
 
-async function activateWikiSource(newSource, { treeFolder = null, silentOnMissing = false, isReferenceDemo = false } = {}) {
+async function activateWikiSource(
+  newSource,
+  { treeFolder = null, silentOnMissing = false, isReferenceDemo = false } = {}
+) {
   try {
     newSource.isReferenceDemo = isReferenceDemo;
     newSource.recordFormat = newSource.recordFormat || 'wikitext';
@@ -802,13 +826,16 @@ async function activateTreeOverlay(folder, { silent = false } = {}) {
     syncEmbSourceSelect();
 
     const unit = isWikiMode() ? 'articles' : 'records';
-    $('source-badge').textContent = `${summary.articleCount.toLocaleString()} ${unit} · ${summary.leafCount} clusters`;
+    $('source-badge').textContent =
+      `${summary.articleCount.toLocaleString()} ${unit} · ${summary.leafCount} clusters`;
     renderTreeSidebar();
     renderExplorerNodeHeader();
     renderExplorerArticleList();
     if (!silent) {
       const dsName = store.manifest?.name || 'Entropy tree';
-      toast(`Loaded ${dsName} (${summary.leafCount} leaves, ${summary.embeddingCount} embeddings, ${summary.modelCount} node codecs)`);
+      toast(
+        `Loaded ${dsName} (${summary.leafCount} leaves, ${summary.embeddingCount} embeddings, ${summary.modelCount} node codecs)`
+      );
     }
   } catch (err) {
     state.treeStore = null;
@@ -898,7 +925,11 @@ function bindSearch() {
     if (!drop.contains(e.target) && e.target !== input) drop.hidden = true;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+    if (
+      e.key === '/' &&
+      document.activeElement?.tagName !== 'INPUT' &&
+      document.activeElement?.tagName !== 'TEXTAREA'
+    ) {
       e.preventDefault();
       input.focus();
       input.select();
@@ -911,7 +942,8 @@ function bindSearch() {
 async function boot() {
   try {
     state.backend = await connectBackend();
-    state.wasm = state.backend.mode === 'wasm' ? state.backend : await WasmBackend.init('./ecdc.wasm');
+    state.wasm =
+      state.backend.mode === 'wasm' ? state.backend : await WasmBackend.init('./ecdc.wasm');
     const badge = $('backend-badge');
     badge.textContent = state.backend.mode === 'native' ? 'Native + WASM' : 'WASM';
     badge.classList.add('ready');
@@ -926,18 +958,21 @@ async function boot() {
   state.codecStore.onChange(() => syncActiveCodecUi());
 
   state.library = new CodecLibraryManager(state.wasm);
-  state.library.ensureCatalog().then(() => {
-    const entries = state.library.codecs || [];
-    if (!entries.length) return;
-    const sel = $('prebuilt-codec-select');
-    sel.hidden = false;
-    for (const e of entries.slice(0, 80)) {
-      const opt = document.createElement('option');
-      opt.value = e.id;
-      opt.textContent = e.name || e.id;
-      sel.appendChild(opt);
-    }
-  }).catch(() => {});
+  state.library
+    .ensureCatalog()
+    .then(() => {
+      const entries = state.library.codecs || [];
+      if (!entries.length) return;
+      const sel = $('prebuilt-codec-select');
+      sel.hidden = false;
+      for (const e of entries.slice(0, 80)) {
+        const opt = document.createElement('option');
+        opt.value = e.id;
+        opt.textContent = e.name || e.id;
+        sel.appendChild(opt);
+      }
+    })
+    .catch(() => {});
 
   // Embeddings controller
   embCtrl = new EmbeddingsViewController({
@@ -951,7 +986,8 @@ async function boot() {
     getSelectedNode: () => state.treeStore?.getNode(state.selectedNodeId) || null,
     getMapCache: () => state.treeStore,
     getDataReader: () => state.treeStore,
-    getArticleLabel: (lineId) => state.treeStore?.getArticleByIndex(lineId)?.title || `Article #${lineId}`,
+    getArticleLabel: (lineId) =>
+      state.treeStore?.getArticleByIndex(lineId)?.title || `Article #${lineId}`,
     onOpenArticle: (art) => openArticle(art),
     onAddBasket: (art, isNeg) => {
       if (isNeg) workshopCtrl?.addNegative(art);
@@ -1013,13 +1049,16 @@ async function boot() {
       syncBasketBadges();
     },
     onNegativeCodecChanged: (neg) => {
-      state.codecStore.setNegative(neg ? { handle: neg.handle, name: neg.name, info: neg.info } : null);
+      state.codecStore.setNegative(
+        neg ? { handle: neg.handle, name: neg.name, info: neg.info } : null
+      );
     },
     onOpenTestBench: () => setWorkspace('bench'),
     onSeedFromTreeNode: async (isSiblingNeg) => {
       if (!state.treeStore) return toast('Load a Wikipedia tree overlay first.', true);
       const targetNode = isSiblingNeg
-        ? state.treeStore.getSiblingNode(state.selectedNodeId) || state.treeStore.getNode(state.selectedNodeId)
+        ? state.treeStore.getSiblingNode(state.selectedNodeId) ||
+          state.treeStore.getNode(state.selectedNodeId)
         : state.treeStore.getNode(state.selectedNodeId);
       if (!targetNode) return;
       const samples = await state.treeStore.getNodeSampleArticles(targetNode.id, 12);
@@ -1027,7 +1066,9 @@ async function boot() {
         if (isSiblingNeg) workshopCtrl.addNegative(art);
         else workshopCtrl.addArticle(art);
       }
-      toast(`Seeded ${samples.length} articles from ${state.treeStore.getNodeLabel(targetNode.id)} into ${isSiblingNeg ? 'Negative' : 'Positive'} basket`);
+      toast(
+        `Seeded ${samples.length} articles from ${state.treeStore.getNodeLabel(targetNode.id)} into ${isSiblingNeg ? 'Negative' : 'Positive'} basket`
+      );
     },
     renderMarkdown: renderMarkdownToHtml,
     toast: (m) => toast(m),
@@ -1167,7 +1208,10 @@ function bindUiEvents() {
   $('btn-node-load-codec').addEventListener('click', async () => {
     if (!state.treeStore) return;
     try {
-      const entry = await state.codecStore.activateTreeNodeCodec(state.treeStore, state.selectedNodeId);
+      const entry = await state.codecStore.activateTreeNodeCodec(
+        state.treeStore,
+        state.selectedNodeId
+      );
       toast(`Loaded Tree Node Codec: ${entry.name}`);
     } catch (err) {
       toast(err.message, true);
@@ -1217,12 +1261,30 @@ function bindUiEvents() {
     $('btn-emb-pause').hidden = false;
     embCtrl.recompute();
   });
-  $('emb-preprocess-select').addEventListener('change', (e) => { embCtrl.preprocess = e.target.value; embCtrl.recompute(); });
-  $('emb-scope-select').addEventListener('change', (e) => { embCtrl.scope = e.target.value; embCtrl.recompute(); });
-  $('emb-color-select').addEventListener('change', (e) => { embCtrl.colorBy = e.target.value; embCtrl.recompute(); });
-  $('emb-sample-select').addEventListener('change', (e) => { embCtrl.sampleSize = Number(e.target.value); embCtrl.recompute(); });
-  $('emb-pca-axes').addEventListener('change', (e) => { embCtrl.pcaAxes = e.target.value.split(',').map(Number); embCtrl.recompute(); });
-  $('emb-perp-select').addEventListener('change', (e) => { embCtrl.perplexity = Number(e.target.value); embCtrl.recompute(); });
+  $('emb-preprocess-select').addEventListener('change', (e) => {
+    embCtrl.preprocess = e.target.value;
+    embCtrl.recompute();
+  });
+  $('emb-scope-select').addEventListener('change', (e) => {
+    embCtrl.scope = e.target.value;
+    embCtrl.recompute();
+  });
+  $('emb-color-select').addEventListener('change', (e) => {
+    embCtrl.colorBy = e.target.value;
+    embCtrl.recompute();
+  });
+  $('emb-sample-select').addEventListener('change', (e) => {
+    embCtrl.sampleSize = Number(e.target.value);
+    embCtrl.recompute();
+  });
+  $('emb-pca-axes').addEventListener('change', (e) => {
+    embCtrl.pcaAxes = e.target.value.split(',').map(Number);
+    embCtrl.recompute();
+  });
+  $('emb-perp-select').addEventListener('change', (e) => {
+    embCtrl.perplexity = Number(e.target.value);
+    embCtrl.recompute();
+  });
   $('btn-emb-pause').addEventListener('click', () => {
     embCtrl.paused = !embCtrl.paused;
     $('btn-emb-pause').textContent = embCtrl.paused ? 'Resume' : 'Pause';
@@ -1275,7 +1337,12 @@ function bindUiEvents() {
         const bRes = await fetch(bUrl);
         if (bRes.ok) bpeBytes = new Uint8Array(await bRes.arrayBuffer());
       }
-      await state.codecStore.importEcdcBytes(bytes, { name: meta.name || id, source: 'library', id, bpeBytes });
+      await state.codecStore.importEcdcBytes(bytes, {
+        name: meta.name || id,
+        source: 'library',
+        id,
+        bpeBytes,
+      });
       toast(`Loaded library codec: ${meta.name || id}`);
     } catch (err) {
       toast(err.message, true);
@@ -1290,7 +1357,10 @@ function bindUiEvents() {
     if (!f) return;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      await state.codecStore.importEcdcBytes(bytes, { name: f.name.replace(/\.ecdc$/i, ''), source: 'imported' });
+      await state.codecStore.importEcdcBytes(bytes, {
+        name: f.name.replace(/\.ecdc$/i, ''),
+        source: 'imported',
+      });
       toast(`Imported ${f.name} (${fmtBytes(bytes.length)})`);
     } catch (err) {
       toast(err.message, true);
@@ -1419,7 +1489,10 @@ function initAboutAndPwa() {
   $('about-log-level').value = getLogLevel();
   $('about-log-level').addEventListener('change', (e) => setLogLevel(e.target.value));
   $('btn-copy-diagnostics').addEventListener('click', async () => {
-    const rep = buildDiagnosticsReport({ version: '0.2.0', backendMode: state.backend?.mode || 'wasm' });
+    const rep = buildDiagnosticsReport({
+      version: '0.2.0',
+      backendMode: state.backend?.mode || 'wasm',
+    });
     await navigator.clipboard.writeText(rep);
     toast('Diagnostics copied');
   });

@@ -156,13 +156,10 @@ export class NativeBackend {
   }
 
   async bench(handle, inputBytes, iters = 100, useEos = false) {
-    return this._fetchJson(
-      `/api/bench?handle=${handle}&iters=${iters}&eos=${useEos ? 1 : 0}`,
-      {
-        method: 'POST',
-        body: inputBytes,
-      }
-    );
+    return this._fetchJson(`/api/bench?handle=${handle}&iters=${iters}&eos=${useEos ? 1 : 0}`, {
+      method: 'POST',
+      body: inputBytes,
+    });
   }
 
   async generate(handle, { symbols = 256, seed = 42, stopOnEos = false, randomBytes = null } = {}) {

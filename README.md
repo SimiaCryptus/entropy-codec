@@ -63,16 +63,16 @@ entropy-codec/
 
 `entropy-codec` decomposes lossless coding into **eight orthogonal strategy slots**, allowing you to navigate the **compression ratio × throughput × model size × sort-preservation** Pareto frontier without rewriting the pipeline:
 
-| Strategy Slot | Built-in Implementations |
-|---|---|
-| **1. Alphabet & Tokenization** | `Bytes`, `Utf8`, `Tokens` (+ `no_std` `ByteBpeTokenizer`), `Words` (prefix-free dictionary + OOV escape), `VarIntCode`, `StaticPrefixCode` |
+| Strategy Slot                      | Built-in Implementations                                                                                                                                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Alphabet & Tokenization**     | `Bytes`, `Utf8`, `Tokens` (+ `no_std` `ByteBpeTokenizer`), `Words` (prefix-free dictionary + OOV escape), `VarIntCode`, `StaticPrefixCode`                                                                             |
 | **2. Context & Probability Model** | Pruned $n$-gram `MarkovModel` (`WittenBell`, `Laplace`, `EscapeBackoff`), deterministic `no_std` `NeuralModel` (MLP + self-attention, `Gelu`/`Relu`/`Tanh`/`Silu`), streaming `AdaptiveArithmeticCodec` (Fenwick tree) |
-| **3. Redundancy Transform** | Optional cost-aware hash-chain `Lz77Config` (inline `CodeLeaf::Match`, lazy matching, lockstep Markov state) |
-| **4. Entropy Coding Engine** | `CanonicalHuffman`, `FuzzyHuffman`, `GarsiaWachs`, `GilbertMoore`, `Arithmetic`, `Range`, `Neural` |
-| **5. Stream Framing** | `LengthDeclared` (zero EOS overhead) and `EosDelimited` (self-delimiting, variable-length sort-preserving keys) |
-| **6. Meta-Codec Composition** | `InterleavedCodec` (`.ecic` binary/$K$-way cyclic interleaving via Viterbi DP or streaming hysteresis) & EM-trained MDL codec banks |
-| **7. Wire Presentation** | `Binary`, `SortedBase64` (unpadded URL-safe order-isomorphism), `Hex` |
-| **8. Container & Runtime** | `.ecdc` (v1–v3), `.ecic`, `.ecar` (zero-padding archive with entropy-coded filenames), `.sfx` executables; native CLI, C-ABI FFI, and `ecdc.wasm` |
+| **3. Redundancy Transform**        | Optional cost-aware hash-chain `Lz77Config` (inline `CodeLeaf::Match`, lazy matching, lockstep Markov state)                                                                                                           |
+| **4. Entropy Coding Engine**       | `CanonicalHuffman`, `FuzzyHuffman`, `GarsiaWachs`, `GilbertMoore`, `Arithmetic`, `Range`, `Neural`                                                                                                                     |
+| **5. Stream Framing**              | `LengthDeclared` (zero EOS overhead) and `EosDelimited` (self-delimiting, variable-length sort-preserving keys)                                                                                                        |
+| **6. Meta-Codec Composition**      | `InterleavedCodec` (`.ecic` binary/$K$-way cyclic interleaving via Viterbi DP or streaming hysteresis) & EM-trained MDL codec banks                                                                                    |
+| **7. Wire Presentation**           | `Binary`, `SortedBase64` (unpadded URL-safe order-isomorphism), `Hex`                                                                                                                                                  |
+| **8. Container & Runtime**         | `.ecdc` (v1–v3), `.ecic`, `.ecar` (zero-padding archive with entropy-coded filenames), `.sfx` executables; native CLI, C-ABI FFI, and `ecdc.wasm`                                                                      |
 
 See **[Composable Strategy Architecture & Research Reference](docs/composable-architecture.md)** for the full pipeline diagram, compatibility matrix, mathematical invariants, and deep dive into every strategy slot.
 
@@ -331,15 +331,15 @@ cargo bench --bench perf_suite
 
 Selected results (`--release`, Linux x86\_64):
 
-| Payload | Pure Markov (`k=2` Huff) | **Markov + LZ77 (`k=2` Huff)** | **Markov + LZ77 (`k=2` Range)** | Deflate-L6 (`zlib`) | Bzip2-L9 |
-|---------|--------------------------|--------------------------------|---------------------------------|---------------------|----------|
-| **Short Keys (56B × 512)** | `4.43×` | **`4.41×`** (minimal overhead) | — | `0.87×` | `0.59×` |
-| **Small JSON (256B × 256)** | `5.82×` | **`6.79×`** | **`9.37×`** | `1.83×` | `1.34×` |
-| **Rust Source (64 KiB)** | `3.74×` | **`7.33×`** (107 MB/s dec) | **`7.65×`** | `6.91×` | `7.44×` |
-| **JSON Logs (64 KiB)** | `5.12×` | **`8.29×`** (119 MB/s dec) | **`9.41×`** | `10.00×` | `15.53×` |
-| **English Prose (64 KiB)** | `4.63×` | **`54.16×`** (121 MB/s dec) | **`53.15×`** | `81.61×` | `59.63×` |
-| **UTF-8 Multi (32 KiB, `k=1`)** | `6.16×` | **`87.12×`** | **`83.79×`** | `89.25×` | `64.91×` |
-| **Large JSON (512 KiB)** | `5.17×` | **`9.66×`** (108 MB/s dec) | **`10.41×`** | `12.77×` | `22.07×` |
+| Payload                         | Pure Markov (`k=2` Huff) | **Markov + LZ77 (`k=2` Huff)** | **Markov + LZ77 (`k=2` Range)** | Deflate-L6 (`zlib`) | Bzip2-L9 |
+| ------------------------------- | ------------------------ | ------------------------------ | ------------------------------- | ------------------- | -------- |
+| **Short Keys (56B × 512)**      | `4.43×`                  | **`4.41×`** (minimal overhead) | —                               | `0.87×`             | `0.59×`  |
+| **Small JSON (256B × 256)**     | `5.82×`                  | **`6.79×`**                    | **`9.37×`**                     | `1.83×`             | `1.34×`  |
+| **Rust Source (64 KiB)**        | `3.74×`                  | **`7.33×`** (107 MB/s dec)     | **`7.65×`**                     | `6.91×`             | `7.44×`  |
+| **JSON Logs (64 KiB)**          | `5.12×`                  | **`8.29×`** (119 MB/s dec)     | **`9.41×`**                     | `10.00×`            | `15.53×` |
+| **English Prose (64 KiB)**      | `4.63×`                  | **`54.16×`** (121 MB/s dec)    | **`53.15×`**                    | `81.61×`            | `59.63×` |
+| **UTF-8 Multi (32 KiB, `k=1`)** | `6.16×`                  | **`87.12×`**                   | **`83.79×`**                    | `89.25×`            | `64.91×` |
+| **Large JSON (512 KiB)**        | `5.17×`                  | **`9.66×`** (108 MB/s dec)     | **`10.41×`**                    | `12.77×`            | `22.07×` |
 
 ---
 

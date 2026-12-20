@@ -7,7 +7,7 @@ export class ActiveCodecStore {
   constructor({ backend, wasm }) {
     this.backend = backend;
     this.wasm = wasm || backend;
-    this.active = null;   // { handle, id, name, source, info, ecdcBytes?, generation?, ownedByStore? }
+    this.active = null; // { handle, id, name, source, info, ecdcBytes?, generation?, ownedByStore? }
     this.negative = null; // optional contrastive negative codec
     this._listeners = new Set();
     // LRU cache of loaded tree-node .ecdc codecs: nodeId (string) -> { handle, info, bytes, nodeId }
@@ -79,7 +79,10 @@ export class ActiveCodecStore {
     this.setActive(null, { freePrevious: true });
   }
 
-  async importEcdcBytes(ecdcBytes, { name = 'Imported Codec', source = 'imported', id = null, bpeBytes = null } = {}) {
+  async importEcdcBytes(
+    ecdcBytes,
+    { name = 'Imported Codec', source = 'imported', id = null, bpeBytes = null } = {}
+  ) {
     const info = await this.backend.loadCodec(ecdcBytes, bpeBytes);
     const codec = {
       handle: info.handle,
@@ -158,7 +161,11 @@ export class ActiveCodecStore {
       const oldestKey = this._nodeCache.keys().next().value;
       const oldest = this._nodeCache.get(oldestKey);
       this._nodeCache.delete(oldestKey);
-      if (oldest && this.active?.handle !== oldest.handle && this.negative?.handle !== oldest.handle) {
+      if (
+        oldest &&
+        this.active?.handle !== oldest.handle &&
+        this.negative?.handle !== oldest.handle
+      ) {
         this._freeHandle(oldest.handle);
       }
     }

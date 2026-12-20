@@ -1,61 +1,96 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-default-theme="system">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Episode 5: Test Bench — Encode, Sort-Preservation &amp; Generate</title>
-  <meta name="demo-duration" content="63.9s" />
-  <meta name="demo-tts-provider" content="elevenlabs" />
-  <meta name="demo-cue-count" content="5" />
-  <meta name="demo-timeline" content="timeline.json" />
-  <link rel="stylesheet" href="../../demo.css" />
-</head>
-<body>
-  <header class="site-header">
-    <div class="site-header-inner">
-      <div class="site-header-top">
-        <nav class="breadcrumbs"><a href="../index.html">Demo Series</a></nav>
-        
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Episode 5: Test Bench — Encode, Sort-Preservation &amp; Generate</title>
+    <meta name="demo-duration" content="63.9s" />
+    <meta name="demo-tts-provider" content="elevenlabs" />
+    <meta name="demo-cue-count" content="5" />
+    <meta name="demo-timeline" content="timeline.json" />
+    <link rel="stylesheet" href="../../demo.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="site-header-top">
+          <nav class="breadcrumbs"><a href="../index.html">Demo Series</a></nav>
+        </div>
+        <h1>Episode 5: Test Bench — Encode, Sort-Preservation &amp; Generate</h1>
+        <ul class="meta-list">
+          <li><strong>Generated:</strong> 2026-12-18T17:24:14.450Z</li>
+          <li><strong>Tests:</strong> 1/1 passed</li>
+          <li><strong>Screenshots:</strong> 4</li>
+          <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
+          <li>
+            <strong>Video:</strong> <a href="video.mp4">video.mp4</a> (63.9s, 5 cues via
+            <code>elevenlabs</code>)
+          </li>
+          <li>
+            <strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a>
+          </li>
+        </ul>
       </div>
-      <h1>Episode 5: Test Bench — Encode, Sort-Preservation &amp; Generate</h1>
-      <ul class="meta-list">
-        <li><strong>Generated:</strong> 2026-12-18T17:24:14.450Z</li>
-        <li><strong>Tests:</strong> 1/1 passed</li>
-        <li><strong>Screenshots:</strong> 4</li>
-        <li><strong>Timeline Metadata:</strong> <a href="timeline.json">timeline.json</a></li>
-        <li><strong>Video:</strong> <a href="video.mp4">video.mp4</a> (63.9s, 5 cues via <code>elevenlabs</code>)</li>
-        <li><strong>Subtitles:</strong> <a href="video.srt">SRT</a> / <a href="video.vtt">VTT</a></li>
-      </ul>
-    </div>
-  </header>
-  <main>
-    <section class="video-section">
-      <h2>Narrated Video</h2>
-      <video class="video-player" controls preload="metadata" src="video.mp4">
-        <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
-      </video>
-      <p class="video-links">Download: <a href="video.mp4">video.mp4</a> · Subtitles: <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a></p>
-    </section>
-    <section class="report-section">
-      <h2>1. Codec Test Bench — Coding, Sorting &amp; Generation <span class="status-badge passed">PASS</span></h2>
+    </header>
+    <main>
+      <section class="video-section">
+        <h2>Narrated Video</h2>
+        <video class="video-player" controls preload="metadata" src="video.mp4">
+          <track kind="subtitles" srclang="en" label="English" src="video.vtt" />
+        </video>
+        <p class="video-links">
+          Download: <a href="video.mp4">video.mp4</a> · Subtitles:
+          <a href="video.srt">video.srt</a> / <a href="video.vtt">video.vtt</a>
+        </p>
+      </section>
+      <section class="report-section">
+        <h2>
+          1. Codec Test Bench — Coding, Sorting &amp; Generation
+          <span class="status-badge passed">PASS</span>
+        </h2>
         <figure class="screenshot-card">
-          <figcaption>Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.</figcaption>
-          <img src="screenshots/01-01-encode-roundtrip-hist.webp" alt="Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram." loading="lazy" />
+          <figcaption>
+            Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.
+          </figcaption>
+          <img
+            src="screenshots/01-01-encode-roundtrip-hist.webp"
+            alt="Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Exact lexicographical sort-order verification across real Wikipedia article titles.</figcaption>
-          <img src="screenshots/02-02-sort-preservation.webp" alt="Exact lexicographical sort-order verification across real Wikipedia article titles." loading="lazy" />
+          <figcaption>
+            Exact lexicographical sort-order verification across real Wikipedia article titles.
+          </figcaption>
+          <img
+            src="screenshots/02-02-sort-preservation.webp"
+            alt="Exact lexicographical sort-order verification across real Wikipedia article titles."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
           <figcaption>Live WebAssembly encode and decode throughput benchmark.</figcaption>
-          <img src="screenshots/03-03-benchmark.webp" alt="Live WebAssembly encode and decode throughput benchmark." loading="lazy" />
+          <img
+            src="screenshots/03-03-benchmark.webp"
+            alt="Live WebAssembly encode and decode throughput benchmark."
+            loading="lazy"
+          />
         </figure>
         <figure class="screenshot-card">
-          <figcaption>Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder.</figcaption>
-          <img src="screenshots/04-04-generate.webp" alt="Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder." loading="lazy" />
+          <figcaption>
+            Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the
+            Markov decoder.
+          </figcaption>
+          <img
+            src="screenshots/04-04-generate.webp"
+            alt="Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder."
+            loading="lazy"
+          />
         </figure>
-    </section>
-  </main>
-  <footer class="site-footer">Generated by <code>entropy-codec</code> Playwright demo suite.</footer>
-</body>
+      </section>
+    </main>
+    <footer class="site-footer">
+      Generated by <code>entropy-codec</code> Playwright demo suite.
+    </footer>
+  </body>
 </html>

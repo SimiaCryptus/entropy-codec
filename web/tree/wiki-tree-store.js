@@ -153,12 +153,12 @@ export class WikiTreeStore {
     this.nodeById = new Map();
     this.parentById = new Map();
     this.leafNodes = [];
-    this.leafOrder = null;     // Uint32Array of article indices in Euler-tour order
-    this.leafBpb = null;       // Float32Array of per-article BPB in Euler-tour order
+    this.leafOrder = null; // Uint32Array of article indices in Euler-tour order
+    this.leafBpb = null; // Float32Array of per-article BPB in Euler-tour order
     this.articleToLeaf = null; // Int32Array mapping articleIndex -> leaf node id (-1 if unknown)
-    this.articleToPos = null;  // Int32Array mapping articleIndex -> Euler-tour position
+    this.articleToPos = null; // Int32Array mapping articleIndex -> Euler-tour position
     this.embeddings = new Map(); // filename -> LtembReader
-    this.modelsMap = new Map();  // nodeId (string) -> relPath
+    this.modelsMap = new Map(); // nodeId (string) -> relPath
   }
 
   async open() {
@@ -235,9 +235,8 @@ export class WikiTreeStore {
       try {
         const reader = new LtembReader(this.folder.openRangeReader(rel));
         await reader.open();
-        const key = (typeof entry === 'object' && entry?.name)
-          ? entry.name
-          : (rel.split('/').pop() || rel);
+        const key =
+          typeof entry === 'object' && entry?.name ? entry.name : rel.split('/').pop() || rel;
         this.embeddings.set(key, reader);
       } catch (err) {
         console.warn(`[WikiTreeStore] Failed to open embedding ${rel}:`, err);
@@ -292,14 +291,24 @@ export class WikiTreeStore {
   }
 
   getLeafIdForArticleIndex(articleIndex) {
-    if (!this.articleToLeaf || articleIndex == null || articleIndex < 0 || articleIndex >= this.articleToLeaf.length) {
+    if (
+      !this.articleToLeaf ||
+      articleIndex == null ||
+      articleIndex < 0 ||
+      articleIndex >= this.articleToLeaf.length
+    ) {
       return -1;
     }
     return this.articleToLeaf[articleIndex];
   }
 
   getBpbForArticleIndex(articleIndex) {
-    if (!this.leafBpb || !this.articleToPos || articleIndex < 0 || articleIndex >= this.articleToPos.length) {
+    if (
+      !this.leafBpb ||
+      !this.articleToPos ||
+      articleIndex < 0 ||
+      articleIndex >= this.articleToPos.length
+    ) {
       return null;
     }
     const pos = this.articleToPos[articleIndex];
@@ -377,7 +386,10 @@ export class WikiTreeStore {
         if (out.length >= limit) return out;
       }
     }
-    const { lineIds } = await this.getMembers(node.member_start ?? 0, Math.min(node.record_count ?? 0, limit * 4));
+    const { lineIds } = await this.getMembers(
+      node.member_start ?? 0,
+      Math.min(node.record_count ?? 0, limit * 4)
+    );
     const step = Math.max(1, Math.floor(lineIds.length / Math.max(1, limit - out.length)));
     for (let i = 0; i < lineIds.length && out.length < limit; i += step) {
       const idx = lineIds[i];

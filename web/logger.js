@@ -103,7 +103,10 @@ export function summarizeValue(val, depth = 0) {
     }
     if (Array.isArray(val)) {
       if (val.length > 8) {
-        return [...val.slice(0, 6).map((v) => summarizeValue(v, depth + 1)), `…+${val.length - 6} more`];
+        return [
+          ...val.slice(0, 6).map((v) => summarizeValue(v, depth + 1)),
+          `…+${val.length - 6} more`,
+        ];
       }
       return val.map((v) => summarizeValue(v, depth + 1));
     }
@@ -191,7 +194,8 @@ export function buildDiagnosticsReport(context = {}) {
   const report = {
     app: 'entropy-codec-studio',
     generatedAt: new Date().toISOString(),
-    url: typeof window !== 'undefined' ? window.location.origin + window.location.pathname : undefined,
+    url:
+      typeof window !== 'undefined' ? window.location.origin + window.location.pathname : undefined,
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
     online: typeof navigator !== 'undefined' ? navigator.onLine : undefined,
     serviceWorker: swState,

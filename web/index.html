@@ -1,380 +1,555 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0b0f17" />
-  <title>Entropy Codec Studio (ecdc) — Interactive Compression Lab</title>
-    <meta name="description" content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models." />
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0f17" />
+    <title>Entropy Codec Studio (ecdc) — Interactive Compression Lab</title>
+    <meta
+      name="description"
+      content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models."
+    />
     <link rel="canonical" href="https://ecdc.cognotik.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Entropy Codec Studio" />
     <meta property="og:title" content="Entropy Codec Studio (ecdc) — Interactive Compression Lab" />
-    <meta property="og:description" content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models." />
+    <meta
+      property="og:description"
+      content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models."
+    />
     <meta property="og:url" content="https://ecdc.cognotik.com/" />
-    <meta property="og:image" content="https://tools.cognotik.com/companion/entropy-codec/og-image.png" />
+    <meta
+      property="og:image"
+      content="https://tools.cognotik.com/companion/entropy-codec/og-image.png"
+    />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Entropy Codec Studio (ecdc) — Interactive Compression Lab" />
-    <meta name="twitter:description" content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models." />
-    <meta name="twitter:image" content="https://tools.cognotik.com/companion/entropy-codec/og-image.png" />
-  <link rel="alternate" type="text/markdown" href="./onboarding.md" title="Agent &amp; Human Onboarding Guide" />
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./themes.css" />
-  <link rel="stylesheet" href="./wiki/wiki.css" />
-  <link rel="stylesheet" href="./styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-    }
-  }
-  </script>
-</head>
-<body>
-  <header class="topbar studio-topbar">
-    <div class="brand">
-      <button type="button" class="btn small" id="btn-toggle-sidebar" title="Toggle Tree Sidebar">&#9776;</button>
-      <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
-      <h1><a href="#view=explorer" style="color:inherit;text-decoration:none">ecdc &middot; Studio</a></h1>
-      <span id="backend-badge" class="badge">Loading…</span>
-      <span id="source-badge" class="badge source-badge" hidden></span>
-    </div>
-
-    <div class="search-wrap">
-      <input id="search-input" type="search" placeholder="Search records (press /)…" autocomplete="off" disabled />
-      <div id="search-results" class="search-dropdown" hidden></div>
-    </div>
-
-    <nav class="workspace-nav" aria-label="Studio workspaces">
-      <button type="button" class="btn small active" data-ws="explorer" id="nav-ws-explorer">Explorer</button>
-      <button type="button" class="btn small" data-ws="article" id="nav-ws-article">Record</button>
-      <button type="button" class="btn small" data-ws="lab" id="nav-ws-lab">Codec Lab <span id="topbar-basket-badge" class="mini-badge">0</span></button>
-      <button type="button" class="btn small" data-ws="bench" id="nav-ws-bench">Test Bench</button>
-    </nav>
-
-    <div class="codec-pill-bar">
-      <span id="active-codec-pill" class="badge" title="Currently active studio codec">No codec</span>
-      <select id="prebuilt-codec-select" class="select small" hidden aria-label="Load prebuilt codec from library">
-        <option value="">Library…</option>
-      </select>
-      <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
-      <button type="button" class="btn small" id="btn-import-ecdc" title="Import .ecdc model">Import</button>
-      <button type="button" class="btn small" id="btn-export-ecdc" disabled title="Export active .ecdc">Export</button>
-      <button type="button" class="btn small" id="btn-random" disabled title="Open random record">Random</button>
-      <button type="button" class="btn small" id="btn-source-modal" title="Switch dataset or open local folder">Source…</button>
-      <button type="button" class="btn small primary" id="btn-kit-modal" title="Analyze your own data &amp; Agent Onboarding Kit">Docs / Kit</button>
-      <details class="docs-menu" id="docs-menu">
-        <summary class="btn small" aria-label="More links">More &#9662;</summary>
-        <div class="docs-dropdown" role="menu">
-          <a role="menuitem" href="./docs.html">Onboarding &amp; Docs Reader</a>
-          <a role="menuitem" href="./onboarding.md" target="_blank" rel="noopener noreferrer">Raw onboarding.md (Agents) &#8599;</a>
-          <a role="menuitem" href="./ecdc-analyze.mjs" download>Download ecdc-analyze.mjs</a>
-          <a role="menuitem" href="./library/">Prebuilt Codec Library</a>
-          <a role="menuitem" href="https://tools.cognotik.com/tools/entropy-codec/demo/series/" target="_blank" rel="noopener noreferrer">Narrated Demo Series &#8599;</a>
-          <a role="menuitem" href="./docs.html?doc=line-tree">Line-Tree Spec</a>
-          <a role="menuitem" href="./docs.html?doc=cli">CLI Reference</a>
-          <a role="menuitem" href="./docs.html?doc=model">Model &amp; Algorithms</a>
-          <a role="menuitem" href="https://tools.cognotik.com" target="_blank" rel="noopener noreferrer">Cognotik Tools &#8599;</a>
-        </div>
-      </details>
-      <button type="button" class="btn small" id="btn-install-pwa" hidden>Install</button>
-      <button type="button" class="btn small" id="btn-about" title="About &amp; Diagnostics">About</button>
-    </div>
-  </header>
-
-  <div id="demo-banner" class="demo-banner" hidden>
-    <span><strong>Reference Demo:</strong> Wikipedia (enwik9) &mdash; explore how <code>ecdc</code> clusters a corpus into an entropy tree &amp; codec bank.</span>
-    <div class="demo-banner-actions">
-      <button type="button" class="btn small primary" id="btn-demo-analyze">Analyze Your Own Data &rarr;</button>
-      <a class="btn small" href="./docs.html">Onboarding Docs</a>
-      <button type="button" class="btn small" id="btn-demo-dismiss" title="Dismiss banner">&times;</button>
-    </div>
-  </div>
-
-  <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
-  <input type="file" id="tree-folder-input" webkitdirectory multiple hidden />
-  <input type="file" id="ltemb-file-input" accept=".ltemb" hidden />
-
-  <div id="progress-bar-wrap" class="studio-progress" hidden>
-    <span id="progress-label">Loading Wikipedia archive &amp; entropy tree…</span>
-    <div class="progress-bar"><div id="progress-fill"></div></div>
-  </div>
-
-  <div class="studio-shell" id="studio-shell">
-    <!-- Persistent Left Sidebar: Wiki Entropy Tree -->
-    <aside class="studio-sidebar" id="studio-sidebar">
-      <div class="sidebar-toolbar">
-        <div class="toolbar-row">
-          <div class="segmented" role="group" aria-label="Hierarchy view">
-            <button type="button" class="seg-btn active" id="btn-viz-tree">Tree</button>
-            <button type="button" class="seg-btn" id="btn-viz-icicle">Icicle</button>
-          </div>
-          <span id="icicle-controls" hidden>
-            <select id="icicle-size-select" class="select small" aria-label="Icicle sizing">
-              <option value="records">By Articles</option>
-              <option value="bytes">By Bytes</option>
-            </select>
-          </span>
-        </div>
-        <div class="toolbar-row">
-          <input type="search" id="tree-filter-input" class="input" placeholder="Filter clusters by word or #id…" />
-        </div>
+    <meta
+      name="twitter:title"
+      content="Entropy Codec Studio (ecdc) — Interactive Compression Lab"
+    />
+    <meta
+      name="twitter:description"
+      content="Interactive browser workbench for training, inspecting, and comparing statistical entropy codecs and Minimum Description Length compression models."
+    />
+    <meta
+      name="twitter:image"
+      content="https://tools.cognotik.com/companion/entropy-codec/og-image.png"
+    />
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="./onboarding.md"
+      title="Agent &amp; Human Onboarding Guide"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./themes.css" />
+    <link rel="stylesheet" href="./wiki/wiki.css" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="topbar studio-topbar">
+      <div class="brand">
+        <button type="button" class="btn small" id="btn-toggle-sidebar" title="Toggle Tree Sidebar">
+          &#9776;
+        </button>
+        <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
+        <h1>
+          <a href="#view=explorer" style="color: inherit; text-decoration: none"
+            >ecdc &middot; Studio</a
+          >
+        </h1>
+        <span id="backend-badge" class="badge">Loading…</span>
+        <span id="source-badge" class="badge source-badge" hidden></span>
       </div>
-      <div id="tree-container" class="tree-container">
-        <div class="empty-hint" style="margin:12px">Loading entropy tree…</div>
+
+      <div class="search-wrap">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Search records (press /)…"
+          autocomplete="off"
+          disabled
+        />
+        <div id="search-results" class="search-dropdown" hidden></div>
       </div>
-    </aside>
 
-    <!-- Main Content Area (4 Workspaces) -->
-    <main class="studio-main" id="drop-zone">
+      <nav class="workspace-nav" aria-label="Studio workspaces">
+        <button type="button" class="btn small active" data-ws="explorer" id="nav-ws-explorer">
+          Explorer
+        </button>
+        <button type="button" class="btn small" data-ws="article" id="nav-ws-article">
+          Record
+        </button>
+        <button type="button" class="btn small" data-ws="lab" id="nav-ws-lab">
+          Codec Lab <span id="topbar-basket-badge" class="mini-badge">0</span>
+        </button>
+        <button type="button" class="btn small" data-ws="bench" id="nav-ws-bench">
+          Test Bench
+        </button>
+      </nav>
 
-      <!-- Workspace 1: Explorer (Cluster Browser + 3D Embeddings) -->
-      <section id="ws-explorer" class="workspace-view active">
-        <div class="node-header-card">
-          <div class="node-title-row">
-            <div>
-              <div id="node-breadcrumb" class="breadcrumb-row"></div>
-              <h2 id="node-title" style="margin:4px 0 0">Dataset Root (#0)</h2>
-            </div>
-            <div class="node-actions">
-              <button type="button" class="btn small primary" id="btn-node-seed-pos" disabled>+ Seed Pos Basket</button>
-              <button type="button" class="btn small btn-neg" id="btn-node-seed-neg" disabled>&minus; Seed Neg Basket</button>
-              <button type="button" class="btn small" id="btn-node-load-codec" disabled>Load Node Codec</button>
-            </div>
+      <div class="codec-pill-bar">
+        <span id="active-codec-pill" class="badge" title="Currently active studio codec"
+          >No codec</span
+        >
+        <select
+          id="prebuilt-codec-select"
+          class="select small"
+          hidden
+          aria-label="Load prebuilt codec from library"
+        >
+          <option value="">Library…</option>
+        </select>
+        <input type="file" id="import-ecdc-input" accept=".ecdc,application/octet-stream" hidden />
+        <button type="button" class="btn small" id="btn-import-ecdc" title="Import .ecdc model">
+          Import
+        </button>
+        <button
+          type="button"
+          class="btn small"
+          id="btn-export-ecdc"
+          disabled
+          title="Export active .ecdc"
+        >
+          Export
+        </button>
+        <button type="button" class="btn small" id="btn-random" disabled title="Open random record">
+          Random
+        </button>
+        <button
+          type="button"
+          class="btn small"
+          id="btn-source-modal"
+          title="Switch dataset or open local folder"
+        >
+          Source…
+        </button>
+        <button
+          type="button"
+          class="btn small primary"
+          id="btn-kit-modal"
+          title="Analyze your own data &amp; Agent Onboarding Kit"
+        >
+          Docs / Kit
+        </button>
+        <details class="docs-menu" id="docs-menu">
+          <summary class="btn small" aria-label="More links">More &#9662;</summary>
+          <div class="docs-dropdown" role="menu">
+            <a role="menuitem" href="./docs.html">Onboarding &amp; Docs Reader</a>
+            <a role="menuitem" href="./onboarding.md" target="_blank" rel="noopener noreferrer"
+              >Raw onboarding.md (Agents) &#8599;</a
+            >
+            <a role="menuitem" href="./ecdc-analyze.mjs" download>Download ecdc-analyze.mjs</a>
+            <a role="menuitem" href="./library/">Prebuilt Codec Library</a>
+            <a
+              role="menuitem"
+              href="https://tools.cognotik.com/tools/entropy-codec/demo/series/"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Narrated Demo Series &#8599;</a
+            >
+            <a role="menuitem" href="./docs.html?doc=line-tree">Line-Tree Spec</a>
+            <a role="menuitem" href="./docs.html?doc=cli">CLI Reference</a>
+            <a role="menuitem" href="./docs.html?doc=model">Model &amp; Algorithms</a>
+            <a
+              role="menuitem"
+              href="https://tools.cognotik.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Cognotik Tools &#8599;</a
+            >
           </div>
-          <div id="node-stats-row" class="node-stats-row"></div>
-          <div id="node-words-row" class="node-words-row"></div>
-        </div>
-
-        <div class="member-toolbar">
-          <nav class="subtab-bar" role="tablist" aria-label="Cluster views">
-            <button type="button" class="subtab-btn active" data-exp-tab="articles" id="exp-tab-records">Records</button>
-            <button type="button" class="subtab-btn" data-exp-tab="exemplars">Exemplars</button>
-            <button type="button" class="subtab-btn" data-exp-tab="outliers">Outliers</button>
-            <button type="button" class="subtab-btn" data-exp-tab="embeddings">3D Embeddings (PCA / t-SNE)</button>
-          </nav>
-          <div class="toolbar-row" id="exp-filter-wrap">
-            <input type="search" id="exp-page-filter" class="input" placeholder="Filter current page titles…" />
-          </div>
-        </div>
-
-        <div id="exp-article-list" class="exp-article-list"></div>
-
-        <div id="exp-embeddings-panel" class="embeddings-panel" hidden>
-          <div class="sub-toolbar emb-toolbar">
-            <div class="toolbar-row">
-              <select id="emb-source-select" class="select small" aria-label="Embedding matrix">
-                <option value="">No .ltemb loaded</option>
-              </select>
-              <button type="button" class="btn small" id="btn-load-ltemb">Load .ltemb…</button>
-              <div class="segmented" role="group" aria-label="Projection method">
-                <button type="button" class="seg-btn active" id="btn-emb-pca">PCA</button>
-                <button type="button" class="seg-btn" id="btn-emb-tsne">t-SNE</button>
-              </div>
-              <select id="emb-preprocess-select" class="select small">
-                <option value="row-centered" selected>Row-Centered</option>
-                <option value="zscore">Z-Score</option>
-                <option value="raw">Raw BPB</option>
-              </select>
-            </div>
-            <div class="toolbar-row">
-              <select id="emb-scope-select" class="select small">
-                <option value="subtree" selected>Scope: Selected Subtree</option>
-                <option value="all" id="emb-scope-all-opt">Scope: Whole Dataset</option>
-              </select>
-              <select id="emb-color-select" class="select small">
-                <option value="children" selected>Color: Child Splits</option>
-                <option value="leaf">Color: Leaf Cluster</option>
-                <option value="bpb">Color: BPB Entropy</option>
-              </select>
-              <select id="emb-sample-select" class="select small">
-                <option value="300">300 pts</option>
-                <option value="600" selected>600 pts</option>
-                <option value="1200">1,200 pts</option>
-                <option value="2000">2,000 pts</option>
-              </select>
-              <select id="emb-pca-axes" class="select small">
-                <option value="0,1,2" selected>PC1 · PC2 · PC3</option>
-                <option value="0,1,3">PC1 · PC2 · PC4</option>
-                <option value="1,2,3">PC2 · PC3 · PC4</option>
-              </select>
-              <select id="emb-perp-select" class="select small" hidden>
-                <option value="15">Perp: 15</option>
-                <option value="30" selected>Perp: 30</option>
-                <option value="50">Perp: 50</option>
-              </select>
-              <button type="button" class="btn small" id="btn-emb-pause" hidden>Pause</button>
-              <button type="button" class="btn small" id="btn-emb-rotate">Auto-Rotate</button>
-              <button type="button" class="btn small" id="btn-emb-reset">Reset</button>
-            </div>
-          </div>
-          <div class="emb-meta-bar">
-            <span id="emb-status" class="muted" style="font-size:0.83rem">Select or load a .ltemb file to project Wikipedia article embeddings.</span>
-            <span id="emb-probe" class="emb-probe-badge" hidden></span>
-            <label class="checkbox-label" id="emb-loadings-wrap">
-              <input type="checkbox" id="emb-loadings-toggle" checked />
-              <span>Codec vectors</span>
-            </label>
-          </div>
-          <div class="emb-canvas-wrap">
-            <canvas id="emb-canvas" class="emb-canvas"></canvas>
-            <div id="emb-tooltip" class="emb-tooltip" hidden></div>
-          </div>
-          <div id="emb-legend" class="emb-legend"></div>
-          <div id="emb-inspector" class="emb-inspector" hidden></div>
-        </div>
-
-        <div class="pagination-bar" id="exp-pagination">
-          <button type="button" class="btn small" id="btn-prev-page">&larr; Previous</button>
-          <span id="page-info" class="muted">Page 1 / 1</span>
-          <button type="button" class="btn small" id="btn-next-page">Next &rarr;</button>
-        </div>
-      </section>
-
-      <!-- Workspace 2: Article Reader -->
-      <section id="ws-article" class="workspace-view" hidden>
-        <div id="article-empty" class="card" style="text-align:center;padding:36px">
-          <h2 id="record-empty-title">No Record Selected</h2>
-          <p class="muted" id="record-empty-hint">Select any record from the <strong>Explorer</strong> tree, <strong>3D Embeddings</strong>, or the <strong>Search bar</strong> above (or click <strong>Random</strong>).</p>
-          <button type="button" class="btn primary" id="btn-empty-random">Open Random Record</button>
-        </div>
-
-        <article id="article-view" class="article-shell" hidden>
-          <div class="article-header">
-            <div>
-              <div id="article-breadcrumb" class="breadcrumb-row"></div>
-              <h1 id="article-title"></h1>
-              <div id="article-telemetry" class="telemetry"></div>
-            </div>
-            <div class="view-toggle" role="tablist" aria-label="Article view tabs">
-              <button class="btn small active" id="btn-view-rendered" role="tab">Rendered</button>
-              <button class="btn small" id="btn-view-raw" role="tab">Raw Source</button>
-              <button class="btn small" id="btn-view-surprisal" role="tab">Surprisal</button>
-              <button class="btn small" id="btn-view-pareto" role="tab">Pareto Plot</button>
-              <button class="btn small" id="btn-view-histogram" role="tab">Histogram</button>
-              <button class="btn small" id="btn-article-basket">+ Pos</button>
-              <button class="btn small btn-neg" id="btn-article-negative">&minus; Neg</button>
-              <button class="btn small" id="btn-article-to-bench" title="Open this article in Codec Test Bench">Test Bench &rarr;</button>
-            </div>
-          </div>
-
-          <div id="redirect-banner" class="redirect-banner" hidden></div>
-
-          <div id="article-content-grid" class="article-grid">
-            <div class="article-main">
-              <div id="article-body" class="wiki-body"></div>
-              <pre id="article-raw" class="raw-box" hidden></pre>
-              <div id="article-categories" class="categories" hidden></div>
-            </div>
-            <aside id="article-infobox" class="infobox" hidden></aside>
-          </div>
-
-          <section id="article-surprisal-panel" class="analysis-panel" hidden></section>
-          <section id="article-pareto-panel" class="analysis-panel" hidden></section>
-          <section id="article-histogram-panel" class="analysis-panel" hidden></section>
-        </article>
-      </section>
-
-      <!-- Workspace 3: Custom Codec Lab -->
-      <section id="ws-lab" class="workspace-view" hidden>
-        <div id="custom-codec-view" class="workshop-shell"></div>
-      </section>
-
-      <!-- Workspace 4: Codec Test Bench -->
-      <section id="ws-bench" class="workspace-view" hidden>
-        <div id="bench-view" class="bench-shell"></div>
-      </section>
-    </main>
-  </div>
-
-  <!-- Source Switcher Modal -->
-  <dialog id="source-dialog" class="modal">
-    <form method="dialog" class="modal-body">
-      <h2>Dataset &amp; Tree Source</h2>
-      <div id="source-info" class="source-meta" style="margin:8px 0 12px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px">Loading…</div>
-      <label class="field">
-        Dataset or Exploded Archive Base URL
-        <input id="modal-url-input" type="text" value="./wiki/data" placeholder="https://…/my-dataset or ./wiki/data" />
-      </label>
-      <div class="btn-row">
-        <button type="button" class="btn primary" id="modal-pick-tree">Open Local Dataset Folder…</button>
-        <button type="button" class="btn" id="modal-load-url">Load from URL</button>
-        <button type="button" class="btn" id="modal-pick-tar">Open .ecar / .tar…</button>
-        <button type="button" class="btn" id="modal-load-wiki-demo">Wikipedia Demo</button>
-        <button type="submit" class="btn">Close</button>
+        </details>
+        <button type="button" class="btn small" id="btn-install-pwa" hidden>Install</button>
+        <button type="button" class="btn small" id="btn-about" title="About &amp; Diagnostics">
+          About
+        </button>
       </div>
-    </form>
-  </dialog>
+    </header>
 
-  <!-- Agent & Human Onboarding Kit Modal -->
-  <dialog id="kit-dialog" class="modal">
-    <div class="modal-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-        <h2 style="margin:0">Analyze Your Own Dataset (Human &amp; Agent Kit)</h2>
-        <button type="button" class="btn small" id="btn-kit-close">&times;</button>
-      </div>
-      <p class="muted" style="font-size:0.86rem;margin:8px 0 10px">
-        Turn any JSONL stream, log file, CSV, or folder of documents into an interactive entropy tree, per-cluster <code>.ecdc</code> codec bank, and 3D BPB embeddings in two commands (zero <code>npm install</code>).
-      </p>
-      <div class="kit-step">
-        <div class="kit-step-head">
-          <strong>1. Install <code>ecdc</code> CLI (Linux / macOS / Windows)</strong>
-          <button type="button" class="btn small" id="btn-copy-install">Copy</button>
-        </div>
-        <pre class="kit-cmd-box" id="kit-cmd-install">curl -fsSL https://ecdc.cognotik.com/install.sh | sh</pre>
-      </div>
-      <div class="kit-step">
-        <div class="kit-step-head">
-          <strong>2. Fetch the Node.js kit &amp; analyze your data</strong>
-          <button type="button" class="btn small" id="btn-copy-analyze">Copy</button>
-        </div>
-        <pre class="kit-cmd-box" id="kit-cmd-analyze">curl -fsSL https://ecdc.cognotik.com/ecdc-analyze.mjs -o ecdc-analyze.mjs
-node ecdc-analyze.mjs ./my-data.jsonl -o ./analysis</pre>
-      </div>
-      <p class="muted" style="font-size:0.8rem;margin:6px 0 12px">
-        For headless AI agents: append <code>--no-serve --json</code> to inspect <code>summary.json</code> directly, or run <code>node ecdc-analyze.mjs prompt</code> for a compact agent cheatsheet.
-      </p>
-      <div class="btn-row">
-        <a class="btn primary" href="./docs.html">Open Onboarding Docs</a>
-        <a class="btn" href="./onboarding.md" target="_blank" rel="noopener noreferrer">Raw onboarding.md &#8599;</a>
-        <button type="button" class="btn" id="btn-kit-open-folder">Open Local Dataset Folder…</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- About & Diagnostics Dialog -->
-  <dialog id="about-dialog" class="modal">
-    <div class="modal-body">
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <h2 style="margin:0">Entropy Codec Studio</h2>
-        <button type="button" class="btn small" id="btn-about-close">&times;</button>
-      </div>
-      <p class="muted" style="font-size:0.86rem">
-        Component-based studio for unsupervised dataset clustering, entropy trees, 3D BPB embeddings, contrastive Markov/LZ77/Neural codecs, and information-theoretic analysis. Runs 100% locally via native <code>ecdc ui</code> or WebAssembly.
-      </p>
-      <div id="about-runtime-info" class="mono" style="font-size:0.8rem;margin:8px 0;color:var(--accent)"></div>
-      <div class="btn-row">
-        <label style="font-size:0.82rem">Log Level
-          <select id="about-log-level" class="select small">
-            <option value="silent">silent</option>
-            <option value="error">error</option>
-            <option value="warn">warn</option>
-            <option value="info">info</option>
-            <option value="debug">debug</option>
-          </select>
-        </label>
+    <div id="demo-banner" class="demo-banner" hidden>
+      <span
+        ><strong>Reference Demo:</strong> Wikipedia (enwik9) &mdash; explore how
+        <code>ecdc</code> clusters a corpus into an entropy tree &amp; codec bank.</span
+      >
+      <div class="demo-banner-actions">
+        <button type="button" class="btn small primary" id="btn-demo-analyze">
+          Analyze Your Own Data &rarr;
+        </button>
         <a class="btn small" href="./docs.html">Onboarding Docs</a>
-        <button type="button" class="btn small primary" id="btn-copy-diagnostics">Copy Diagnostics</button>
+        <button type="button" class="btn small" id="btn-demo-dismiss" title="Dismiss banner">
+          &times;
+        </button>
       </div>
     </div>
-  </dialog>
 
-  <div id="toast" class="toast" hidden></div>
-  <script type="module" src="./app.js"></script>
-</body>
+    <input type="file" id="tar-file-input" accept=".ecar,.tar,.ecdc.tar" hidden />
+    <input type="file" id="tree-folder-input" webkitdirectory multiple hidden />
+    <input type="file" id="ltemb-file-input" accept=".ltemb" hidden />
+
+    <div id="progress-bar-wrap" class="studio-progress" hidden>
+      <span id="progress-label">Loading Wikipedia archive &amp; entropy tree…</span>
+      <div class="progress-bar"><div id="progress-fill"></div></div>
+    </div>
+
+    <div class="studio-shell" id="studio-shell">
+      <!-- Persistent Left Sidebar: Wiki Entropy Tree -->
+      <aside class="studio-sidebar" id="studio-sidebar">
+        <div class="sidebar-toolbar">
+          <div class="toolbar-row">
+            <div class="segmented" role="group" aria-label="Hierarchy view">
+              <button type="button" class="seg-btn active" id="btn-viz-tree">Tree</button>
+              <button type="button" class="seg-btn" id="btn-viz-icicle">Icicle</button>
+            </div>
+            <span id="icicle-controls" hidden>
+              <select id="icicle-size-select" class="select small" aria-label="Icicle sizing">
+                <option value="records">By Articles</option>
+                <option value="bytes">By Bytes</option>
+              </select>
+            </span>
+          </div>
+          <div class="toolbar-row">
+            <input
+              type="search"
+              id="tree-filter-input"
+              class="input"
+              placeholder="Filter clusters by word or #id…"
+            />
+          </div>
+        </div>
+        <div id="tree-container" class="tree-container">
+          <div class="empty-hint" style="margin: 12px">Loading entropy tree…</div>
+        </div>
+      </aside>
+
+      <!-- Main Content Area (4 Workspaces) -->
+      <main class="studio-main" id="drop-zone">
+        <!-- Workspace 1: Explorer (Cluster Browser + 3D Embeddings) -->
+        <section id="ws-explorer" class="workspace-view active">
+          <div class="node-header-card">
+            <div class="node-title-row">
+              <div>
+                <div id="node-breadcrumb" class="breadcrumb-row"></div>
+                <h2 id="node-title" style="margin: 4px 0 0">Dataset Root (#0)</h2>
+              </div>
+              <div class="node-actions">
+                <button type="button" class="btn small primary" id="btn-node-seed-pos" disabled>
+                  + Seed Pos Basket
+                </button>
+                <button type="button" class="btn small btn-neg" id="btn-node-seed-neg" disabled>
+                  &minus; Seed Neg Basket
+                </button>
+                <button type="button" class="btn small" id="btn-node-load-codec" disabled>
+                  Load Node Codec
+                </button>
+              </div>
+            </div>
+            <div id="node-stats-row" class="node-stats-row"></div>
+            <div id="node-words-row" class="node-words-row"></div>
+          </div>
+
+          <div class="member-toolbar">
+            <nav class="subtab-bar" role="tablist" aria-label="Cluster views">
+              <button
+                type="button"
+                class="subtab-btn active"
+                data-exp-tab="articles"
+                id="exp-tab-records"
+              >
+                Records
+              </button>
+              <button type="button" class="subtab-btn" data-exp-tab="exemplars">Exemplars</button>
+              <button type="button" class="subtab-btn" data-exp-tab="outliers">Outliers</button>
+              <button type="button" class="subtab-btn" data-exp-tab="embeddings">
+                3D Embeddings (PCA / t-SNE)
+              </button>
+            </nav>
+            <div class="toolbar-row" id="exp-filter-wrap">
+              <input
+                type="search"
+                id="exp-page-filter"
+                class="input"
+                placeholder="Filter current page titles…"
+              />
+            </div>
+          </div>
+
+          <div id="exp-article-list" class="exp-article-list"></div>
+
+          <div id="exp-embeddings-panel" class="embeddings-panel" hidden>
+            <div class="sub-toolbar emb-toolbar">
+              <div class="toolbar-row">
+                <select id="emb-source-select" class="select small" aria-label="Embedding matrix">
+                  <option value="">No .ltemb loaded</option>
+                </select>
+                <button type="button" class="btn small" id="btn-load-ltemb">Load .ltemb…</button>
+                <div class="segmented" role="group" aria-label="Projection method">
+                  <button type="button" class="seg-btn active" id="btn-emb-pca">PCA</button>
+                  <button type="button" class="seg-btn" id="btn-emb-tsne">t-SNE</button>
+                </div>
+                <select id="emb-preprocess-select" class="select small">
+                  <option value="row-centered" selected>Row-Centered</option>
+                  <option value="zscore">Z-Score</option>
+                  <option value="raw">Raw BPB</option>
+                </select>
+              </div>
+              <div class="toolbar-row">
+                <select id="emb-scope-select" class="select small">
+                  <option value="subtree" selected>Scope: Selected Subtree</option>
+                  <option value="all" id="emb-scope-all-opt">Scope: Whole Dataset</option>
+                </select>
+                <select id="emb-color-select" class="select small">
+                  <option value="children" selected>Color: Child Splits</option>
+                  <option value="leaf">Color: Leaf Cluster</option>
+                  <option value="bpb">Color: BPB Entropy</option>
+                </select>
+                <select id="emb-sample-select" class="select small">
+                  <option value="300">300 pts</option>
+                  <option value="600" selected>600 pts</option>
+                  <option value="1200">1,200 pts</option>
+                  <option value="2000">2,000 pts</option>
+                </select>
+                <select id="emb-pca-axes" class="select small">
+                  <option value="0,1,2" selected>PC1 · PC2 · PC3</option>
+                  <option value="0,1,3">PC1 · PC2 · PC4</option>
+                  <option value="1,2,3">PC2 · PC3 · PC4</option>
+                </select>
+                <select id="emb-perp-select" class="select small" hidden>
+                  <option value="15">Perp: 15</option>
+                  <option value="30" selected>Perp: 30</option>
+                  <option value="50">Perp: 50</option>
+                </select>
+                <button type="button" class="btn small" id="btn-emb-pause" hidden>Pause</button>
+                <button type="button" class="btn small" id="btn-emb-rotate">Auto-Rotate</button>
+                <button type="button" class="btn small" id="btn-emb-reset">Reset</button>
+              </div>
+            </div>
+            <div class="emb-meta-bar">
+              <span id="emb-status" class="muted" style="font-size: 0.83rem"
+                >Select or load a .ltemb file to project Wikipedia article embeddings.</span
+              >
+              <span id="emb-probe" class="emb-probe-badge" hidden></span>
+              <label class="checkbox-label" id="emb-loadings-wrap">
+                <input type="checkbox" id="emb-loadings-toggle" checked />
+                <span>Codec vectors</span>
+              </label>
+            </div>
+            <div class="emb-canvas-wrap">
+              <canvas id="emb-canvas" class="emb-canvas"></canvas>
+              <div id="emb-tooltip" class="emb-tooltip" hidden></div>
+            </div>
+            <div id="emb-legend" class="emb-legend"></div>
+            <div id="emb-inspector" class="emb-inspector" hidden></div>
+          </div>
+
+          <div class="pagination-bar" id="exp-pagination">
+            <button type="button" class="btn small" id="btn-prev-page">&larr; Previous</button>
+            <span id="page-info" class="muted">Page 1 / 1</span>
+            <button type="button" class="btn small" id="btn-next-page">Next &rarr;</button>
+          </div>
+        </section>
+
+        <!-- Workspace 2: Article Reader -->
+        <section id="ws-article" class="workspace-view" hidden>
+          <div id="article-empty" class="card" style="text-align: center; padding: 36px">
+            <h2 id="record-empty-title">No Record Selected</h2>
+            <p class="muted" id="record-empty-hint">
+              Select any record from the <strong>Explorer</strong> tree,
+              <strong>3D Embeddings</strong>, or the <strong>Search bar</strong> above (or click
+              <strong>Random</strong>).
+            </p>
+            <button type="button" class="btn primary" id="btn-empty-random">
+              Open Random Record
+            </button>
+          </div>
+
+          <article id="article-view" class="article-shell" hidden>
+            <div class="article-header">
+              <div>
+                <div id="article-breadcrumb" class="breadcrumb-row"></div>
+                <h1 id="article-title"></h1>
+                <div id="article-telemetry" class="telemetry"></div>
+              </div>
+              <div class="view-toggle" role="tablist" aria-label="Article view tabs">
+                <button class="btn small active" id="btn-view-rendered" role="tab">Rendered</button>
+                <button class="btn small" id="btn-view-raw" role="tab">Raw Source</button>
+                <button class="btn small" id="btn-view-surprisal" role="tab">Surprisal</button>
+                <button class="btn small" id="btn-view-pareto" role="tab">Pareto Plot</button>
+                <button class="btn small" id="btn-view-histogram" role="tab">Histogram</button>
+                <button class="btn small" id="btn-article-basket">+ Pos</button>
+                <button class="btn small btn-neg" id="btn-article-negative">&minus; Neg</button>
+                <button
+                  class="btn small"
+                  id="btn-article-to-bench"
+                  title="Open this article in Codec Test Bench"
+                >
+                  Test Bench &rarr;
+                </button>
+              </div>
+            </div>
+
+            <div id="redirect-banner" class="redirect-banner" hidden></div>
+
+            <div id="article-content-grid" class="article-grid">
+              <div class="article-main">
+                <div id="article-body" class="wiki-body"></div>
+                <pre id="article-raw" class="raw-box" hidden></pre>
+                <div id="article-categories" class="categories" hidden></div>
+              </div>
+              <aside id="article-infobox" class="infobox" hidden></aside>
+            </div>
+
+            <section id="article-surprisal-panel" class="analysis-panel" hidden></section>
+            <section id="article-pareto-panel" class="analysis-panel" hidden></section>
+            <section id="article-histogram-panel" class="analysis-panel" hidden></section>
+          </article>
+        </section>
+
+        <!-- Workspace 3: Custom Codec Lab -->
+        <section id="ws-lab" class="workspace-view" hidden>
+          <div id="custom-codec-view" class="workshop-shell"></div>
+        </section>
+
+        <!-- Workspace 4: Codec Test Bench -->
+        <section id="ws-bench" class="workspace-view" hidden>
+          <div id="bench-view" class="bench-shell"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Source Switcher Modal -->
+    <dialog id="source-dialog" class="modal">
+      <form method="dialog" class="modal-body">
+        <h2>Dataset &amp; Tree Source</h2>
+        <div
+          id="source-info"
+          class="source-meta"
+          style="
+            margin: 8px 0 12px;
+            padding: 8px 10px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+          "
+        >
+          Loading…
+        </div>
+        <label class="field">
+          Dataset or Exploded Archive Base URL
+          <input
+            id="modal-url-input"
+            type="text"
+            value="./wiki/data"
+            placeholder="https://…/my-dataset or ./wiki/data"
+          />
+        </label>
+        <div class="btn-row">
+          <button type="button" class="btn primary" id="modal-pick-tree">
+            Open Local Dataset Folder…
+          </button>
+          <button type="button" class="btn" id="modal-load-url">Load from URL</button>
+          <button type="button" class="btn" id="modal-pick-tar">Open .ecar / .tar…</button>
+          <button type="button" class="btn" id="modal-load-wiki-demo">Wikipedia Demo</button>
+          <button type="submit" class="btn">Close</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Agent & Human Onboarding Kit Modal -->
+    <dialog id="kit-dialog" class="modal">
+      <div class="modal-body">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+          <h2 style="margin: 0">Analyze Your Own Dataset (Human &amp; Agent Kit)</h2>
+          <button type="button" class="btn small" id="btn-kit-close">&times;</button>
+        </div>
+        <p class="muted" style="font-size: 0.86rem; margin: 8px 0 10px">
+          Turn any JSONL stream, log file, CSV, or folder of documents into an interactive entropy
+          tree, per-cluster <code>.ecdc</code> codec bank, and 3D BPB embeddings in two commands
+          (zero <code>npm install</code>).
+        </p>
+        <div class="kit-step">
+          <div class="kit-step-head">
+            <strong>1. Install <code>ecdc</code> CLI (Linux / macOS / Windows)</strong>
+            <button type="button" class="btn small" id="btn-copy-install">Copy</button>
+          </div>
+          <pre class="kit-cmd-box" id="kit-cmd-install">
+curl -fsSL https://ecdc.cognotik.com/install.sh | sh</pre>
+        </div>
+        <div class="kit-step">
+          <div class="kit-step-head">
+            <strong>2. Fetch the Node.js kit &amp; analyze your data</strong>
+            <button type="button" class="btn small" id="btn-copy-analyze">Copy</button>
+          </div>
+          <pre class="kit-cmd-box" id="kit-cmd-analyze">
+curl -fsSL https://ecdc.cognotik.com/ecdc-analyze.mjs -o ecdc-analyze.mjs
+node ecdc-analyze.mjs ./my-data.jsonl -o ./analysis</pre>
+        </div>
+        <p class="muted" style="font-size: 0.8rem; margin: 6px 0 12px">
+          For headless AI agents: append <code>--no-serve --json</code> to inspect
+          <code>summary.json</code> directly, or run <code>node ecdc-analyze.mjs prompt</code> for a
+          compact agent cheatsheet.
+        </p>
+        <div class="btn-row">
+          <a class="btn primary" href="./docs.html">Open Onboarding Docs</a>
+          <a class="btn" href="./onboarding.md" target="_blank" rel="noopener noreferrer"
+            >Raw onboarding.md &#8599;</a
+          >
+          <button type="button" class="btn" id="btn-kit-open-folder">
+            Open Local Dataset Folder…
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- About & Diagnostics Dialog -->
+    <dialog id="about-dialog" class="modal">
+      <div class="modal-body">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <h2 style="margin: 0">Entropy Codec Studio</h2>
+          <button type="button" class="btn small" id="btn-about-close">&times;</button>
+        </div>
+        <p class="muted" style="font-size: 0.86rem">
+          Component-based studio for unsupervised dataset clustering, entropy trees, 3D BPB
+          embeddings, contrastive Markov/LZ77/Neural codecs, and information-theoretic analysis.
+          Runs 100% locally via native <code>ecdc ui</code> or WebAssembly.
+        </p>
+        <div
+          id="about-runtime-info"
+          class="mono"
+          style="font-size: 0.8rem; margin: 8px 0; color: var(--accent)"
+        ></div>
+        <div class="btn-row">
+          <label style="font-size: 0.82rem"
+            >Log Level
+            <select id="about-log-level" class="select small">
+              <option value="silent">silent</option>
+              <option value="error">error</option>
+              <option value="warn">warn</option>
+              <option value="info">info</option>
+              <option value="debug">debug</option>
+            </select>
+          </label>
+          <a class="btn small" href="./docs.html">Onboarding Docs</a>
+          <button type="button" class="btn small primary" id="btn-copy-diagnostics">
+            Copy Diagnostics
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>

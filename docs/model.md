@@ -24,6 +24,7 @@ A **prefix-free code** over $\Sigma$ is an injective map $C : \Sigma \to \{0, 1\
 $$\sum_{s \in \Sigma} 2^{-|C(s)|} \le 1$$
 
 Supported source alphabets:
+
 - **Bytes**: $\Sigma = \{0, 1, \dots, 255\}$, fixed 8-bit codewords.
 - **Unicode Scalar Values (UTF-8)**: $\Sigma = [0, \text{0x10FFFF}] \setminus [\text{0xD800}, \text{0xDFFF}]$, variable 1–4 byte prefix-free, order-preserving codewords.
 - **Token IDs**: $\Sigma = \{0, 1, \dots, V - 1\}$ (e.g., byte-level BPE vocabularies), fixed-width $\lceil \log_2 V \rceil$-bit big-endian codewords.
@@ -134,6 +135,7 @@ Given a state's discrete weight vector $w = (w_0, w_1, \dots, w_{m-1})$ with $w_
 $$x <_{\text{lex}} y \iff \text{encode}_{\text{EOS}}(x) <_{\text{lex}} \text{encode}_{\text{EOS}}(y)$$
 
 **Proof**:
+
 1. Since $x \ne y$, let $p = s_0 \dots s_{j-1}$ be their longest common prefix, and let $x_j, y_j \in \Sigma \cup \{\bot\}$ be the first position where they differ (treating the end of a shorter prefix string as $\bot$). By definition of lexicographical order, $x_j < y_j$.
 2. Starting at root state $c_0$, both $x$ and $y$ emit identical symbols $s_0, \dots, s_{j-1}$, produce identical output bit prefixes, and arrive at the **exact same Markov state** $c_j$.
 3. At state $c_j$, both $x_j$ and $y_j$ are encoded under the same order-preserving code $C_{c_j}$. Because $x_j < y_j$, $C_{c_j}(x_j) <_{\text{lex}} C_{c_j}(y_j)$ and neither is a prefix of the other (or their arithmetic sub-intervals are strictly disjoint with $H(x_j) \le L(y_j)$).
@@ -177,9 +179,9 @@ For a sequence $x = (s_0, \dots, s_{n-1})$ evaluated under a compiled codec with
 
 ## 7. Trade-Offs & Non-Goals
 
-| Dimension | Design Choice | Trade-Off / Non-Goal |
-| :--- | :--- | :--- |
-| **Static Pre-Trained Models** | Train once on representative corpora; share compact `.ecdc` across millions of tiny records. | Unlike streaming adaptive compressors (`zstd`/`gzip`), out-of-distribution inputs incur higher cross-entropy until a matching codec is trained or interleaved. |
-| **Sort Preservation** | Alphabetic trees + deterministic Markov transitions + `EOS` framing. | Incompatible with LZ77 backreferences and length-limited Canonical Huffman. |
-| **Determinism & `#![no_std]`** | Pure integer arithmetic for all prefix-free, arithmetic, and range coders; deterministic neural evaluation. | Avoids platform-dependent floating-point drift at the cost of explicit fixed-point scaling. |
-| **Zero-Dependency Core** | No external runtime libraries or SIMD intrinsics required. | Maximizes portability (WASM, embedded, C FFI) while achieving >100 MB/s decode via multi-bit root+subtable lookup tables. |
+| Dimension                      | Design Choice                                                                                               | Trade-Off / Non-Goal                                                                                                                                           |
+| :----------------------------- | :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Static Pre-Trained Models**  | Train once on representative corpora; share compact `.ecdc` across millions of tiny records.                | Unlike streaming adaptive compressors (`zstd`/`gzip`), out-of-distribution inputs incur higher cross-entropy until a matching codec is trained or interleaved. |
+| **Sort Preservation**          | Alphabetic trees + deterministic Markov transitions + `EOS` framing.                                        | Incompatible with LZ77 backreferences and length-limited Canonical Huffman.                                                                                    |
+| **Determinism & `#![no_std]`** | Pure integer arithmetic for all prefix-free, arithmetic, and range coders; deterministic neural evaluation. | Avoids platform-dependent floating-point drift at the cost of explicit fixed-point scaling.                                                                    |
+| **Zero-Dependency Core**       | No external runtime libraries or SIMD intrinsics required.                                                  | Maximizes portability (WASM, embedded, C FFI) while achieving >100 MB/s decode via multi-bit root+subtable lookup tables.                                      |

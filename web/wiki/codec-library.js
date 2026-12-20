@@ -104,7 +104,7 @@ export const HISTOGRAM_PRESETS = {
       'markov-english-o6-gw',
     ],
   },
-  'tokenizers': {
+  tokenizers: {
     label: 'Tokenizers (Bytes vs BPE vs Words)',
     ids: [
       'markov-english-o4-arith',
@@ -226,7 +226,9 @@ export class CodecLibraryManager {
         const c = this.byId.get(id);
         if (c) picked.push(c);
       }
-      return picked.length ? picked : this.codecs.filter((c) => c.strategy !== 'neural').slice(0, 18);
+      return picked.length
+        ? picked
+        : this.codecs.filter((c) => c.strategy !== 'neural').slice(0, 18);
     }
     if (preset === 'english-fast') {
       return this.codecs.filter(
@@ -237,9 +239,7 @@ export class CodecLibraryManager {
       return this.codecs.filter((c) => c.training?.corpus_file === 'english.txt');
     }
     if (preset === 'human-fast') {
-      return this.codecs.filter(
-        (c) => c.category === 'human-language' && c.strategy !== 'neural'
-      );
+      return this.codecs.filter((c) => c.category === 'human-language' && c.strategy !== 'neural');
     }
     if (preset === 'all-fast') {
       return this.codecs.filter((c) => c.strategy !== 'neural');
@@ -261,7 +261,10 @@ export class CodecLibraryManager {
       if (this.byId.has(id)) out.push(id);
     }
     if (!out.length) {
-      return this.codecs.filter((c) => c.strategy !== 'neural').slice(0, 4).map((c) => c.id);
+      return this.codecs
+        .filter((c) => c.strategy !== 'neural')
+        .slice(0, 4)
+        .map((c) => c.id);
     }
     return out;
   }

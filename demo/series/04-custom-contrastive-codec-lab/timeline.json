@@ -65,9 +65,7 @@
         "badge": "EPISODE 04 · CODEC LAB",
         "title": "Custom Contrastive Codec Lab",
         "subtitle": "Tree-seeded Pos/Neg baskets, LZ77 + Markov training in WASM, and contrastive benefit scanning.",
-        "commands": [
-          "ecdc train corpus.txt -o specialist.ecdc --order 3 --strategy range --lz77"
-        ],
+        "commands": ["ecdc train corpus.txt -o specialist.ecdc --order 3 --strategy range --lz77"],
         "theme": "system"
       },
       "id": 1,

@@ -11,13 +11,16 @@ An `.ecar` archive of self-extracting (`.sfx`) documents contains four storage c
 $$\text{Size}(\mathcal{A}) = \underbrace{H_{\text{ecar}}}_{\text{header + filename codec}} + \underbrace{\sum_{e \in \mathcal{A}} \text{Hdr}(e)}_{\text{entropy-coded names + varints}} + \underbrace{\sum_{c \in \mathcal{C}} |c|}_{\text{embedded } \texttt{.ecdc}/\texttt{.ecic} \text{ models}} + \underbrace{\sum_{f \in \mathcal{F}} |E_{c(f)}(f)|}_{\text{compressed } \texttt{.sfx} \text{ payloads}}$$
 
 where:
+
 - $\mathcal{F}$ is the set of `.sfx` document entries in the archive,
 - $\mathcal{C}$ is the set of embedded codecs (`.ecdc` single-model codecs and `.ecic` multi-way interleaved bundles),
 - $|c|$ is the serialized byte size of codec $c$ (plus its compact alias wrapper if present), and
 - $c(f) \in \mathcal{C}$ is the codec selected for document $f$, producing compressed `.sfx` length $|E_{c(f)}(f)|$.
 
 ### Why Per-File Optimization Alone Fails
+
 A naive multi-codec optimizer that simply adds specialized codecs and assigns each file $f$ to $\arg\min_{c \in \mathcal{C}} |E_c(f)|$ can **increase** total archive size:
+
 - A specialized 4,096-state Range + LZ77 Markov codec occupies **~13 MB** on disk.
 - If it wins 2,000 articles by an average of 400 bytes each, payload drops by **0.80 MB**, while total archive size **grows by +12.20 MB**.
 
@@ -66,13 +69,14 @@ flowchart TD
 To discover latent domain structure in a heterogeneous corpus (e.g., Wikipedia articles spanning prose biographies, city tables, episode lists, military history, programming languages, and stub redirects), `ecar optimize` seeds $1 + N$ clusters (default $N = 10$ via `--num-seeds`):
 
 1. **Random seed pool:** Draws `--seed-pool` (default `2000`) articles using a deterministic zero-dependency `xorshift64*` PRNG (`Rng64`) and Floyd's $O(k)$ sorted reservoir sampling, then decodes them in sequential file-offset order.
-2. **Lightweight outlier scorer:** Trains a fast temporary scorer (`order <= 4`, `512` states, `1 MB` cap, no LZ77) **strictly for ranking**—it is *not* entered into Gen-1 competition.
+2. **Lightweight outlier scorer:** Trains a fast temporary scorer (`order <= 4`, `512` states, `1 MB` cap, no LZ77) **strictly for ranking**—it is _not_ entered into Gen-1 competition.
 3. **Equal-scale `general` seed (Seed 0):** Ranks pool articles by bits-per-byte under the scorer and selects a balanced ~64 KiB slice of typical (middle-tertile) articles to train the initial `general` seed at `--order` (default `6`) and `512` states.
 4. **Sequential worst-compressed outlier selection (Seeds $1 \dots N$):** Iteratively selects the remaining article $f$ maximizing the **compression-deficit score**:
 
 $$\text{score}(f) = B(f) \cdot \frac{B(f)}{8 \cdot |f|}$$
 
 where $B(f)$ is the article's current best surprisal in bits and $|f|$ is its raw byte length. This prioritizes articles that are both **large** (high total byte impact) and **poorly compressed** (high bits-per-byte).
+
 - For each picked outlier, trains a lightweight `order = 6`, `512`-state seed model on that single article.
 - Immediately re-scores the entire pool in parallel and updates $B(f) \leftarrow \min(B(f), B_{\text{seed}}(f))$ so the next outlier seed is forced to target a **genuinely different** poorly-compressed regime rather than picking duplicates from the same topic.
 
@@ -122,6 +126,7 @@ After Gen $G$ converges on the final 50,000-article sample, `ecar optimize` comp
 ### Stage 4: PCA-Guided Multi-Way Interleaved Discovery (`[pca-discover]`)
 
 When `--interleave` is enabled (default) and at least 2 continuous EM cluster models survive, `ecar optimize` invokes `InterleavedOptimizer::optimize_bytes` over the non-LZ77 continuous cluster bank on a 128 KiB mixed-regime sample:
+
 - Uses `PcaPreprocess::RowCentered` to pre-filter orthogonal codecs,
 - Searches up to `--max-k` (default `4`) cyclic codecs, optimal $(K-1)!$ cyclic orderings, and optimal Golomb-$k$ run-length coding,
 - Wraps the winning bundle in **orthogonal 64 KiB LZ77** (`InterleaveContextPolicy::Lockstep`, `.ecic` v2 format) where backreferences span regime boundaries in a shared sliding window while all $K$ Markov contexts advance in lockstep.
@@ -171,13 +176,13 @@ Because every surviving codec is proven to satisfy $\sum_{f : c(f)=c} \Delta_f \
 
 ## 4. Performance Engineering Highlights
 
-| Optimization | Location | Impact |
-|---|---|---|
-| **Zero-allocation `MarkovTrainer::record_symbol`** | [model.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec/src/model.rs#L148-L276) | Uses `BTreeMap::get_mut(ctx: &[u32])` before allocating `ctx.to_vec()`, eliminating ~50M+ heap allocations per 8 MB `order=6` train (`[seed]` dropped from **35.0s → 4.1s**). |
-| **Fast surprisal E-step (no LZ77)** | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | Evaluates 11 clusters across 50,000 articles in ~32s instead of ~5+ minutes. |
-| **Decoupled EM vs. Compile budgets** | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | `1024` states / `1.5 MB` during Gen 1–8; full `4096` states / `8 MB` / 64K LZ77 compiled once in parallel across 16 cores (**47.6s** for 12 codecs). |
-| **Top-2 surprisal pre-screen + `>= 2 KB` `.ecic` filter** | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | Avoids running 13 full LZ77 encodes per article across 157k entries. |
-| **4 MiB buffered browser paging** | [tar-reader.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wiki/tar-reader.js#L415-L510) | Replaces 157,500 per-record `File.slice()` IPC calls with ~73 sequential 4 MiB page reads, removing the need for a 17 MB `index.json`. |
+| Optimization                                              | Location                                                                                                                    | Impact                                                                                                                                                                        |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Zero-allocation `MarkovTrainer::record_symbol`**        | [model.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec/src/model.rs#L148-L276)   | Uses `BTreeMap::get_mut(ctx: &[u32])` before allocating `ctx.to_vec()`, eliminating ~50M+ heap allocations per 8 MB `order=6` train (`[seed]` dropped from **35.0s → 4.1s**). |
+| **Fast surprisal E-step (no LZ77)**                       | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | Evaluates 11 clusters across 50,000 articles in ~32s instead of ~5+ minutes.                                                                                                  |
+| **Decoupled EM vs. Compile budgets**                      | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | `1024` states / `1.5 MB` during Gen 1–8; full `4096` states / `8 MB` / 64K LZ77 compiled once in parallel across 16 cores (**47.6s** for 12 codecs).                          |
+| **Top-2 surprisal pre-screen + `>= 2 KB` `.ecic` filter** | [ecar_em.rs](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/crates/entropy-codec-cli/src/bin/ecar_em.rs) | Avoids running 13 full LZ77 encodes per article across 157k entries.                                                                                                          |
+| **4 MiB buffered browser paging**                         | [tar-reader.js](file:///home/andrew/code/cognotik-sites/Tools/tools/entropy-codec/web/wiki/tar-reader.js#L415-L510)         | Replaces 157,500 per-record `File.slice()` IPC calls with ~73 sequential 4 MiB page reads, removing the need for a 17 MB `index.json`.                                        |
 
 ---
 
@@ -187,12 +192,12 @@ Measured on a 16-core Linux workstation against the full `enwik9` Wikipedia `.ec
 
 ### Archive Size Progression
 
-| Stage / State | Total Archive Size | SFX Payload | Surviving Codecs | Notes |
-|---|---:|---:|---:|---|
-| Unpruned multi-codec bank (before MDL) | **425.28 MB** | 265.73 MB | 19 | Bloated by 18 underutilized models |
-| After `ecar optimize --prune-only` | **303.29 MB** | 265.95 MB | 1 (`o3`, 13.59 MB) | **−121.98 MB** in 13s via Global MDL |
-| After `ecar optimize --verify` (order-6 EM + MDL) | **289.84 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−13.45 MB net** (−18.65 MB payload across 136,147 articles; old `o3` auto-pruned) |
-| + Legacy `index.json` / `manifest.json` stripping | **272.77 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−17.06 MB** additional savings (`272,773,775 B`; total **−30.51 MB** vs. 303.29 MB baseline) |
+| Stage / State                                     | Total Archive Size |   SFX Payload |               Surviving Codecs | Notes                                                                                          |
+| ------------------------------------------------- | -----------------: | ------------: | -----------------------------: | ---------------------------------------------------------------------------------------------- |
+| Unpruned multi-codec bank (before MDL)            |      **425.28 MB** |     265.73 MB |                             19 | Bloated by 18 underutilized models                                                             |
+| After `ecar optimize --prune-only`                |      **303.29 MB** |     265.95 MB |             1 (`o3`, 13.59 MB) | **−121.98 MB** in 13s via Global MDL                                                           |
+| After `ecar optimize --verify` (order-6 EM + MDL) |      **289.84 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−13.45 MB net** (−18.65 MB payload across 136,147 articles; old `o3` auto-pruned)            |
+| + Legacy `index.json` / `manifest.json` stripping |      **272.77 MB** | **247.30 MB** | 2 (`o6-corpus` + `o6-general`) | **−17.06 MB** additional savings (`272,773,775 B`; total **−30.51 MB** vs. 303.29 MB baseline) |
 
 ### Surviving Global MDL Codec Bank (`enwik9.ecar`)
 
@@ -213,38 +218,38 @@ Measured on a 16-core Linux workstation against the full `enwik9` Wikipedia `.ec
 
 ### `ecar optimize` Options
 
-| Flag | Default | Description |
-|---|---|---|
-| `-o, --output <path>` | *(in-place)* | Output `.ecar` path; omit to atomically replace input |
-| `--num-seeds <N>` | `10` | Outlier cluster codecs seeded from worst-compressed files |
-| `--seed-pool <N>` | `2000` | Random pool size scanned during outlier seeding |
-| `--seed-library <path\|url>` | *(none)* | Codec library `manifest.json`, `catalog.json`, directory, or `http(s)://` URL for read-only initialization oracles |
-| `--library-cache <dir>` | `$XDG_CACHE_HOME/ecar/library` | Local cache directory when `--seed-library` is an `http(s)://` URL |
-| `--max-library-seeds <N>` | `--num-seeds` | Cap on library-oracle-derived seeds (remaining slots are filled by residual archive outliers) |
-| `--generations, --iters <G>` | `8` | Expanding-sample EM generations |
-| `--sample-start <N>` | `2000` | Sample size in generation 1 |
-| `--sample-end <N>` | `50000` | Sample size in final generation $G$ |
-| `--order <k>` | `6` | Markov context length for seed and compiled codecs |
-| `--max-states <n>` | `4096` | Max Markov states for full-capacity compiled codecs |
-| `--max-k <K>` | `4` | Max cyclic codecs $K$ for PCA-guided `.ecic` discovery |
-| `--strategy <name>` | `range` | Force entropy coder: `range`, `huffman`, `fuzzy-huffman`, `arith`, `garsia-wachs` (`gw`), `gilbert-moore` (`gm`) |
-| `--lz77`, `--force-lz77` / `--no-lz77` | auto (`--lz77` for new) | Force LZ77 enabled or disabled across all codecs (retrains non-matching existing codecs) |
-| `--interleave` / `--no-interleave` | `--interleave` | Enable/disable PCA-guided multi-way `.ecic` bundle |
-| `--sortable`, `--sort-preserving` | `false` | Require strict lexicographical sort invariance (disables LZ77, interleaving, and `words`; retrains non-sortable codecs) |
-| `--boundary <any\|bit\|byte>` | `any` | Restrict boundary fidelity (`--bit-boundary` / `--prefix-free` for integer-bit prefix codes; `--byte-boundary` / `--byte-aligned` for byte-renormalizing Range) |
-| `--profile <fast\|balanced\|ratio>` | *(none)* | Speed vs. compression ratio profile (`--fast` / `--max-ratio` shorthands) |
-| `--ban <family[,...]>` | *(none)* | Ban strategy families: `mlp`, `neural`, `arith`, `range`, `prefix`, `interleave` (`--no-mlp` / `--no-neural` shorthand) |
-| `--input-coder <name>` | `auto` | Force input coder: `bytes`, `utf8`, `llm-bpe` (`llm-byte-pairs`), `words` (`--bytes`, `--utf8`, `--llm-bpe`, `--words` shorthands) |
-| `--bpe <merges.txt>` / `--bpe-vocab <N>` | *(trained, 512)* | Pre-trained BPE merges or target vocabulary size for `--llm-bpe` (embedded as `codecs/<id>.bpe.txt`) |
-| `--word-vocab <N>` | `2048` | Target dictionary size when training `--words` codecs |
-| `--max-train-bytes <N>` | `8388608` | Max plaintext training bytes per cluster during final compile |
-| `--min-cluster-files <N>` | `25` | Minimum winning files to retain a grown cluster |
-| `--workers, -j <N>` | `min(CPUs, 16)` | Parallel worker thread count |
-| `--seed <U64>` | `42` | Deterministic PRNG seed |
-| `--verify` | `false` | Verify exact lossless round-trip on every overwrite/migration |
-| `--prune-only` | `false` | Skip EM seeding/training; still retrains non-compliant codecs under active restrictions, then runs Global MDL pruning |
-| `--no-mdl-gate` | `false` | Keep all codecs even if `model_bytes > payload_savings` |
-| `-q, --quiet` | `false` | Suppress progress output |
+| Flag                                     | Default                        | Description                                                                                                                                                     |
+| ---------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-o, --output <path>`                    | _(in-place)_                   | Output `.ecar` path; omit to atomically replace input                                                                                                           |
+| `--num-seeds <N>`                        | `10`                           | Outlier cluster codecs seeded from worst-compressed files                                                                                                       |
+| `--seed-pool <N>`                        | `2000`                         | Random pool size scanned during outlier seeding                                                                                                                 |
+| `--seed-library <path\|url>`             | _(none)_                       | Codec library `manifest.json`, `catalog.json`, directory, or `http(s)://` URL for read-only initialization oracles                                              |
+| `--library-cache <dir>`                  | `$XDG_CACHE_HOME/ecar/library` | Local cache directory when `--seed-library` is an `http(s)://` URL                                                                                              |
+| `--max-library-seeds <N>`                | `--num-seeds`                  | Cap on library-oracle-derived seeds (remaining slots are filled by residual archive outliers)                                                                   |
+| `--generations, --iters <G>`             | `8`                            | Expanding-sample EM generations                                                                                                                                 |
+| `--sample-start <N>`                     | `2000`                         | Sample size in generation 1                                                                                                                                     |
+| `--sample-end <N>`                       | `50000`                        | Sample size in final generation $G$                                                                                                                             |
+| `--order <k>`                            | `6`                            | Markov context length for seed and compiled codecs                                                                                                              |
+| `--max-states <n>`                       | `4096`                         | Max Markov states for full-capacity compiled codecs                                                                                                             |
+| `--max-k <K>`                            | `4`                            | Max cyclic codecs $K$ for PCA-guided `.ecic` discovery                                                                                                          |
+| `--strategy <name>`                      | `range`                        | Force entropy coder: `range`, `huffman`, `fuzzy-huffman`, `arith`, `garsia-wachs` (`gw`), `gilbert-moore` (`gm`)                                                |
+| `--lz77`, `--force-lz77` / `--no-lz77`   | auto (`--lz77` for new)        | Force LZ77 enabled or disabled across all codecs (retrains non-matching existing codecs)                                                                        |
+| `--interleave` / `--no-interleave`       | `--interleave`                 | Enable/disable PCA-guided multi-way `.ecic` bundle                                                                                                              |
+| `--sortable`, `--sort-preserving`        | `false`                        | Require strict lexicographical sort invariance (disables LZ77, interleaving, and `words`; retrains non-sortable codecs)                                         |
+| `--boundary <any\|bit\|byte>`            | `any`                          | Restrict boundary fidelity (`--bit-boundary` / `--prefix-free` for integer-bit prefix codes; `--byte-boundary` / `--byte-aligned` for byte-renormalizing Range) |
+| `--profile <fast\|balanced\|ratio>`      | _(none)_                       | Speed vs. compression ratio profile (`--fast` / `--max-ratio` shorthands)                                                                                       |
+| `--ban <family[,...]>`                   | _(none)_                       | Ban strategy families: `mlp`, `neural`, `arith`, `range`, `prefix`, `interleave` (`--no-mlp` / `--no-neural` shorthand)                                         |
+| `--input-coder <name>`                   | `auto`                         | Force input coder: `bytes`, `utf8`, `llm-bpe` (`llm-byte-pairs`), `words` (`--bytes`, `--utf8`, `--llm-bpe`, `--words` shorthands)                              |
+| `--bpe <merges.txt>` / `--bpe-vocab <N>` | _(trained, 512)_               | Pre-trained BPE merges or target vocabulary size for `--llm-bpe` (embedded as `codecs/<id>.bpe.txt`)                                                            |
+| `--word-vocab <N>`                       | `2048`                         | Target dictionary size when training `--words` codecs                                                                                                           |
+| `--max-train-bytes <N>`                  | `8388608`                      | Max plaintext training bytes per cluster during final compile                                                                                                   |
+| `--min-cluster-files <N>`                | `25`                           | Minimum winning files to retain a grown cluster                                                                                                                 |
+| `--workers, -j <N>`                      | `min(CPUs, 16)`                | Parallel worker thread count                                                                                                                                    |
+| `--seed <U64>`                           | `42`                           | Deterministic PRNG seed                                                                                                                                         |
+| `--verify`                               | `false`                        | Verify exact lossless round-trip on every overwrite/migration                                                                                                   |
+| `--prune-only`                           | `false`                        | Skip EM seeding/training; still retrains non-compliant codecs under active restrictions, then runs Global MDL pruning                                           |
+| `--no-mdl-gate`                          | `false`                        | Keep all codecs even if `model_bytes > payload_savings`                                                                                                         |
+| `-q, --quiet`                            | `false`                        | Suppress progress output                                                                                                                                        |
 
 ### Codec-Library Initialization Oracles (`--seed-library` & `library/manifest.json`)
 

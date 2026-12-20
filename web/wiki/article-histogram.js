@@ -1,12 +1,7 @@
 // Live in-browser Token Weight (Bit-Length) Histogram comparison tab
 // for encoding the currently open Wikipedia article across multiple codecs via ecdc.wasm.
 
-import {
-  HISTOGRAM_PRESETS,
-  SERIES_PALETTE,
-  escHtml,
-  fmtBytes,
-} from './codec-library.js';
+import { HISTOGRAM_PRESETS, SERIES_PALETTE, escHtml, fmtBytes } from './codec-library.js';
 
 function yieldToBrowser() {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -361,7 +356,9 @@ export class ArticleHistogramController {
       (id) => !id.startsWith('__archive__:') && !id.startsWith('__custom__:')
     );
     if (!this.selectedIds.length || (!hasLibraryCodec && this.state.preset !== 'custom')) {
-      await this._applyPreset(this.state.preset === 'custom' ? 'english-strategies' : this.state.preset);
+      await this._applyPreset(
+        this.state.preset === 'custom' ? 'english-strategies' : this.state.preset
+      );
     } else {
       this._syncArchiveInSelection();
       this._renderChips();
@@ -482,8 +479,7 @@ export class ArticleHistogramController {
           strategy = c.strategy || 'custom';
         } else if (id.startsWith('__archive__:')) {
           const archId = id.slice('__archive__:'.length);
-          let ac =
-            this.article.archiveCodec?.id === archId ? this.article.archiveCodec : null;
+          let ac = this.article.archiveCodec?.id === archId ? this.article.archiveCodec : null;
           if (!ac?.handle) {
             const match = (this.getArchiveCodecs() || []).find((x) => x.id === archId);
             if (!match) continue;
@@ -597,9 +593,7 @@ export class ArticleHistogramController {
   }
 
   render() {
-    const ordered = this.selectedIds
-      .map((id) => this.results.get(id))
-      .filter(Boolean);
+    const ordered = this.selectedIds.map((id) => this.results.get(id)).filter(Boolean);
 
     const isCards = this.state.mode === 'cards';
     this._q('#ah-chart-card').hidden = isCards;
@@ -748,13 +742,17 @@ export class ArticleHistogramController {
 
     for (const ty of yTicks) {
       const py = yMap(ty);
-      parts.push(`<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`);
+      parts.push(
+        `<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`
+      );
       const lbl = useCount
         ? ty >= 1000
           ? `${(ty / 1000).toFixed(1)}k`
           : Math.round(ty).toString()
         : `${ty >= 10 ? ty.toFixed(0) : ty.toFixed(1)}%`;
-      parts.push(`<text x="${pad.left - 8}" y="${(py + 4).toFixed(1)}" text-anchor="end" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(lbl)}</text>`);
+      parts.push(
+        `<text x="${pad.left - 8}" y="${(py + 4).toFixed(1)}" text-anchor="end" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(lbl)}</text>`
+      );
     }
 
     // X ticks
@@ -762,14 +760,24 @@ export class ArticleHistogramController {
     bitsAxis.forEach((b, idx) => {
       if (idx % tickStride !== 0 && idx !== bitsAxis.length - 1) return;
       const px = xCenter(idx);
-      parts.push(`<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${b}</text>`);
+      parts.push(
+        `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${b}</text>`
+      );
     });
 
     // Axes
-    parts.push(`<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`);
-    parts.push(`<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`);
-    parts.push(`<text x="${pad.left + plotW / 2}" y="${H - 10}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600">Token Weight (encoded bits / token)</text>`);
-    parts.push(`<text x="16" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600" transform="rotate(-90 16 ${pad.top + plotH / 2})">${useCount ? 'Token Count' : '% of Encoded Tokens'}${useLog ? ' [log]' : ''}</text>`);
+    parts.push(
+      `<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`
+    );
+    parts.push(
+      `<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`
+    );
+    parts.push(
+      `<text x="${pad.left + plotW / 2}" y="${H - 10}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600">Token Weight (encoded bits / token)</text>`
+    );
+    parts.push(
+      `<text x="16" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600" transform="rotate(-90 16 ${pad.top + plotH / 2})">${useCount ? 'Token Count' : '% of Encoded Tokens'}${useLog ? ' [log]' : ''}</text>`
+    );
 
     // Series geometry
     if (useGrouped) {
@@ -785,7 +793,9 @@ export class ArticleHistogramController {
           const x = pad.left + bi * stepX + (stepX - groupW) / 2 + vi * barW;
           const y = yMap(v);
           const h = Math.max(1, H - pad.bottom - y);
-          parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1.5, barW - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}" fill-opacity="0.82" />`);
+          parts.push(
+            `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1.5, barW - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}" fill-opacity="0.82" />`
+          );
         });
       });
     } else {
@@ -799,13 +809,19 @@ export class ArticleHistogramController {
           return [xCenter(bi), yMap(v)];
         });
         if (pts.length) {
-          const lineD = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+          const lineD = pts
+            .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`)
+            .join(' ');
           const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${(H - pad.bottom).toFixed(1)} L${pts[0][0].toFixed(1)},${(H - pad.bottom).toFixed(1)} Z`;
           parts.push(`<path d="${areaD}" fill="${s.color}" fill-opacity="${fillOpacity}" />`);
-          parts.push(`<path d="${lineD}" fill="none" stroke="${s.color}" stroke-width="${dimmed ? 1.2 : 2.3}" stroke-opacity="${opacity}" />`);
+          parts.push(
+            `<path d="${lineD}" fill="none" stroke="${s.color}" stroke-width="${dimmed ? 1.2 : 2.3}" stroke-opacity="${opacity}" />`
+          );
           for (const [x, y] of pts) {
             if (y < H - pad.bottom - 1) {
-              parts.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${dimmed ? 2 : 3.2}" fill="${s.color}" fill-opacity="${opacity}" />`);
+              parts.push(
+                `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${dimmed ? 2 : 3.2}" fill="${s.color}" fill-opacity="${opacity}" />`
+              );
             }
           }
         }
@@ -819,14 +835,18 @@ export class ArticleHistogramController {
       if (mean >= minBit && mean <= displayMax) {
         const fracIdx = mean - minBit;
         const mx = pad.left + (fracIdx + 0.5) * stepX;
-        parts.push(`<line x1="${mx.toFixed(1)}" y1="${pad.top}" x2="${mx.toFixed(1)}" y2="${H - pad.bottom}" stroke="${s.color}" stroke-width="1.3" stroke-dasharray="4 3" opacity="${dimmed ? 0.15 : 0.75}" />`);
+        parts.push(
+          `<line x1="${mx.toFixed(1)}" y1="${pad.top}" x2="${mx.toFixed(1)}" y2="${H - pad.bottom}" stroke="${s.color}" stroke-width="1.3" stroke-dasharray="4 3" opacity="${dimmed ? 0.15 : 0.75}" />`
+        );
       }
     });
 
     // Invisible hover columns per bit bin
     bitsAxis.forEach((b, bi) => {
       const x = pad.left + bi * stepX;
-      parts.push(`<rect class="hist-hover-col" data-bit="${b}" x="${x.toFixed(1)}" y="${pad.top}" width="${stepX.toFixed(1)}" height="${plotH.toFixed(1)}" fill="transparent" />`);
+      parts.push(
+        `<rect class="hist-hover-col" data-bit="${b}" x="${x.toFixed(1)}" y="${pad.top}" width="${stepX.toFixed(1)}" height="${plotH.toFixed(1)}" fill="transparent" />`
+      );
     });
 
     svg.innerHTML = parts.join('');
@@ -867,7 +887,8 @@ export class ArticleHistogramController {
   }
 
   _renderSummaryTable(series) {
-    this._q('#ah-table-count').textContent = `${series.length} codec${series.length === 1 ? '' : 's'}`;
+    this._q('#ah-table-count').textContent =
+      `${series.length} codec${series.length === 1 ? '' : 's'}`;
     const tbody = this._q('#ah-tbody');
     if (!series.length) {
       tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">No histograms computed yet.</td></tr>`;

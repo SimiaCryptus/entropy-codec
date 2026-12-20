@@ -7,9 +7,24 @@ const LTEMB_MAGIC = 'LTEM';
 const LTEMB_HEADER_LEN = 32;
 
 const CAT_PALETTE = [
-  '#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#a78bfa', '#fb7185',
-  '#2dd4bf', '#facc15', '#60a5fa', '#c084fc', '#4ade80', '#f97316',
-  '#22d3ee', '#e879f9', '#a3e635', '#ef4444', '#818cf8', '#14b8a6',
+  '#38bdf8',
+  '#34d399',
+  '#fbbf24',
+  '#f472b6',
+  '#a78bfa',
+  '#fb7185',
+  '#2dd4bf',
+  '#facc15',
+  '#60a5fa',
+  '#c084fc',
+  '#4ade80',
+  '#f97316',
+  '#22d3ee',
+  '#e879f9',
+  '#a3e635',
+  '#ef4444',
+  '#818cf8',
+  '#14b8a6',
 ];
 
 export function categoricalColor(idx) {
@@ -171,9 +186,7 @@ function jacobiSymmetricEigen(A, d, maxSweeps = 40) {
         const aqq = M[q * d + q];
         const tau = (aqq - app) / (2 * apq);
         const t =
-          tau >= 0
-            ? 1 / (tau + Math.sqrt(1 + tau * tau))
-            : -1 / (-tau + Math.sqrt(1 + tau * tau));
+          tau >= 0 ? 1 / (tau + Math.sqrt(1 + tau * tau)) : -1 / (-tau + Math.sqrt(1 + tau * tau));
         const c = 1 / Math.sqrt(1 + t * t);
         const s = t * c;
 
@@ -204,9 +217,7 @@ function jacobiSymmetricEigen(A, d, maxSweeps = 40) {
     if (maxOff < 1e-10) break;
   }
 
-  const order = Array.from({ length: d }, (_, i) => i).sort(
-    (a, b) => M[b * d + b] - M[a * d + a]
-  );
+  const order = Array.from({ length: d }, (_, i) => i).sort((a, b) => M[b * d + b] - M[a * d + a]);
 
   const eigenvalues = new Float64Array(d);
   const eigenvectors = new Float64Array(d * d);
@@ -650,7 +661,7 @@ export class TsneRunner {
     const means = new Float64Array(dim);
     const total = n * dim;
     for (let i = 0; i < total; i++) {
-      const sameSign = (dY[i] > 0) === (uY[i] > 0);
+      const sameSign = dY[i] > 0 === uY[i] > 0;
       gains[i] = Math.max(0.01, sameSign ? gains[i] * 0.8 : gains[i] + 0.2);
       uY[i] = momentum * uY[i] - this.lr * gains[i] * dY[i];
       Y[i] += uY[i];
@@ -744,7 +755,10 @@ export class EmbeddingsViewController {
 
       this.scene = new THREE.Scene();
 
-      const rect = this.canvas.parentElement?.getBoundingClientRect() || { width: 640, height: 420 };
+      const rect = this.canvas.parentElement?.getBoundingClientRect() || {
+        width: 640,
+        height: 420,
+      };
       const w = Math.max(300, Math.floor(rect.width));
       const h = Math.max(260, Math.floor(rect.height));
       this.renderer.setSize(w, h, false);
@@ -1286,10 +1300,8 @@ export class EmbeddingsViewController {
     const liftPct = (res.lift * 100).toFixed(1);
     const sign = res.lift >= 0 ? '+' : '';
     this.probeEl.hidden = false;
-    this.probeEl.textContent =
-      `Split predictability (5-fold CV): ${linPct}% linear · ${centPct}% centroid vs ${basePct}% baseline (${sign}${liftPct}% lift)`;
-    this.probeEl.title =
-      `5-fold CV predicting child split (${res.numClasses} children, n=${res.n} sampled, macro-F1 ${(res.macroF1 * 100).toFixed(1)}%) from current .ltemb basis`;
+    this.probeEl.textContent = `Split predictability (5-fold CV): ${linPct}% linear · ${centPct}% centroid vs ${basePct}% baseline (${sign}${liftPct}% lift)`;
+    this.probeEl.title = `5-fold CV predicting child split (${res.numClasses} children, n=${res.n} sampled, macro-F1 ${(res.macroF1 * 100).toFixed(1)}%) from current .ltemb basis`;
   }
 
   togglePause() {
@@ -1298,9 +1310,12 @@ export class EmbeddingsViewController {
   }
 
   _normalizeCoordsToPoints(coords) {
-    let minX = Infinity, maxX = -Infinity;
-    let minY = Infinity, maxY = -Infinity;
-    let minZ = Infinity, maxZ = -Infinity;
+    let minX = Infinity,
+      maxX = -Infinity;
+    let minY = Infinity,
+      maxY = -Infinity;
+    let minZ = Infinity,
+      maxZ = -Infinity;
     for (let i = 0; i < this.points.length; i++) {
       const x = coords[i * 3];
       const y = coords[i * 3 + 1];
@@ -1362,16 +1377,16 @@ export class EmbeddingsViewController {
 
     const [row] = await dataReader.readLines([p.lineId]);
     const ids = reader.header.leafNodeIds;
-    const ranked = ids
-      .map((nid, c) => ({ nid, bpb: p.rawVec[c] }))
-      .sort((a, b) => a.bpb - b.bpb);
+    const ranked = ids.map((nid, c) => ({ nid, bpb: p.rawVec[c] })).sort((a, b) => a.bpb - b.bpb);
     const topCodecs = ranked
       .slice(0, 6)
-      .map((r) => `<span class="stat-pill">node #${r.nid}: <strong>${r.bpb.toFixed(2)} bpb</strong></span>`)
+      .map(
+        (r) =>
+          `<span class="stat-pill">node #${r.nid}: <strong>${r.bpb.toFixed(2)} bpb</strong></span>`
+      )
       .join('');
 
-    const esc = (s) =>
-      String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     let bodyText = row?.text || '';
     if (bodyText.trimStart().startsWith('{')) {
       try {
@@ -1383,7 +1398,9 @@ export class EmbeddingsViewController {
     if (bodyText.length > 1600) bodyText = bodyText.slice(0, 1600) + '\n… (truncated)';
 
     const art = row?.article || null;
-    const titleLabel = art ? art.title : (this.getArticleLabel?.(p.lineId) || `Article #${p.lineId.toLocaleString()}`);
+    const titleLabel = art
+      ? art.title
+      : this.getArticleLabel?.(p.lineId) || `Article #${p.lineId.toLocaleString()}`;
     const actionBtns = art
       ? `<div class="inspector-actions" style="display:flex;gap:6px;flex-wrap:wrap">` +
         `<button type="button" class="btn-xs primary" id="btn-emb-open-article">Open Article</button>` +
@@ -1412,14 +1429,12 @@ export class EmbeddingsViewController {
         this.onAddBasket?.(art, true);
       });
     }
-    this.inspectorEl
-      .querySelector('#btn-close-emb-inspector')
-      ?.addEventListener('click', () => {
-        this.inspectorEl.hidden = true;
-        this.selectedIdx = -1;
-        if (this.selectHalo) this.selectHalo.visible = false;
-        this.resize();
-      });
+    this.inspectorEl.querySelector('#btn-close-emb-inspector')?.addEventListener('click', () => {
+      this.inspectorEl.hidden = true;
+      this.selectedIdx = -1;
+      if (this.selectHalo) this.selectHalo.visible = false;
+      this.resize();
+    });
   }
 
   _wireCanvasEvents() {
@@ -1467,7 +1482,10 @@ export class EmbeddingsViewController {
 
     c.addEventListener('pointerup', (e) => {
       if (!this.pointerDownPos) return;
-      const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+      const moved = Math.hypot(
+        e.clientX - this.pointerDownPos.x,
+        e.clientY - this.pointerDownPos.y
+      );
       this.pointerDownPos = null;
       if (moved > 5) return; // orbit drag, not click
       const hit = this._pick3d(e.clientX, e.clientY);

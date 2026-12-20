@@ -65,9 +65,7 @@
         "badge": "EPISODE 01 · EXPLORER",
         "title": "Unsupervised Wikipedia Entropy Tree",
         "subtitle": "Hierarchical PPM Markov clustering, Icicle partition charts, and discriminative vocabulary.",
-        "commands": [
-          "ecdc line-tree build wiki.txt --models-dir models/"
-        ],
+        "commands": ["ecdc line-tree build wiki.txt --models-dir models/"],
         "theme": "system"
       },
       "id": 1,

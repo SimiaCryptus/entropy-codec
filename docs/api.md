@@ -21,6 +21,7 @@ entropy-codec = { path = "crates/entropy-codec" }
 ```
 
 ### Training & Compilation
+
 - **`MarkovTrainer::new(MarkovConfig)`**:
   - Presets: `MarkovConfig::bytes(order)`, `MarkovConfig::utf8(order)`, `MarkovConfig::tokens(vocab_size, order)`, `MarkovConfig::words(vocab_size, order)`.
   - Feeding: `feed_bytes(&[u8])`, `feed_str(&str)`, `feed_symbols(&[u32])`, `feed_words(&[u8], &WordDictionary)`.
@@ -36,6 +37,7 @@ entropy-codec = { path = "crates/entropy-codec" }
 - Serialization: `codec.to_bytes() -> Vec<u8>` and `CompiledCodec::from_bytes(&[u8]) -> Result<CompiledCodec, CodecError>`.
 
 ### Encoding & Decoding
+
 - **Length-Declared (library default, zero EOS overhead)**:
   - Bytes: `encode_bytes(&[u8])`, `encode_bytes_into(&[u8], &mut [u8])`, `decode_bytes_exact(&[u8], usize)`, `decode_bytes_into_exact(&[u8], &mut [u8])`.
   - UTF-8: `encode_str(&str)`, `decode_str_exact(&[u8], usize)`.
@@ -61,22 +63,22 @@ Start the single-binary native server (all Studio HTML/CSS/ES6 assets are embedd
 ecdc ui --host 127.0.0.1 --port 7878 [--codec model.ecdc]
 ```
 
-| Method & Path | Query Params / Body | Response |
-|---------------|---------------------|----------|
-| `GET /api/health` | — | JSON `{ mode: "native", version, threads, preloaded_codec }` |
-| `POST /api/train` | `?order&max_states&alphabet&strategy&framing&bpe_vocab&word_vocab&fuzzy_seed&lz77&lz77_window&lz77_min_match&lz77_max_match&lz77_max_chain&lz77_lazy&nn_*`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, `word_vocab`, `bpe_vocab`, `neural`, `lz77`, `sort_preserving`, …) |
-| `POST /api/load` | body = raw `.ecdc` bytes | JSON codec inspect metadata |
-| `POST /api/attach-bpe` | `?handle=H`; body = `.bpe.txt` bytes | Updated JSON codec inspect metadata |
-| `GET /api/save` | `?handle=H` | `application/octet-stream` `.ecdc` bytes |
-| `GET /api/save-bpe` | `?handle=H` | `text/plain` `.bpe.txt` merge table |
-| `GET /api/inspect` | `?handle=H` | JSON codec metadata |
-| `POST /api/encode` | `?handle=H&eos=0\|1`; body = raw bytes | `application/octet-stream` encoded bytes + `X-Elapsed-Us`, `X-Symbol-Count` headers |
-| `POST /api/decode` | `?handle=H&eos=0\|1&len=N`; body = encoded bytes | `application/octet-stream` decoded bytes + `X-Elapsed-Us` header |
-| `POST /api/histogram` | `?handle=H&format=json\|txt\|svg`; body = raw bytes | Bit-length histogram (`application/json`, `text/plain`, or `image/svg+xml`) + `X-Elapsed-Us` header |
-| `POST /api/analyze` | `?handle=H`; body = raw bytes | JSON `{ symbol_count, total_bits, bits_per_symbol, empirical_h0, empirical_h_order, redundancy_bits, compression_ratio, surprisal: [...] }` |
-| `POST /api/sort-check` | `?handle=H`; body = newline-separated UTF-8 keys | JSON `{ preserved, items: [{ key, hex, sorted_base64, bytes, orig_rank, enc_rank }] }` |
-| `POST /api/bench` | `?handle=H&iters=N&eos=0\|1`; body = raw bytes | JSON `{ raw_bytes, encoded_bytes, ratio, encode_mb_s, decode_mb_s, iters }` |
-| `POST /api/generate` | `?handle=H&symbols=N&seed=U64&stop_on_eos=0\|1`; optional body = raw random bytes | JSON `{ text, hex_bits, symbols, bytes, bits_consumed, seed, hit_eos, elapsed_us }` |
+| Method & Path          | Query Params / Body                                                                                                                                                           | Response                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`      | —                                                                                                                                                                             | JSON `{ mode: "native", version, threads, preloaded_codec }`                                                                                |
+| `POST /api/train`      | `?order&max_states&alphabet&strategy&framing&bpe_vocab&word_vocab&fuzzy_seed&lz77&lz77_window&lz77_min_match&lz77_max_match&lz77_max_chain&lz77_lazy&nn_*`; body = raw corpus | JSON codec inspect metadata (`handle`, `num_states`, `word_vocab`, `bpe_vocab`, `neural`, `lz77`, `sort_preserving`, …)                     |
+| `POST /api/load`       | body = raw `.ecdc` bytes                                                                                                                                                      | JSON codec inspect metadata                                                                                                                 |
+| `POST /api/attach-bpe` | `?handle=H`; body = `.bpe.txt` bytes                                                                                                                                          | Updated JSON codec inspect metadata                                                                                                         |
+| `GET /api/save`        | `?handle=H`                                                                                                                                                                   | `application/octet-stream` `.ecdc` bytes                                                                                                    |
+| `GET /api/save-bpe`    | `?handle=H`                                                                                                                                                                   | `text/plain` `.bpe.txt` merge table                                                                                                         |
+| `GET /api/inspect`     | `?handle=H`                                                                                                                                                                   | JSON codec metadata                                                                                                                         |
+| `POST /api/encode`     | `?handle=H&eos=0\|1`; body = raw bytes                                                                                                                                        | `application/octet-stream` encoded bytes + `X-Elapsed-Us`, `X-Symbol-Count` headers                                                         |
+| `POST /api/decode`     | `?handle=H&eos=0\|1&len=N`; body = encoded bytes                                                                                                                              | `application/octet-stream` decoded bytes + `X-Elapsed-Us` header                                                                            |
+| `POST /api/histogram`  | `?handle=H&format=json\|txt\|svg`; body = raw bytes                                                                                                                           | Bit-length histogram (`application/json`, `text/plain`, or `image/svg+xml`) + `X-Elapsed-Us` header                                         |
+| `POST /api/analyze`    | `?handle=H`; body = raw bytes                                                                                                                                                 | JSON `{ symbol_count, total_bits, bits_per_symbol, empirical_h0, empirical_h_order, redundancy_bits, compression_ratio, surprisal: [...] }` |
+| `POST /api/sort-check` | `?handle=H`; body = newline-separated UTF-8 keys                                                                                                                              | JSON `{ preserved, items: [{ key, hex, sorted_base64, bytes, orig_rank, enc_rank }] }`                                                      |
+| `POST /api/bench`      | `?handle=H&iters=N&eos=0\|1`; body = raw bytes                                                                                                                                | JSON `{ raw_bytes, encoded_bytes, ratio, encode_mb_s, decode_mb_s, iters }`                                                                 |
+| `POST /api/generate`   | `?handle=H&symbols=N&seed=U64&stop_on_eos=0\|1`; optional body = raw random bytes                                                                                             | JSON `{ text, hex_bits, symbols, bytes, bits_consumed, seed, hit_eos, elapsed_us }`                                                         |
 
 ---
 
@@ -93,6 +95,7 @@ python3 -m http.server 8080 --directory web
 `web/backend.js` automatically probes `GET /api/health` and uses `NativeBackend` when served by `ecdc ui`, falling back seamlessly to `WasmBackend` (`web/wasm-bridge.js`) on static hosts. Append `?backend=wasm` to force WebAssembly mode locally.
 
 ### Key WASM Exports (`crates/entropy-codec-wasm`)
+
 - Memory & result buffers: `ecdc_wasm_alloc`, `ecdc_wasm_dealloc`, `ecdc_wasm_result_ptr`, `ecdc_wasm_result_len`, `ecdc_wasm_error_ptr`, `ecdc_wasm_error_len`, `ecdc_wasm_last_symbol_count`.
 - Training & lifecycle:
   - `ecdc_wasm_train(corpus_ptr, corpus_len, order, max_states, alphabet_id, strategy_id, framing_id) -> handle`

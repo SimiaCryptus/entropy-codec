@@ -9,7 +9,7 @@ This guide describes how to architect and implement a production-grade **Wikiped
 A full Wikipedia dump (e.g., `enwiki-latest-pages-articles-multistream.xml.bz2`, ~7M articles, ~90+ GiB uncompressed wikitext) has two properties that break conventional compressors:
 
 1. **Extreme size skew**:
-   - Millions of **redirects and stubs** are 60–600 bytes. General-purpose block compressors (`deflate`, `bzip2`, `zstd` without a trained dictionary) emit per-stream headers and cold-start tables that often *expand* small blobs (e.g., `0.87×` on 56B keys).
+   - Millions of **redirects and stubs** are 60–600 bytes. General-purpose block compressors (`deflate`, `bzip2`, `zstd` without a trained dictionary) emit per-stream headers and cold-start tables that often _expand_ small blobs (e.g., `0.87×` on 56B keys).
    - Featured articles, discographies, and election tables reach **50 KiB – 1 MiB+** with heavy long-range repetition (`{{cite web|...}}`, table rows, repeated links). Pure Markov models without a sliding window miss these long-range repeats.
 2. **Extreme domain heterogeneity**:
    - Plain English prose, infobox key-value markup, citation templates, `<math>` LaTeX, chemical/taxonomic tables, source code, URLs, and non-Latin scripts (CJK, Cyrillic, Arabic, Greek, IPA) have wildly different symbol and $n$-gram distributions.
@@ -66,20 +66,21 @@ Wikipedia XML Dump (.xml.bz2)
 
 A strong initial codec bank covers the **size × domain × strategy** Pareto frontier:
 
-| Tier / Cluster | Typical Blob Size | Recommended `entropy-codec` Configuration | Why It Wins |
-|----------------|-------------------|-------------------------------------------|-------------|
-| **Redirects & Micro-Stubs** | `30 B – 512 B` | `Bytes`, `order=2..3`, `Range` or `CanonicalHuffman`, **no LZ77** | Zero LZ77 match-leaf overhead; pre-trained `#REDIRECT [[...]]` and stub templates compress `4–10×`. |
-| **Short Articles & Disambig** | `512 B – 4 KiB` | `Bytes`, `order=2`, `Range` + `Lz77Config::small_window(4096)` (plus non-LZ77 `Range`) | Cost-aware LZ77 skips unprofitable matches while catching repeated `[[...]]` links. |
-| **Standard Prose Articles** | `4 KiB – 64 KiB` | `Bytes`, `order=2`, `Range+LZ77` and `Huffman+LZ77` (`window=32768`, `min_match=4`, `lazy=true`) | Combines 32 KiB sliding-window backreferences with conditional Markov literal coding. |
-| **Large / Citation-Heavy** | `> 64 KiB` | `Bytes`, `order=2`, `Range+LZ77` (`window=65536`, `max_match=512`, `max_chain=64`) | Captures long-range repeated `{{cite web}}`, `<ref>`, and table templates across 64 KiB. |
-| **Word-Rich Prose** | `2 KiB – 64 KiB` | `Words` (`--alphabet words --word-vocab 4096 --order 1 --lz77`) | Frequent English/wikicode words become single symbols; LZ77 catches repeated phrases. |
-| **Infoboxes, Tables & Lists** | Any | `Bytes`, `order=2..3`, `Huffman+LZ77` / `Range+LZ77` trained specifically on table/infobox articles | Exploits rigid `\| field =` and `\|-` column syntax. |
-| **Multilingual / Non-Latin** | Any | `Utf8`, `order=1..2`, `Range+LZ77` (`min_match=3`) | Operates on Unicode scalar values instead of fragmented UTF-8 continuation bytes. |
-| **Math, Code & Chemistry** | Any | `Bytes`, `order=2`, `Range+LZ77` trained on `<math>`, `<syntaxhighlight>`, and formula articles | Specialized transition tables for LaTeX/code tokens. |
-| **Sort-Preserving Title Index** | `10 B – 120 B` | `Bytes` or `Utf8`, `order=2`, `GarsiaWachs` + `EosDelimited`, **no LZ77** | Preserves exact lexicographical order for binary search / B-tree lookups on compressed titles. |
-| **Raw Fallback** | Any | Uncompressed identity (`codec_id = 0`) | Hard upper bound on worst-case size. |
+| Tier / Cluster                  | Typical Blob Size | Recommended `entropy-codec` Configuration                                                           | Why It Wins                                                                                         |
+| ------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Redirects & Micro-Stubs**     | `30 B – 512 B`    | `Bytes`, `order=2..3`, `Range` or `CanonicalHuffman`, **no LZ77**                                   | Zero LZ77 match-leaf overhead; pre-trained `#REDIRECT [[...]]` and stub templates compress `4–10×`. |
+| **Short Articles & Disambig**   | `512 B – 4 KiB`   | `Bytes`, `order=2`, `Range` + `Lz77Config::small_window(4096)` (plus non-LZ77 `Range`)              | Cost-aware LZ77 skips unprofitable matches while catching repeated `[[...]]` links.                 |
+| **Standard Prose Articles**     | `4 KiB – 64 KiB`  | `Bytes`, `order=2`, `Range+LZ77` and `Huffman+LZ77` (`window=32768`, `min_match=4`, `lazy=true`)    | Combines 32 KiB sliding-window backreferences with conditional Markov literal coding.               |
+| **Large / Citation-Heavy**      | `> 64 KiB`        | `Bytes`, `order=2`, `Range+LZ77` (`window=65536`, `max_match=512`, `max_chain=64`)                  | Captures long-range repeated `{{cite web}}`, `<ref>`, and table templates across 64 KiB.            |
+| **Word-Rich Prose**             | `2 KiB – 64 KiB`  | `Words` (`--alphabet words --word-vocab 4096 --order 1 --lz77`)                                     | Frequent English/wikicode words become single symbols; LZ77 catches repeated phrases.               |
+| **Infoboxes, Tables & Lists**   | Any               | `Bytes`, `order=2..3`, `Huffman+LZ77` / `Range+LZ77` trained specifically on table/infobox articles | Exploits rigid `\| field =` and `\|-` column syntax.                                                |
+| **Multilingual / Non-Latin**    | Any               | `Utf8`, `order=1..2`, `Range+LZ77` (`min_match=3`)                                                  | Operates on Unicode scalar values instead of fragmented UTF-8 continuation bytes.                   |
+| **Math, Code & Chemistry**      | Any               | `Bytes`, `order=2`, `Range+LZ77` trained on `<math>`, `<syntaxhighlight>`, and formula articles     | Specialized transition tables for LaTeX/code tokens.                                                |
+| **Sort-Preserving Title Index** | `10 B – 120 B`    | `Bytes` or `Utf8`, `order=2`, `GarsiaWachs` + `EosDelimited`, **no LZ77**                           | Preserves exact lexicographical order for binary search / B-tree lookups on compressed titles.      |
+| **Raw Fallback**                | Any               | Uncompressed identity (`codec_id = 0`)                                                              | Hard upper bound on worst-case size.                                                                |
 
 > **Tip on Framing**:
+>
 > - Use `Framing::LengthDeclared` in a packed blob store (where `raw_len` is stored in the index) to eliminate EOS codeword overhead on every article.
 > - Use `Framing::EosDelimited` for standalone self-extracting `.sfx` files so each file is completely self-delimiting.
 
@@ -112,6 +113,7 @@ Rather than hand-tuning clusters once, refine the codec bank iteratively on a st
 Testing 32–64 codecs with full LZ77 lazy encoding on every article would be slow. A **two-stage pruned search** achieves **99.9%+ of brute-force optimality at 5–10× higher throughput**:
 
 ### Stage A: Cheap Filtering & Surprisal Probing
+
 1. **Deterministic structural gate**:
    - If `blob.len() < 128`: restrict candidates to non-LZ77 codecs + `raw`.
    - If non-ASCII byte ratio `> 15%`: prioritize `Utf8` codecs alongside byte codecs.
@@ -120,6 +122,7 @@ Testing 32–64 codecs with full LZ77 lazy encoding on every article would be sl
    - Score each candidate on a deterministic slice (e.g., first 512 bytes + middle 512 bytes for articles `> 2 KiB`) using `evaluate_codec_bytes` (or fast greedy encoding) to rank candidates and keep the **top-$K$** (e.g., $K = 4$).
 
 ### Stage B: Exact Competition & Verification
+
 For each of the top-$K$ candidates, run the actual encoder into a reusable thread-local scratch buffer (`encode_bytes_into` for zero heap allocations on the hot path!) and keep the winner with minimum `encoded.len()`:
 
 ```rust
@@ -187,6 +190,7 @@ pub fn encode_optimal_blob(
 ## 7. Storage Layouts
 
 ### Layout A: Zero-Metadata Self-Extracting `.sfx` Directory Tree
+
 Ideal for Git-like content stores, static object storage, or Unix toolchains where every article blob is directly inspectable and executable:
 
 ```bash
@@ -204,6 +208,7 @@ ecdc sfx --codec /opt/wiki-codecs/c14-v2.ecdc --env articles/Al/Albert_Einstein.
 - **Overhead**: ~65 bytes for the `#!` header line (negligible for medium/large articles; use Layout B if maximizing density on millions of 80-byte redirects).
 
 ### Layout B: Packed Random-Access Blob Store + Sort-Preserving Title Index
+
 Ideal for maximum overall density (e.g., offline Wikipedia reader / ZIM alternative):
 
 - **Data file (`articles.pack`)**: Concatenation of `(codec_id: u16, raw_len: u32, encoded_payload[enc_len])` using `Framing::LengthDeclared` (zero EOS overhead).

@@ -98,7 +98,7 @@ export class TarBlobSource {
     this.label = file.name || 'local.ecdc.tar';
     this.file = file;
     this.entries = new Map(); // normalized path -> { name, offset, size }
-    this.articles = [];       // [{ title, path, rawBytes, sfxBytes, codecId }]
+    this.articles = []; // [{ title, path, rawBytes, sfxBytes, codecId }]
     this.titleMap = new Map(); // normalized lowercase title -> article
     this.redirects = new Map(); // normalized lowercase source title -> target title
     this.manifest = null;
@@ -216,7 +216,9 @@ export class TarBlobSource {
 
     return {
       articleCount: this.articles.length,
-      codecCount: [...this.entries.keys()].filter((k) => k.startsWith('codecs/') && k.endsWith('.ecdc')).length,
+      codecCount: [...this.entries.keys()].filter(
+        (k) => k.startsWith('codecs/') && k.endsWith('.ecdc')
+      ).length,
       redirectCount: this.redirects.size,
       manifest: this.manifest,
     };
@@ -241,7 +243,11 @@ export class TarBlobSource {
   }
 
   listArchiveCodecs() {
-    return collectArchiveCodecs({ entries: this.entries, manifest: this.manifest, articles: this.articles });
+    return collectArchiveCodecs({
+      entries: this.entries,
+      manifest: this.manifest,
+      articles: this.articles,
+    });
   }
 }
 
@@ -326,7 +332,11 @@ export class ExplodedUrlSource {
   }
 
   listArchiveCodecs() {
-    return collectArchiveCodecs({ entries: null, manifest: this.manifest, articles: this.articles });
+    return collectArchiveCodecs({
+      entries: null,
+      manifest: this.manifest,
+      articles: this.articles,
+    });
   }
 
   async loadCompressedRedirects(decoder) {
@@ -353,8 +363,15 @@ function collectArchiveCodecs({ entries, manifest, articles }) {
     if (!raw) return;
     const str = String(raw).replace(/^\.\//, '');
     const isPath = str.includes('/') || /\.(?:ecdc|ecic)$/i.test(str);
-    const path = isPath ? (/\.(?:ecdc|ecic)$/i.test(str) ? str : `${str}.ecdc`) : `codecs/${str}.ecdc`;
-    const id = path.split('/').pop().replace(/\.(?:ecdc|ecic)$/i, '');
+    const path = isPath
+      ? /\.(?:ecdc|ecic)$/i.test(str)
+        ? str
+        : `${str}.ecdc`
+      : `codecs/${str}.ecdc`;
+    const id = path
+      .split('/')
+      .pop()
+      .replace(/\.(?:ecdc|ecic)$/i, '');
     if (id && !map.has(id)) map.set(id, { id, path });
   };
   if (entries) {
@@ -500,7 +517,7 @@ export class EcarBlobSource {
 
           // Handle unusually long encoded filenames that straddle the page boundary
           if (encNameEnd + 10 > pageBuf.length && offset + (encNameEnd - rel) + 10 <= totalSize) {
-            const need = Math.min(totalSize - offset, (encNameEnd - rel) + 16);
+            const need = Math.min(totalSize - offset, encNameEnd - rel + 16);
             await ensurePage(offset, need);
             rel = offset - pageStart;
             const v1b = decodeVarintU64(pageBuf, rel + 1);
@@ -657,7 +674,11 @@ export class EcarBlobSource {
   }
 
   listArchiveCodecs() {
-    return collectArchiveCodecs({ entries: this.entries, manifest: this.manifest, articles: this.articles });
+    return collectArchiveCodecs({
+      entries: this.entries,
+      manifest: this.manifest,
+      articles: this.articles,
+    });
   }
 }
 

@@ -16,14 +16,7 @@ function surprisalColor(bits) {
 }
 
 export class ArticleSurprisalController {
-  constructor({
-    rootEl,
-    wasm,
-    codecStore,
-    getTreeStore,
-    getArchiveSource,
-    loadArchiveCodec,
-  }) {
+  constructor({ rootEl, wasm, codecStore, getTreeStore, getArchiveSource, loadArchiveCodec }) {
     this.root = rootEl;
     this.wasm = wasm;
     this.codecStore = codecStore;
@@ -122,12 +115,23 @@ export class ArticleSurprisalController {
     const tryArchive = async () => {
       if (!hasArchive || !this.loadArchiveCodec) return null;
       const entry = await this.loadArchiveCodec(this.article.archiveCodecPath);
-      return entry ? { handle: entry.handle, label: `Archive (${this.article.archiveCodecId || 'codec'})` } : null;
+      return entry
+        ? { handle: entry.handle, label: `Archive (${this.article.archiveCodecId || 'codec'})` }
+        : null;
     };
 
-    if (this.codecChoice === 'active') return (await tryActive()) || Promise.reject(new Error('No active codec loaded in Studio.'));
-    if (this.codecChoice === 'leaf') return (await tryLeaf()) || Promise.reject(new Error('No precompiled tree leaf codec available for this article.'));
-    if (this.codecChoice === 'archive') return (await tryArchive()) || Promise.reject(new Error('No archive codec available for this article.'));
+    if (this.codecChoice === 'active')
+      return (await tryActive()) || Promise.reject(new Error('No active codec loaded in Studio.'));
+    if (this.codecChoice === 'leaf')
+      return (
+        (await tryLeaf()) ||
+        Promise.reject(new Error('No precompiled tree leaf codec available for this article.'))
+      );
+    if (this.codecChoice === 'archive')
+      return (
+        (await tryArchive()) ||
+        Promise.reject(new Error('No archive codec available for this article.'))
+      );
 
     return (await tryActive()) || (await tryLeaf()) || (await tryArchive());
   }
@@ -162,7 +166,8 @@ export class ArticleSurprisalController {
       const resolved = await this._resolveCodec();
       if (token !== this.runToken) return;
       if (!resolved) {
-        statusEl.textContent = 'No codec available yet. Train a custom codec in Codec Lab, load a tree node codec, or open an archive.';
+        statusEl.textContent =
+          'No codec available yet. Train a custom codec in Codec Lab, load a tree node codec, or open an archive.';
         metricsEl.innerHTML = '';
         heatmapEl.textContent = '—';
         return;
@@ -176,9 +181,13 @@ export class ArticleSurprisalController {
 
       statusEl.innerHTML = `Analyzed <strong>${fmtBytes(slice.length)}</strong> using <strong>${escHtml(resolved.label)}</strong> in ${dt.toFixed(1)} ms.`;
 
-      const ratio = res.compression_ratio ?? (res.bits_per_symbol > 0 ? 8 / res.bits_per_symbol : 0);
+      const ratio =
+        res.compression_ratio ?? (res.bits_per_symbol > 0 ? 8 / res.bits_per_symbol : 0);
       const cards = [
-        ['Empirical Entropy (H0)', `${(res.empirical_h0 ?? res.empirical_entropy ?? 0).toFixed(3)} b/sym`],
+        [
+          'Empirical Entropy (H0)',
+          `${(res.empirical_h0 ?? res.empirical_entropy ?? 0).toFixed(3)} b/sym`,
+        ],
         ['Mean Bits / Symbol', `${(res.bits_per_symbol ?? 0).toFixed(3)} b/sym`],
         ['Redundancy', `${(res.redundancy_bits ?? res.coding_redundancy ?? 0).toFixed(3)} b/sym`],
         ['Chunk Ratio', `${ratio.toFixed(2)}×`],
@@ -202,7 +211,12 @@ export class ArticleSurprisalController {
         const t = trace[i];
         const bits = t.b ?? t.bits ?? t.bit_len ?? 0;
         const symCode = t.s ?? t.symbol;
-        const rawSym = t.t ?? t.token ?? t.text ?? t.symbol_text ?? (symCode != null ? String.fromCharCode(symCode) : '');
+        const rawSym =
+          t.t ??
+          t.token ??
+          t.text ??
+          t.symbol_text ??
+          (symCode != null ? String.fromCharCode(symCode) : '');
         const display = rawSym === '\n' ? '↵\n' : rawSym === '\t' ? '→   ' : rawSym;
         const title = `pos ${start + (t.i ?? i)} | state ${t.st ?? t.state ?? 0} | ${bits.toFixed(2)} bits`;
         parts.push(

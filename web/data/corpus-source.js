@@ -58,8 +58,21 @@ function summarizeRecordLine(lineText, lineId, recordFormat) {
       const obj = JSON.parse(trimmed);
       if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
         const candidates = [
-          'title', 'name', 'path', 'url', 'event', 'type', 'kind', 'method',
-          'service', 'component', 'level', 'status', 'id', 'message', 'msg',
+          'title',
+          'name',
+          'path',
+          'url',
+          'event',
+          'type',
+          'kind',
+          'method',
+          'service',
+          'component',
+          'level',
+          'status',
+          'id',
+          'message',
+          'msg',
         ];
         const parts = [];
         for (const k of candidates) {
@@ -142,7 +155,7 @@ export class DatasetFolderSource {
     this.sourceFiles = [];
     this.sourceReaders = new Map();
     this.leafTextCache = new Map(); // leafId -> string[]
-    this.recordToLeafSlot = null;   // Map/array for exported-leaves mode
+    this.recordToLeafSlot = null; // Map/array for exported-leaves mode
     this._recordBytesCache = new Map();
   }
 
@@ -208,9 +221,7 @@ export class DatasetFolderSource {
     }
 
     onProgress?.({ scanned: recordCount, offset: 100, totalSize: 100 });
-    const modelCount = this.manifest.models
-      ? Object.keys(this.manifest.models).length
-      : 0;
+    const modelCount = this.manifest.models ? Object.keys(this.manifest.models).length : 0;
     return {
       articleCount: recordCount,
       codecCount: modelCount,
@@ -323,7 +334,9 @@ export class DatasetFolderSource {
   }
 
   resolveTitle(title) {
-    const key = String(title || '').trim().toLowerCase();
+    const key = String(title || '')
+      .trim()
+      .toLowerCase();
     const direct = this.titleMap.get(key);
     if (direct) return { article: direct, redirectedFrom: null };
     const m = key.match(/^(?:record\s*#?|#)?(\d+)$/);

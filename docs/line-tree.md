@@ -10,6 +10,7 @@
 **Line-Tree** recursively clusters large line-oriented files—JSONL event streams, telemetry logs, LLM training corpora, CSV/TSV exports, and raw system logs—into a hierarchy of statistically homogeneous groups using `entropy-codec` PPM-style variable-order Markov codecs.
 
 Every line is treated as an independent record. At each node of the tree, `ecdc line-tree`:
+
 1. Extracts a set of words from each line, keeps the highest-entropy binary word features (discarding rare ~0% and ubiquitous ~100% words), and clusters the resulting $B$-bit signatures into $K$ seed partitions via Hamming $k$-modes.
 2. Trains a byte-level PPM codec (`MarkovTrainer` + `Range` coder) on each seed cluster and refines assignments with Expectation-Maximization (`symbol_surprisal`).
 3. Decides whether to accept the split using your chosen termination criterion (strict two-part MDL including `.ecdc` dictionary size, data-bits-only gain, or held-out cross-entropy).
@@ -50,6 +51,7 @@ ecdc line-tree build events.jsonl \
 ```
 
 This produces:
+
 - `events.jsonl.ltidx` — fixed-stride binary line-position index ($O(1)$ random access to any line).
 - `events.ltree.json` — tree hierarchy, per-node statistics, discriminative vocabulary, exemplars, outliers, and record assignments (inline for $\le 250{,}000$ lines, or external `.ltmap` for larger files).
 - `models/node-<id>.ecdc` — optional per-node compiled PPM codecs (enables live WASM surprisal heatmaps in the viewer).
@@ -61,6 +63,7 @@ ecdc line-tree inspect events.ltree.json
 ```
 
 Example output:
+
 ```text
 Line-Tree: events.ltree.json (100000 lines, 7 nodes, 4 leaves)
 node[0] 100000 lines (100.0%) | 48210400 B | 2.38 bpb | mdl 18420 B | words: [http_status, metric, ERROR, latency_ms]
@@ -104,10 +107,10 @@ Prebuilds the `.ltidx` binary line-position index in a single sequential scan.
 ecdc line-tree index <input> [-o <out.ltidx>] [--u32-offsets]
 ```
 
-| Flag | Default | Description |
-|---|---|---|
-| `-o, --out <path>` | `<input>.ltidx` | Output index file path. |
-| `--u32-offsets` | `false` (`u64`) | Store 4-byte offsets instead of 8-byte offsets (halves index size for files $< 4$ GiB). |
+| Flag               | Default         | Description                                                                             |
+| ------------------ | --------------- | --------------------------------------------------------------------------------------- |
+| `-o, --out <path>` | `<input>.ltidx` | Output index file path.                                                                 |
+| `--u32-offsets`    | `false` (`u64`) | Store 4-byte offsets instead of 8-byte offsets (halves index size for files $< 4$ GiB). |
 
 ---
 
@@ -121,62 +124,62 @@ ecdc line-tree build <input> [OPTIONS]
 
 #### Input & Output Options
 
-| Flag | Default | Description |
-|---|---|---|
-| `--index <path>` | `<input>.ltidx` | Path to `.ltidx` index (auto-built if missing). |
-| `-o, --out <path>` | `<input>.ltree.json` | Output tree definition JSON. |
-| `--map-out <path>` | auto if $N > 250\text{k}$ | Write Euler-tour assignments and per-line `bpb` to an external binary `.ltmap` file. |
-| `--inline-assignments` | `false` | Force embedding `leaf_order` / `leaf_bpb` directly inside `.ltree.json`. |
-| `--models-dir <dir>` | *(off)* | Save compiled `node-<id>.ecdc` codecs into `<dir>` for WASM surprisal inspection or downstream encoding. |
+| Flag                   | Default                   | Description                                                                                              |
+| ---------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `--index <path>`       | `<input>.ltidx`           | Path to `.ltidx` index (auto-built if missing).                                                          |
+| `-o, --out <path>`     | `<input>.ltree.json`      | Output tree definition JSON.                                                                             |
+| `--map-out <path>`     | auto if $N > 250\text{k}$ | Write Euler-tour assignments and per-line `bpb` to an external binary `.ltmap` file.                     |
+| `--inline-assignments` | `false`                   | Force embedding `leaf_order` / `leaf_bpb` directly inside `.ltree.json`.                                 |
+| `--models-dir <dir>`   | _(off)_                   | Save compiled `node-<id>.ecdc` codecs into `<dir>` for WASM surprisal inspection or downstream encoding. |
 
 #### Seed Clustering Options
 
-| Flag | Default | Description |
-|---|---|---|
-| `--branching <K>` | `2` | Number of seed/child partitions per split ($K \ge 2$). |
-| `--seed-strategy <mode>` | `exemplar-outlier` | Initial seed grouping: `exemplar-outlier` (bottom 10% exemplars vs top 10% outliers by total data bytes ranked by parent `bpb`) or `words` (word-entropy Hamming $k$-modes). |
-| `--seed-tail-fraction <F>` | `0.10` | Byte-volume tail fraction for `exemplar-outlier` seeding (default `0.10`). |
-| `--extractor <spec>` | `ascii-word` | Word extraction strategy for `words` seeding, retries, and node `top_words`: `ascii-word`, `unicode-word`, `jsonl`, `delim:<chars>`, or `shingle:<n>`. |
-| `--sig-bits <N>` | `64` | Bit-width of per-line binary signatures (`64`, `128`, or `256`). |
-| `--seed-sample-size <N>` | `512` | Maximum randomly sampled lines used for seed clustering and discriminative word stats per node. |
-| `--seed-max-line-bytes <B>` | `1024` | Maximum bytes read per line during seed clustering and word extraction. |
-| `--em-sample-size <N>` | `4096` | Maximum randomly sampled lines used during EM iterations (final assignment still scores all node lines in parallel). |
+| Flag                        | Default            | Description                                                                                                                                                                  |
+| --------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--branching <K>`           | `2`                | Number of seed/child partitions per split ($K \ge 2$).                                                                                                                       |
+| `--seed-strategy <mode>`    | `exemplar-outlier` | Initial seed grouping: `exemplar-outlier` (bottom 10% exemplars vs top 10% outliers by total data bytes ranked by parent `bpb`) or `words` (word-entropy Hamming $k$-modes). |
+| `--seed-tail-fraction <F>`  | `0.10`             | Byte-volume tail fraction for `exemplar-outlier` seeding (default `0.10`).                                                                                                   |
+| `--extractor <spec>`        | `ascii-word`       | Word extraction strategy for `words` seeding, retries, and node `top_words`: `ascii-word`, `unicode-word`, `jsonl`, `delim:<chars>`, or `shingle:<n>`.                       |
+| `--sig-bits <N>`            | `64`               | Bit-width of per-line binary signatures (`64`, `128`, or `256`).                                                                                                             |
+| `--seed-sample-size <N>`    | `512`              | Maximum randomly sampled lines used for seed clustering and discriminative word stats per node.                                                                              |
+| `--seed-max-line-bytes <B>` | `1024`             | Maximum bytes read per line during seed clustering and word extraction.                                                                                                      |
+| `--em-sample-size <N>`      | `4096`             | Maximum randomly sampled lines used during EM iterations (final assignment still scores all node lines in parallel).                                                         |
 
 #### PPM Codec & EM Refinement Options
 
-| Flag | Default | Description |
-|---|---|---|
-| `--order <k>` | `3` | Markov context order ($k = 1 \dots 6$). |
-| `--max-states <S>` | `1024` | Maximum Markov states per node codec. |
-| `--smoothing <mode>` | `witten-bell` | Backoff smoothing: `witten-bell`, `escape-backoff`, or `laplace`. |
-| `--em-mode <mode>` | `hard` | `hard` (winner-take-all) or `soft` (Boltzmann weighted responsibilities). |
-| `--temperature <T>` | `1.0` | Softmax temperature when `--em-mode soft`. |
-| `--em-iters <N>` | `8` | Maximum EM iterations per node split. |
-| `--em-retries <N>` | `3` | Retry attempts when EM collapses/starves: over-clusters the seed sample into $K_{\text{over}} \in \{3, 4, 5\}$ and picks a random $K$ sub-clusters to seed sharper specialist codecs. |
-| `--no-prior` | `false` | Omit the $-\log_2 \pi_k$ cluster prior in the E-step. |
+| Flag                 | Default       | Description                                                                                                                                                                           |
+| -------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--order <k>`        | `3`           | Markov context order ($k = 1 \dots 6$).                                                                                                                                               |
+| `--max-states <S>`   | `1024`        | Maximum Markov states per node codec.                                                                                                                                                 |
+| `--smoothing <mode>` | `witten-bell` | Backoff smoothing: `witten-bell`, `escape-backoff`, or `laplace`.                                                                                                                     |
+| `--em-mode <mode>`   | `hard`        | `hard` (winner-take-all) or `soft` (Boltzmann weighted responsibilities).                                                                                                             |
+| `--temperature <T>`  | `1.0`         | Softmax temperature when `--em-mode soft`.                                                                                                                                            |
+| `--em-iters <N>`     | `8`           | Maximum EM iterations per node split.                                                                                                                                                 |
+| `--em-retries <N>`   | `3`           | Retry attempts when EM collapses/starves: over-clusters the seed sample into $K_{\text{over}} \in \{3, 4, 5\}$ and picks a random $K$ sub-clusters to seed sharper specialist codecs. |
+| `--no-prior`         | `false`       | Omit the $-\log_2 \pi_k$ cluster prior in the E-step.                                                                                                                                 |
 
 #### Termination & Tree Budget Options
 
-| Flag | Default | Description |
-|---|---|---|
-| `--criterion <mode>` | `mdl` | Post-split acceptance rule: `mdl`, `data-bits`, or `heldout`. |
-| `--model-weight <W>` | `1.0` | Weight $\lambda_M$ on serialized `.ecdc` dictionary size in `mdl` mode (`1.0` = strict MDL; `0.1–0.25` = finer exploratory splits; `0.0` = ignore model size). |
-| `--min-gain-bits <B>` | `0` (`mdl`) / `4096` (`data-bits`) | Minimum absolute bit gain required to accept a split. |
-| `--min-rel-gain <R>` | `0.02` (`mdl`) / `0.05` (`data-bits`) | Minimum relative data-bit reduction required to accept a split. |
-| `--min-bpb-gain <G>` | `0.10` (`data-bits`) / `0.05` (`heldout`) | Minimum bits-per-byte improvement required to accept a split. |
-| `--val-fraction <F>` | `0.15` | Held-out validation fraction when `--criterion heldout`. |
-| `--expansion <mode>` | `bfs` | Tree expansion order: `bfs` (level-by-level breadth-first, largest nodes first per level), `best-first`, or `dfs`. Press `Ctrl+C` once during `build` to stop gracefully and save the valid partial tree, leaf models, and embeddings (press `Ctrl+C` twice to force exit). |
-| `--max-depth <D>` | `8` (`16` with `--target-nodes`) | Maximum tree depth. |
-| `--max-leaves <L>` | `256` | Maximum total leaf count. |
-| `--target-nodes <M>` | *(off; `128` in `analyze-line-tree.sh`)* | Easy budget knob: grows the tree best-first using positive data+routing bit gain up to $M$ total nodes (internal + leaves). |
-| `--min-leaf-records <M>` | `64` | Minimum lines required in each leaf. |
-| `--min-leaf-bytes <B>` | `8192` | Minimum raw bytes required in each leaf. |
-| `--min-parent-bpb <G>` | `0.25` | Stop splitting nodes already below this bits-per-byte threshold. |
-| `--min-child-fraction <F>` | `0.01` | Minimum fraction of parent lines required per child. |
-| `--min-jsd-bpb <G>` | `0.05` | Minimum symmetric cross-entropy separation between child codecs (in bpb). |
-| `--max-line-bytes <B>` | `65536` | Cap bytes read per line during word extraction and training. |
-| `--threads <T>` | CPU cores | Worker threads for parallel E-step and M-step execution. |
-| `--seed <U64>` | `42` | Deterministic PRNG seed. |
+| Flag                       | Default                                   | Description                                                                                                                                                                                                                                                                 |
+| -------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--criterion <mode>`       | `mdl`                                     | Post-split acceptance rule: `mdl`, `data-bits`, or `heldout`.                                                                                                                                                                                                               |
+| `--model-weight <W>`       | `1.0`                                     | Weight $\lambda_M$ on serialized `.ecdc` dictionary size in `mdl` mode (`1.0` = strict MDL; `0.1–0.25` = finer exploratory splits; `0.0` = ignore model size).                                                                                                              |
+| `--min-gain-bits <B>`      | `0` (`mdl`) / `4096` (`data-bits`)        | Minimum absolute bit gain required to accept a split.                                                                                                                                                                                                                       |
+| `--min-rel-gain <R>`       | `0.02` (`mdl`) / `0.05` (`data-bits`)     | Minimum relative data-bit reduction required to accept a split.                                                                                                                                                                                                             |
+| `--min-bpb-gain <G>`       | `0.10` (`data-bits`) / `0.05` (`heldout`) | Minimum bits-per-byte improvement required to accept a split.                                                                                                                                                                                                               |
+| `--val-fraction <F>`       | `0.15`                                    | Held-out validation fraction when `--criterion heldout`.                                                                                                                                                                                                                    |
+| `--expansion <mode>`       | `bfs`                                     | Tree expansion order: `bfs` (level-by-level breadth-first, largest nodes first per level), `best-first`, or `dfs`. Press `Ctrl+C` once during `build` to stop gracefully and save the valid partial tree, leaf models, and embeddings (press `Ctrl+C` twice to force exit). |
+| `--max-depth <D>`          | `8` (`16` with `--target-nodes`)          | Maximum tree depth.                                                                                                                                                                                                                                                         |
+| `--max-leaves <L>`         | `256`                                     | Maximum total leaf count.                                                                                                                                                                                                                                                   |
+| `--target-nodes <M>`       | _(off; `128` in `analyze-line-tree.sh`)_  | Easy budget knob: grows the tree best-first using positive data+routing bit gain up to $M$ total nodes (internal + leaves).                                                                                                                                                 |
+| `--min-leaf-records <M>`   | `64`                                      | Minimum lines required in each leaf.                                                                                                                                                                                                                                        |
+| `--min-leaf-bytes <B>`     | `8192`                                    | Minimum raw bytes required in each leaf.                                                                                                                                                                                                                                    |
+| `--min-parent-bpb <G>`     | `0.25`                                    | Stop splitting nodes already below this bits-per-byte threshold.                                                                                                                                                                                                            |
+| `--min-child-fraction <F>` | `0.01`                                    | Minimum fraction of parent lines required per child.                                                                                                                                                                                                                        |
+| `--min-jsd-bpb <G>`        | `0.05`                                    | Minimum symmetric cross-entropy separation between child codecs (in bpb).                                                                                                                                                                                                   |
+| `--max-line-bytes <B>`     | `65536`                                   | Cap bytes read per line during word extraction and training.                                                                                                                                                                                                                |
+| `--threads <T>`            | CPU cores                                 | Worker threads for parallel E-step and M-step execution.                                                                                                                                                                                                                    |
+| `--seed <U64>`             | `42`                                      | Deterministic PRNG seed.                                                                                                                                                                                                                                                    |
 
 ---
 
@@ -246,6 +249,7 @@ ecdc line-tree probe --tree events.ltree.json --embeddings emb_above1.ltemb --pr
 - **`--merge-threshold <bpb>`** (available on `build` and `analyze-line-tree.sh`): after top-down expansion finishes, computes pairwise symmetric cross-entropy divergence (`sym_kl` in bpb) between all leaves and greedily consolidates leaf pairs below `<bpb>`, retraining the merged leaf codec and compacting the tree before Euler-tour assignment.
 
 Loading in Python / NumPy:
+
 ```python
 import struct, numpy as np
 
@@ -280,6 +284,7 @@ aws s3 sync ./site s3://my-bucket/line-tree-demo/
 ```
 
 Exported folder layout:
+
 ```text
 site/
 ├── index.html, styles.css, viewer.js, static-reader.js, ...   (with --copy-ui)
@@ -295,14 +300,16 @@ site/
 ```
 
 For a **multi-dataset showcase** on AWS S3, host `web/line-tree/*` at the root alongside a `datasets.json` catalog:
+
 ```json
 {
   "datasets": [
     { "id": "emails", "name": "Email Headers", "manifest": "./datasets/emails/manifest.json" },
-    { "id": "logs",   "name": "Server Logs",   "manifest": "./datasets/logs/manifest.json" }
+    { "id": "logs", "name": "Server Logs", "manifest": "./datasets/logs/manifest.json" }
   ]
 }
 ```
+
 The viewer automatically shows a dataset switcher in the top bar and supports deep-linking via `?dataset=emails#node=4&tab=embeddings` or `?manifest=./datasets/emails/manifest.json`. You can also preview any exported folder locally with:
 
 ```bash
@@ -441,13 +448,13 @@ The web viewer accesses multi-gigabyte datasets at the block level—never loadi
 
 ## 6. Output Files & On-Disk Layout
 
-| File | Required | Purpose |
-|---|---|---|
-| `<input>` | Yes | Original unmodified source file (read at the block level via byte offsets). |
-| `<input>.ltidx` | Yes | Binary fixed-stride line-position index (`LTIX` v1, 64-byte CRC-checked header + $N+1$ offsets). |
-| `<out>.ltree.json` | Yes | Tree topology, config, summary metrics, per-node stats, `top_words`, exemplars/outliers, and Euler-tour ranges (`member_start`, `record_count`). Inline assignments when $N \le 250{,}000$. |
-| `<out>.ltmap` | For $N > 250\text{k}$ (or `--map-out`) | Binary Euler-tour `leaf_order` (`u32` line IDs) + per-line `leaf_bpb` (`f32`) paged in 64 KiB blocks by the viewer. |
-| `models/node-<id>.ecdc` | Optional (`--models-dir`) | Standard `.ecdc` codecs for each node—usable with `ecdc encode`/`analyze` or the viewer's WASM surprisal heatmap. |
+| File                    | Required                               | Purpose                                                                                                                                                                                     |
+| ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<input>`               | Yes                                    | Original unmodified source file (read at the block level via byte offsets).                                                                                                                 |
+| `<input>.ltidx`         | Yes                                    | Binary fixed-stride line-position index (`LTIX` v1, 64-byte CRC-checked header + $N+1$ offsets).                                                                                            |
+| `<out>.ltree.json`      | Yes                                    | Tree topology, config, summary metrics, per-node stats, `top_words`, exemplars/outliers, and Euler-tour ranges (`member_start`, `record_count`). Inline assignments when $N \le 250{,}000$. |
+| `<out>.ltmap`           | For $N > 250\text{k}$ (or `--map-out`) | Binary Euler-tour `leaf_order` (`u32` line IDs) + per-line `leaf_bpb` (`f32`) paged in 64 KiB blocks by the viewer.                                                                         |
+| `models/node-<id>.ecdc` | Optional (`--models-dir`)              | Standard `.ecdc` codecs for each node—usable with `ecdc encode`/`analyze` or the viewer's WASM surprisal heatmap.                                                                           |
 
 ---
 

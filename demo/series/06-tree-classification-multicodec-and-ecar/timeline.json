@@ -65,9 +65,7 @@
         "badge": "EPISODE 06 · CLASSIFY & PACK",
         "title": "Tree Classification, Multi-Codec & .ecar",
         "subtitle": "Top-down & flat cross-entropy routing, cross-codec PCA, cyclic .ecic interleaving, and .ecar archives.",
-        "commands": [
-          "ecar pack articles/ -o wiki-subset.ecar"
-        ],
+        "commands": ["ecar pack articles/ -o wiki-subset.ecar"],
         "theme": "system"
       },
       "id": 1,

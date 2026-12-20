@@ -1,7 +1,11 @@
 // Lightweight MediaWiki wikitext -> Markdown converter for rendering with `marked.js`.
 
 export function articleHash(target) {
-  const encoded = encodeURIComponent(String(target || '').trim().replace(/\s+/g, '_'))
+  const encoded = encodeURIComponent(
+    String(target || '')
+      .trim()
+      .replace(/\s+/g, '_')
+  )
     .replace(/\(/g, '%28')
     .replace(/\)/g, '%29');
   return '#article/' + encoded;
@@ -182,7 +186,10 @@ export function wikitextToMarkdown(rawWikitext) {
   infobox = infobox.map(([k, v]) => [
     k,
     v
-      .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?\|([^\]]+)\]\]/g, (_, t, l) => `[${l.trim()}](${encodeWikiTarget(t)})`)
+      .replace(
+        /\[\[([^\]|#]+)(?:#[^\]|]*)?\|([^\]]+)\]\]/g,
+        (_, t, l) => `[${l.trim()}](${encodeWikiTarget(t)})`
+      )
       .replace(/\[\[([^\]|#]+)(?:#[^\]]*)?\]\]/g, (_, t) => `[${t.trim()}](${encodeWikiTarget(t)})`)
       .replace(/'''([^']+)'''/g, '**$1**')
       .replace(/''([^']+)''/g, '*$1*')

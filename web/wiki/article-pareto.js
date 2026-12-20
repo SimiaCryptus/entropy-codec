@@ -163,8 +163,7 @@ function makeScale(values, minPx, maxPx, mode) {
     const logLo = Math.floor(Math.log10(lo) * 2) / 2 - 0.15;
     const logHi = Math.ceil(Math.log10(hi) * 2) / 2 + 0.15;
     const span = Math.max(0.5, logHi - logLo);
-    const map = (v) =>
-      minPx + ((Math.log10(Math.max(1e-6, v)) - logLo) / span) * (maxPx - minPx);
+    const map = (v) => minPx + ((Math.log10(Math.max(1e-6, v)) - logLo) / span) * (maxPx - minPx);
 
     const ticks = [];
     const minExp = Math.floor(logLo);
@@ -711,7 +710,7 @@ export class ArticleParetoController {
               ? `Archive: ${item.id}`
               : item.meta.id;
 
-      const pct = Math.round(((i) / Math.max(1, total)) * 100);
+      const pct = Math.round((i / Math.max(1, total)) * 100);
       progText.textContent = `Benchmarking ${i + 1}/${total}: ${label} (${fmtBytes(sampleBytes.length)})…`;
       progPct.textContent = `${pct}%`;
       progFill.style.width = `${Math.max(3, pct)}%`;
@@ -776,7 +775,12 @@ export class ArticleParetoController {
               : sampleBytes;
           const loaded = await this.library.loadCodec(meta);
           if (token !== this.runToken) return;
-          const bench = await benchmarkCodecHandle(this.wasm, loaded.handle, loaded.info, targetBytes);
+          const bench = await benchmarkCodecHandle(
+            this.wasm,
+            loaded.handle,
+            loaded.info,
+            targetBytes
+          );
           if (token !== this.runToken) return;
           this.results.push({
             id: meta.id,
@@ -789,7 +793,10 @@ export class ArticleParetoController {
             depth: meta.depth ?? loaded.info?.order ?? 0,
             codec_bytes: meta.codec?.bytes ?? loaded.ecdcBytesLen ?? 0,
             isArchive: false,
-            note: targetBytes.length < sampleBytes.length ? `capped ${fmtBytes(targetBytes.length)}` : null,
+            note:
+              targetBytes.length < sampleBytes.length
+                ? `capped ${fmtBytes(targetBytes.length)}`
+                : null,
             ...bench,
           });
         }
@@ -821,8 +828,10 @@ export class ArticleParetoController {
   _groupLabel(val, colorBy) {
     if (val === 'custom') return 'Custom Codec';
     if (val === 'archive') return 'Archive Codec';
-    if (colorBy === 'strategy') return this.library.catalog?.strategies?.[val] || titleCaseSlug(val);
-    if (colorBy === 'category') return this.library.catalog?.categories?.[val] || titleCaseSlug(val);
+    if (colorBy === 'strategy')
+      return this.library.catalog?.strategies?.[val] || titleCaseSlug(val);
+    if (colorBy === 'category')
+      return this.library.catalog?.categories?.[val] || titleCaseSlug(val);
     if (colorBy === 'corpus') return CORPUS_LABELS[val] || val;
     return String(val);
   }
@@ -865,7 +874,10 @@ export class ArticleParetoController {
       el.innerHTML = '';
       return;
     }
-    const bestRatio = rows.reduce((b, r) => (r.compression_ratio > b.compression_ratio ? r : b), rows[0]);
+    const bestRatio = rows.reduce(
+      (b, r) => (r.compression_ratio > b.compression_ratio ? r : b),
+      rows[0]
+    );
     const bestEnc = rows.reduce((b, r) => (r.encode_mb_s > b.encode_mb_s ? r : b), rows[0]);
     const bestDec = rows.reduce((b, r) => (r.decode_mb_s > b.decode_mb_s ? r : b), rows[0]);
     const smallestOut = rows.reduce((b, r) => (r.encoded_bytes < b.encoded_bytes ? r : b), rows[0]);
@@ -875,7 +887,11 @@ export class ArticleParetoController {
       ['Best Compression', `${bestRatio.compression_ratio.toFixed(2)}×`, bestRatio.shortName],
       ['Fastest Encode', `${fmtNum(bestEnc.encode_mb_s, 1)} MB/s`, bestEnc.shortName],
       ['Fastest Decode', `${fmtNum(bestDec.decode_mb_s, 1)} MB/s`, bestDec.shortName],
-      ['Smallest Output', fmtBytes(smallestOut.encoded_bytes), `from ${fmtBytes(smallestOut.raw_bytes)}`],
+      [
+        'Smallest Output',
+        fmtBytes(smallestOut.encoded_bytes),
+        `from ${fmtBytes(smallestOut.raw_bytes)}`,
+      ],
     ];
     el.innerHTML = cards
       .map(
@@ -895,7 +911,9 @@ export class ArticleParetoController {
 
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
-    const title = this.article ? `${this.article.title} — ${xm.short} vs ${ym.short}` : 'Codec Pareto Front';
+    const title = this.article
+      ? `${this.article.title} — ${xm.short} vs ${ym.short}`
+      : 'Codec Pareto Front';
     this._q('#ap-chart-title').textContent = title;
     this._q('#ap-chart-sub').textContent = rows.length
       ? `${paretoIds.size} Pareto-optimal of ${rows.length} codecs · Size = ${sm.short}`
@@ -929,7 +947,9 @@ export class ArticleParetoController {
       return 5 + Math.max(0, Math.min(1, t)) * 12;
     };
 
-    const uniqueGroups = [...new Set(visible.map((r) => this._groupValue(r, this.state.colorBy)))].sort();
+    const uniqueGroups = [
+      ...new Set(visible.map((r) => this._groupValue(r, this.state.colorBy))),
+    ].sort();
     this._q('#ap-legend').innerHTML = uniqueGroups
       .map((g) => {
         const col = this._colorFor(g, this.state.colorBy, uniqueGroups);
@@ -943,20 +963,36 @@ export class ArticleParetoController {
     // Gridlines
     for (const tx of xScale.ticks) {
       const px = xScale.map(tx);
-      parts.push(`<line x1="${px.toFixed(1)}" y1="${pad.top}" x2="${px.toFixed(1)}" y2="${H - pad.bottom}" stroke="#1e293b" stroke-width="1" />`);
-      parts.push(`<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(fmtTick(tx, xm))}</text>`);
+      parts.push(
+        `<line x1="${px.toFixed(1)}" y1="${pad.top}" x2="${px.toFixed(1)}" y2="${H - pad.bottom}" stroke="#1e293b" stroke-width="1" />`
+      );
+      parts.push(
+        `<text x="${px.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(fmtTick(tx, xm))}</text>`
+      );
     }
     for (const ty of yScale.ticks) {
       const py = yScale.map(ty);
-      parts.push(`<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`);
-      parts.push(`<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(fmtTick(ty, ym))}</text>`);
+      parts.push(
+        `<line x1="${pad.left}" y1="${py.toFixed(1)}" x2="${W - pad.right}" y2="${py.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`
+      );
+      parts.push(
+        `<text x="${pad.left - 10}" y="${(py + 4).toFixed(1)}" text-anchor="end" fill="#8b9bb4" font-size="11" font-family="ui-monospace, monospace">${escHtml(fmtTick(ty, ym))}</text>`
+      );
     }
 
     // Axes
-    parts.push(`<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`);
-    parts.push(`<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`);
-    parts.push(`<text x="${(pad.left + W - pad.right) / 2}" y="${H - 10}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600">${escHtml(xm.label)}${this.state.xScale === 'log' ? ' [log]' : ''}</text>`);
-    parts.push(`<text x="16" y="${(pad.top + H - pad.bottom) / 2}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600" transform="rotate(-90 16 ${(pad.top + H - pad.bottom) / 2})">${escHtml(ym.label)}${this.state.yScale === 'log' ? ' [log]' : ''}</text>`);
+    parts.push(
+      `<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`
+    );
+    parts.push(
+      `<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="#334155" stroke-width="1.2" />`
+    );
+    parts.push(
+      `<text x="${(pad.left + W - pad.right) / 2}" y="${H - 10}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600">${escHtml(xm.label)}${this.state.xScale === 'log' ? ' [log]' : ''}</text>`
+    );
+    parts.push(
+      `<text x="16" y="${(pad.top + H - pad.bottom) / 2}" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="600" transform="rotate(-90 16 ${(pad.top + H - pad.bottom) / 2})">${escHtml(ym.label)}${this.state.yScale === 'log' ? ' [log]' : ''}</text>`
+    );
 
     // Pareto frontier polyline (sorted by screen X)
     const paretoPts = visible
@@ -968,7 +1004,9 @@ export class ArticleParetoController {
       const d = paretoPts
         .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.px.toFixed(1)},${p.py.toFixed(1)}`)
         .join(' ');
-      parts.push(`<path d="${d}" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 4" opacity="0.85" />`);
+      parts.push(
+        `<path d="${d}" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 4" opacity="0.85" />`
+      );
     }
 
     // Draw dominated first, then Pareto-optimal on top
@@ -996,16 +1034,27 @@ export class ArticleParetoController {
       const isSpecial = r.isArchive || r.isCustom;
       const pointStroke = r.isCustom ? '#facc15' : r.isArchive ? '#f8fafc' : '#0b0f17';
       const inner = pointSvg(shape, px, py, rad)
-        .replace('<circle ', `<circle fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `)
-        .replace('<polygon ', `<polygon fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `)
-        .replace('<rect ', `<rect fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `);
+        .replace(
+          '<circle ',
+          `<circle fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `
+        )
+        .replace(
+          '<polygon ',
+          `<polygon fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `
+        )
+        .replace(
+          '<rect ',
+          `<rect fill="${r.isCustom ? '#facc15' : col}" fill-opacity="${isP || isSpecial ? 0.94 : 0.45}" stroke="${pointStroke}" stroke-width="${isSpecial ? 2.2 : 1.2}" `
+        );
 
       const labelHtml =
         this.state.showLabels && (isP || isSel || isSpecial)
           ? `<text x="${(px + rad + 6).toFixed(1)}" y="${(py + 3.5).toFixed(1)}" fill="${r.isCustom ? '#fde047' : isP ? '#e6edf7' : '#94a3b8'}" font-size="10.5" font-weight="${r.isCustom ? 700 : 400}" font-family="ui-monospace, monospace" pointer-events="none">${escHtml(r.shortName)}</text>`
           : '';
 
-      parts.push(`<g class="pf-point" data-id="${escHtml(r.id)}" style="cursor:pointer">${halo}${inner}${labelHtml}</g>`);
+      parts.push(
+        `<g class="pf-point" data-id="${escHtml(r.id)}" style="cursor:pointer">${halo}${inner}${labelHtml}</g>`
+      );
     }
 
     svg.innerHTML = parts.join('');
@@ -1065,7 +1114,14 @@ export class ArticleParetoController {
     bar.innerHTML = `
       <div>
         <strong>${escHtml(r.name)}</strong>
-        <span class="pill ${isP ? 'pill-green' : 'pill-muted'}">${isP ? 'Pareto-optimal' : `Dominated by ${doms.slice(0, 2).map((d) => d.shortName).join(', ')}`}</span>
+        <span class="pill ${isP ? 'pill-green' : 'pill-muted'}">${
+          isP
+            ? 'Pareto-optimal'
+            : `Dominated by ${doms
+                .slice(0, 2)
+                .map((d) => d.shortName)
+                .join(', ')}`
+        }</span>
         <span class="muted"> &middot; ${r.compression_ratio.toFixed(2)}× &middot; ${fmtNum(r.encode_mb_s, 2)} MB/s enc &middot; ${fmtNum(r.decode_mb_s, 2)} MB/s dec &middot; ${fmtBytes(r.codec_bytes)} model</span>
       </div>
       <button class="btn small primary" id="ap-detail-hist">Inspect Token Histogram &rarr;</button>

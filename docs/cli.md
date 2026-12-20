@@ -13,6 +13,7 @@ ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
 ```
 
 ### Core Options
+
 - `--order <N>`: Markov context order $k$ (default: `1`; use `0` for unigram or `1` for bigram with `--alphabet words`).
 - `--alphabet <bytes|ascii|utf8|tokens|words>`: Symbol alphabet (default: `bytes`).
   - `bytes`: Raw bytes `0..=255`.
@@ -29,7 +30,8 @@ ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
 - `--length-declared`: Compile without an `EOS` sentinel (smaller codebooks; requires `--length` on decode).
 
 ### Coding Strategies
-- *(default)*: Length-limited **Canonical Huffman** (Package-Merge).
+
+- _(default)_: Length-limited **Canonical Huffman** (Package-Merge).
 - `--fuzzy-huffman` / `--fuzzy-seed <u64>`: Length-limited **Fuzzy Huffman** with randomized 0/1 branch polarity at every internal tree node.
 - `--sort-preserving`: **Garsia-Wachs** optimal alphabetic prefix-free codes (preserves exact lexicographical order).
 - `--gilbert-moore`: **Gilbert-Moore** linear-time alphabetic codes (sort-preserving).
@@ -39,6 +41,7 @@ ecdc train <corpus>... -o <model.ecdc> [OPTIONS]
 - `--neural` / `--nn-preset <tiny-mlp|fast-mlp|small-attention|deep-attention>`: Small 1–3 layer neural network (0–1 self-attention layers) + arithmetic coder. Configurable via `--nn-layers`, `--nn-attention`, `--nn-heads`, `--nn-context`, `--nn-embed`, `--nn-hidden`, `--nn-activation`, `--nn-lr`, `--nn-epochs`, `--nn-batch`, `--nn-weight-decay`, `--nn-seed`.
 
 ### Integrated LZ77 Sliding-Window Compression
+
 Because sub-byte entropy bitstreams cannot be effectively post-compressed with byte-aligned tools like `deflate`, `ecdc` supports an integrated cost-aware LZ77 matcher ahead of the entropy coder:
 
 - `--lz77`: Enable integrated LZ77 sliding-window compression (disables sort-preservation).
@@ -83,6 +86,7 @@ ecdc encode --codec model.ecdc input.txt --histogram svg -o hist.svg
 ```
 
 Options:
+
 - `-f, --format <binary|hex|sorted-base64>`: Wire encoding for `encode` output and `decode` input (default: `binary`; aliases: `bin`, `raw`, `sbase64`, `s64`).
 - `--skip-shebang`: Force `decode` to skip a leading `#!...` line (automatically enabled when the `#!` header invokes `ecdc`).
 
@@ -91,6 +95,7 @@ Options:
 ## 3. Self-Extracting Files (`ecdc sfx`) & Executable Inputs
 
 ### Creating & Running Self-Extracting Files
+
 `ecdc sfx` (or `ecdc encode --sfx`) prepends a `#!` shebang header directly ahead of the compressed bitstream and marks the output executable (`chmod +x` on Unix). Because `entropy-codec` intentionally has no archive/file metadata format, executing a self-extracting file simply decompresses its payload to `stdout`:
 
 ```bash
@@ -109,12 +114,14 @@ ecdc sfx --codec model.ecdc --env -f sorted-base64 corpus.txt -o corpus.s64.sfx
 ```
 
 Options:
+
 - `--sfx`, `--self-extract`: Enable self-extracting output on `ecdc encode`.
 - `--interpreter <path>`: Override the `#!` interpreter path (default: canonical path to the current `ecdc` binary).
 - `--env`: Emit `#!/usr/bin/env -S ecdc` for `PATH`-portable shebangs.
 - Length-declared codecs automatically record `--length <N>` in the `#!` line; BPE codecs record `--bpe <abs_path>`.
 
 ### Using Executable / SFX Files as Inputs to `train`, `encode`, and `sfx`
+
 Both `ecdc train` and `ecdc encode` / `ecdc sfx` accept self-extracting and executable inputs for efficient re-encoding or retraining without writing uncompressed temporary files to disk:
 
 - **Default (`ecdc` SFX auto-decode)**: Any input file starting with an `ecdc` `#!` header (`#!...ecdc decode ...`) is **automatically decoded in-process** (zero subprocess overhead).
@@ -141,6 +148,7 @@ ecdc encode --raw --codec model.ecdc payload.sfx -o literal.enc
 ## 4. Transcoding, Analysis, Inspection, Benchmarking & Generation
 
 ### `ecdc transcode`
+
 Directly transcodes between built-in prefix-free codes (`bytes`, `utf8`, `varint`):
 
 ```bash
@@ -150,6 +158,7 @@ ecdc transcode --from utf8 --to varint input.txt -f sorted-base64
 ```
 
 ### `ecdc analyze`
+
 Computes empirical entropy ($H_0 \dots H_k$), achieved bits/symbol, coding redundancy, compression ratio, and optional top-surprisal positions:
 
 ```bash
@@ -167,6 +176,7 @@ ecdc generate --codec model.ecdc --symbols 256 --seed 42
 ```
 
 ### `ecdc ui`
+
 Launches the embedded native Studio UI HTTP server (see [docs/api.md](api.md) for the HTTP API and static WASM deployment):
 
 ```bash
@@ -179,13 +189,14 @@ ecdc ui --host 127.0.0.1 --port 7878 [--codec model.ecdc]
 
 When emitting encoded bitstreams to text-oriented channels (CLI `stdout`, JSON, URLs, logs, or string-keyed databases), `ecdc` supports three wire formats via `-f` / `--format`:
 
-| Format | CLI Values | Expansion | Printable / URL-Safe | Preserves Sort Order |
-|--------|------------|-----------|----------------------|----------------------|
-| **Binary** | `binary` (default), `bin`, `raw` | `1.00×` | No | Yes (unsigned byte order) |
-| **Hex** | `hex`, `hexadecimal` | `2.00×` | Yes (`0-9a-f`) | Yes (ASCII order) |
-| **Sorted-Base64** | `sorted-base64`, `sbase64`, `s64` | `1.33×` (`⌈4n/3⌉`) | Yes (`-0-9A-Z_a-z`) | **Yes (exact ASCII order)** |
+| Format            | CLI Values                        | Expansion          | Printable / URL-Safe | Preserves Sort Order        |
+| ----------------- | --------------------------------- | ------------------ | -------------------- | --------------------------- |
+| **Binary**        | `binary` (default), `bin`, `raw`  | `1.00×`            | No                   | Yes (unsigned byte order)   |
+| **Hex**           | `hex`, `hexadecimal`              | `2.00×`            | Yes (`0-9a-f`)       | Yes (ASCII order)           |
+| **Sorted-Base64** | `sorted-base64`, `sbase64`, `s64` | `1.33×` (`⌈4n/3⌉`) | Yes (`-0-9A-Z_a-z`)  | **Yes (exact ASCII order)** |
 
 ### Sorted-Base64 Alphabet & Framing
+
 Sorted-Base64 maps 6-bit values `0..=63` MSB-first to a strictly ASCII-ascending, URL-safe alphabet with **no `'='` padding**:
 
 ```text

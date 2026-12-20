@@ -65,7 +65,7 @@ Entropy Codec brings those classical ideas together into a single, self-containe
 
 - **Order-preserving compression is rare and surprisingly useful.** Watching `"the"`, `"the quick"`, and `"the quick brown"` shrink to compact hex bytes while keeping their exact alphabetical rank makes an abstract theorem immediately tangible.
 - **Compression doubles as a detector.** Because a codec trained on English encodes English cheaply and German or French expensively, comparing encoded bit-length histograms across language codecs turns out to be a remarkably accurate, zero-neural-network language detector.
-- **Surprisal becomes visible.** The heatmap lets you literally *see* where a model is comfortable and where it gets caught off guard — whether that is a typo, a switch in language, or an anomalous burst in structured logs.
+- **Surprisal becomes visible.** The heatmap lets you literally _see_ where a model is comfortable and where it gets caught off guard — whether that is a typo, a switch in language, or an anomalous burst in structured logs.
 - **Train once, carry anywhere.** A compiled `.ecdc` model is a tiny, self-contained binary artifact that behaves identically in the browser, on the command line, and in native applications.
 
 ---

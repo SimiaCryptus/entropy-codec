@@ -39,15 +39,20 @@
     </div>
   </div>
   <script>
-    const hostRoot = document.getElementById("chapter-banner") || document.currentScript.parentElement;
+    const hostRoot =
+      document.getElementById('chapter-banner') || document.currentScript.parentElement;
     const vars = window.__hyperframes?.getVariables?.() || {};
-    hostRoot.querySelector(".banner-eyebrow").textContent = vars.eyebrow || "";
-    hostRoot.querySelector(".banner-title").textContent = vars.title || "";
+    hostRoot.querySelector('.banner-eyebrow').textContent = vars.eyebrow || '';
+    hostRoot.querySelector('.banner-title').textContent = vars.title || '';
 
-    const pill = hostRoot.querySelector(".banner-pill");
+    const pill = hostRoot.querySelector('.banner-pill');
     const tl = gsap.timeline({ paused: true });
-    tl.fromTo(pill, { opacity: 0, x: -36 }, { opacity: 1, x: 0, duration: 0.32, ease: "power3.out" }, 0.05)
-      .to(pill, { opacity: 0, x: -24, duration: 0.28, ease: "power2.in" }, 2.55);
-    window.__timelines["chapter-banner"] = tl;
+    tl.fromTo(
+      pill,
+      { opacity: 0, x: -36 },
+      { opacity: 1, x: 0, duration: 0.32, ease: 'power3.out' },
+      0.05
+    ).to(pill, { opacity: 0, x: -24, duration: 0.28, ease: 'power2.in' }, 2.55);
+    window.__timelines['chapter-banner'] = tl;
   </script>
 </template>

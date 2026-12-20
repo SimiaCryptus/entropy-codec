@@ -11,13 +11,13 @@
 
 `baseline-v0` establishes the verified pre-refactor reference point on `enwik9.ecar` (`157,499` independently random-access `.sfx` Wikipedia articles, order-6 Range + 64 KiB LZ77, 2 Global-MDL codecs, legacy `index.json`/`manifest.json` stripped):
 
-| Component | Bytes | MB | Share |
-|---|---:|---:|---:|
-| `.sfx` article payloads (`157,499` files) | 247,304,746 | 247.30 MB | 90.66% |
-| Embedded codec models (`opt-r1-o6-corpus` + `opt-r1-o6-general`) | 18,782,494 | 18.78 MB | 6.89% |
-| Container overhead (`.ecar` header + entropy-coded names + 2 aliases) | 3,822,502 | 3.82 MB | 1.40% |
-| Auxiliary metadata (`redirects.json`) | 2,864,033 | 2.86 MB | 1.05% |
-| **Total `.ecar` archive** | **272,773,775** | **272.77 MB** | **100.00%** |
+| Component                                                             |           Bytes |            MB |       Share |
+| --------------------------------------------------------------------- | --------------: | ------------: | ----------: |
+| `.sfx` article payloads (`157,499` files)                             |     247,304,746 |     247.30 MB |      90.66% |
+| Embedded codec models (`opt-r1-o6-corpus` + `opt-r1-o6-general`)      |      18,782,494 |      18.78 MB |       6.89% |
+| Container overhead (`.ecar` header + entropy-coded names + 2 aliases) |       3,822,502 |       3.82 MB |       1.40% |
+| Auxiliary metadata (`redirects.json`)                                 |       2,864,033 |       2.86 MB |       1.05% |
+| **Total `.ecar` archive**                                             | **272,773,775** | **272.77 MB** | **100.00%** |
 
 - **Raw article plaintext (5,000-article sample):** `868,694,270` B (`868.69 MB`)
 - **Compression ratios:** `3.513×` payload-only (`2.277 bpc`), `3.185×` whole-archive (`2.512 bpc`)

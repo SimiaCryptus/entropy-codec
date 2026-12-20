@@ -38,7 +38,9 @@ flowchart LR
 ## 3. Two-Tier Benchmarking Protocol
 
 ### Tier 1 — Fast Development Gate (`< 15 s`)
+
 Used during active prototyping and hyperparameter sweeps to get rapid signal without waiting 7 minutes for a full `enwik9.ecar` rewrite:
+
 - **Command:**
   ```bash
   python3 experiments/run_phase_bench.py enwik9.ecar --phase <phase-id> --tier 1
@@ -50,7 +52,9 @@ Used during active prototyping and hyperparameter sweeps to get rapid signal wit
   - Automatic delta scorecard against `research/baselines/baseline-v0.json`.
 
 ### Tier 2 — Full Archive Promotion Gate (`~5–8 min`)
+
 Required before marking any sub-phase `PROMOTED` in [hutter-inspired-roadmap.md](hutter-inspired-roadmap.md):
+
 - **Command:**
   ```bash
   # 1. Produce candidate archive non-destructively with full lossless verification
@@ -71,13 +75,13 @@ Required before marking any sub-phase `PROMOTED` in [hutter-inspired-roadmap.md]
 
 No phase may be promoted unless **all six** invariants pass:
 
-| # | Invariant | Verification Command / Check |
-|---|---|---|
-| **1** | **Zero external dependencies & `#![no_std]` core** | `cargo check -p entropy-codec --no-default-features` |
-| **2** | **100% test pass + new edge-case tests** | `cargo test --workspace` (empty input, 1-byte, all 256 byte values, >1 MB) |
-| **3** | **Exact lossless round-trip verification** | `ecar optimize ... --verify` (0 mismatches across all overwritten entries) |
-| **4** | **Backward-compatible binary formats** | Existing `.ecdc` (v1–v3), `.ecic` (v1–v2), and `.ecar` (v1) files still decode cleanly |
-| **5** | **WASM / Browser & FFI parity** | `libentropy_codec.so` and `web/ecdc.wasm` decode any new format version |
+| #     | Invariant                                           | Verification Command / Check                                                             |
+| ----- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **1** | **Zero external dependencies & `#![no_std]` core**  | `cargo check -p entropy-codec --no-default-features`                                     |
+| **2** | **100% test pass + new edge-case tests**            | `cargo test --workspace` (empty input, 1-byte, all 256 byte values, >1 MB)               |
+| **3** | **Exact lossless round-trip verification**          | `ecar optimize ... --verify` (0 mismatches across all overwritten entries)               |
+| **4** | **Backward-compatible binary formats**              | Existing `.ecdc` (v1–v3), `.ecic` (v1–v2), and `.ecar` (v1) files still decode cleanly   |
+| **5** | **WASM / Browser & FFI parity**                     | `libentropy_codec.so` and `web/ecdc.wasm` decode any new format version                  |
 | **6** | **Strict Global MDL win within latency/RAM budget** | `run_phase_bench.py` confirms `archive_delta_bytes < 0` and latency within phase ceiling |
 
 ---
@@ -102,6 +106,7 @@ research/
 ```
 
 ### Rules for Agents Working on a Phase
+
 1. **Before writing code:** Read `research/LEDGER.md`, the relevant section of [hutter-inspired-roadmap.md](hutter-inspired-roadmap.md), and any prior notes in `research/notes/` for that phase.
 2. **Create a numbered note** in `research/notes/NNN-<phase>-<slug>.md` from `research/TEMPLATE_NOTE.md` stating your **hypothesis**, **expected byte/latency impact**, and **design choices**.
 3. **Never overwrite `enwik9.ecar` during prototyping** — always write candidate archives to `/tmp/enwik9-<phase>.ecar` until the Tier-2 gate passes and the user approves promotion.

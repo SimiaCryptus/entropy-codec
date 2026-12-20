@@ -1,28 +1,80 @@
-<!DOCTYPE html>
-<html lang="en" data-composition-variables='[{"id":"bgCanvas","type":"color","label":"Canvas","default":"#0b0f17"},{"id":"bgSurface","type":"color","label":"Surface","default":"#121826"},{"id":"brandColor","type":"color","label":"Brand","default":"#38bdf8"},{"id":"accentColor","type":"color","label":"Accent","default":"#818cf8"},{"id":"textColor","type":"color","label":"Text","default":"#e6edf7"},{"id":"textMuted","type":"color","label":"Muted","default":"#8b9bb4"}]'>
-<head>
-  <meta charset="utf-8" />
-  <title>Entropy Codec — Main Demo Video</title>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: var(--bgCanvas, #0b0f17); overflow: hidden; }
-    #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
-    .backdrop { position: absolute; inset: 0; background: var(--bgCanvas, #0b0f17); z-index: 0; }
-  </style>
-</head>
-<body>
-  <div id="root" data-composition-id="main" data-start="0" data-duration="7" data-width="1920" data-height="1080">
-    <div class="backdrop"></div>
-    <div id="intro" class="clip" data-composition-id="intro" data-composition-src="compositions/intro.html" data-variable-values="{&quot;durationSec&quot;:3.2,&quot;eyebrow&quot;:&quot;Cognotik Tools&quot;,&quot;title&quot;:&quot;Entropy Codec&quot;,&quot;subtitle&quot;:&quot;Train custom n-gram Markov codecs, inspect surprisal heatmaps, and benchmark compression.&quot;,&quot;badges&quot;:[&quot;Rust + WASM&quot;,&quot;Sort-Preserving&quot;,&quot;Zero Install&quot;]}" data-start="0" data-duration="3.2" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="position:absolute;inset:0;z-index:20;"></div>
+<!doctype html>
+<html
+  lang="en"
+  data-composition-variables='[{"id":"bgCanvas","type":"color","label":"Canvas","default":"#0b0f17"},{"id":"bgSurface","type":"color","label":"Surface","default":"#121826"},{"id":"brandColor","type":"color","label":"Brand","default":"#38bdf8"},{"id":"accentColor","type":"color","label":"Accent","default":"#818cf8"},{"id":"textColor","type":"color","label":"Text","default":"#e6edf7"},{"id":"textMuted","type":"color","label":"Muted","default":"#8b9bb4"}]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <title>Entropy Codec — Main Demo Video</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bgCanvas, #0b0f17);
+        overflow: hidden;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+      }
+      .backdrop {
+        position: absolute;
+        inset: 0;
+        background: var(--bgCanvas, #0b0f17);
+        z-index: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="7"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="backdrop"></div>
+      <div
+        id="intro"
+        class="clip"
+        data-composition-id="intro"
+        data-composition-src="compositions/intro.html"
+        data-variable-values='{"durationSec":3.2,"eyebrow":"Cognotik Tools","title":"Entropy Codec","subtitle":"Train custom n-gram Markov codecs, inspect surprisal heatmaps, and benchmark compression.","badges":["Rust + WASM","Sort-Preserving","Zero Install"]}'
+        data-start="0"
+        data-duration="3.2"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+        style="position: absolute; inset: 0; z-index: 20"
+      ></div>
 
-
-
-    <div id="outro" class="clip" data-composition-id="outro" data-composition-src="compositions/outro.html" data-variable-values="{&quot;durationSec&quot;:3.8,&quot;heading&quot;:&quot;Try Entropy Codec Studio&quot;,&quot;subtitle&quot;:&quot;Free in your browser — open source under MIT / Apache-2.0.&quot;,&quot;url&quot;:&quot;ecdc.cognotik.com&quot;,&quot;cta&quot;:&quot;Open Entropy Codec Studio&quot;}" data-start="3.2" data-duration="3.8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="position:absolute;inset:0;z-index:80;"></div>
-  </div>
-  <script>
-    window.__timelines = window.__timelines || {};
-    window.__timelines["main"] = gsap.timeline({ paused: true });
-  </script>
-</body>
+      <div
+        id="outro"
+        class="clip"
+        data-composition-id="outro"
+        data-composition-src="compositions/outro.html"
+        data-variable-values='{"durationSec":3.8,"heading":"Try Entropy Codec Studio","subtitle":"Free in your browser — open source under MIT / Apache-2.0.","url":"ecdc.cognotik.com","cta":"Open Entropy Codec Studio"}'
+        data-start="3.2"
+        data-duration="3.8"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+        style="position: absolute; inset: 0; z-index: 80"
+      ></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = gsap.timeline({ paused: true });
+    </script>
+  </body>
 </html>

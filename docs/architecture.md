@@ -9,6 +9,7 @@ Source Bitstream (Code A) ──decode──► Symbol Stream (s₀, s₁, …) 
 ```
 
 Built-in `PrefixCode` and source alphabet implementations:
+
 - **`ByteCode`** (`AlphabetKind::Bytes`): 8-bit fixed-width bytes (`0..=255`).
 - **`Utf8Code`** (`AlphabetKind::Utf8`): Standard UTF-8 (prefix-free and lexicographically order-preserving over Unicode scalar values `0..=0x10FFFF`).
 - **`FixedWidthCode`** (`AlphabetKind::Tokens`): $b$-bit big-endian unsigned IDs (e.g., LLM token IDs / `ByteBpeTokenizer`).
@@ -29,6 +30,7 @@ A `MarkovTrainer` collects suffix-context frequency tables up to order $k = n - 
 - **Deterministic Transitions**: `next_state(state, sym)` always transitions to the longest surviving suffix of `(context(state) + [sym])` of length $\le k$. Because transitions depend strictly on already-emitted symbols, encoder and decoder stay in exact lockstep with zero side-channel bits.
 
 ### Smoothing Strategies
+
 - **`Laplace { alpha }`**: Adds `alpha` pseudo-counts to every symbol (dense bytes) or unseen gap.
 - **`WittenBell`**: Interpolates each state's symbol counts with its backoff parent state and root state.
 - **`EscapeBackoff`**: Retains observed symbols and allocates explicit escape/interval mass for unseen symbols.
@@ -38,15 +40,18 @@ A `MarkovTrainer` collects suffix-context frequency tables up to order $k = n - 
 ## 3. Prefix-Free Code Compilers
 
 ### Length-Limited Canonical Huffman (Package-Merge)
+
 Uses the exact **Package-Merge** algorithm (Larmore & Hirschberg) to compute optimal codeword lengths subject to $l_i \le L_{\max}$ (default $L_{\max} = 15$, configurable up to $24$), then assigns canonical MSB-first codewords sorted by `(len, leaf_index)`.
 
 ### Sort-Preserving Alphabetic Codes
+
 Two alphabetic code builders are provided, both using pure integer arithmetic (`#![no_std]` safe):
 
 1. **Garsia-Wachs** (`CodeStrategy::GarsiaWachs`): Computes the **optimal** alphabetic binary prefix-free tree in $O(m \log m)$, followed by bottom-up stack reconstruction of exact order-preserving codewords. When max depth exceeds $L_{\max}$, a binary-searched weight floor smoothly bounds depth $\le L_{\max}$ while preserving exact tree realizability.
 2. **Gilbert-Moore** (`CodeStrategy::GilbertMoore`): Linear-time alphabetic code using cumulative probability midpoints in `u128` fixed-point arithmetic.
 
 ### Why Markov + Alphabetic Preserves Lexicographical Order
+
 Let $x \ne y$ be two symbol sequences sharing a common prefix $p = s_0 \dots s_{j-1}$ and first differing at index $j$ with $x_j < y_j$ (treating `EOS` as strictly smaller than all symbols).
 
 1. Starting from state `0`, both $x$ and $y$ follow the exact same deterministic transitions through prefix $p$ and arrive at the **same Markov state** $c_j$.
@@ -55,7 +60,9 @@ Let $x \ne y$ be two symbol sequences sharing a common prefix $p = s_0 \dots s_{
 4. Thus their MSB-first bitstreams diverge at the first differing bit in the exact same order, unaffected by any subsequent symbols or trailing byte-alignment zero padding.
 
 ### Sort-Preserving Sparse Alphabets (UTF-8 & LLM Tokens)
+
 For large alphabets (such as all $1{,}114{,}112$ Unicode scalar values), enumerating every symbol per state is impractical. In sort-preserving mode, `CompiledCodec` partitions `[0, max_symbol]` into frequent symbols interleaved with contiguous **unseen intervals** `[start, end]`:
+
 - Every frequent symbol and every unseen interval becomes a leaf in the alphabetic tree in strictly ascending order.
 - An unseen symbol $s \in [\text{start}, \text{end}]$ emits the interval's alphabetic codeword followed by $(s - \text{start})$ encoded in $\lceil \log_2(\text{end} - \text{start} + 1) \rceil$ big-endian bits.
 - This preserves exact lexicographical order across the entire domain while keeping codebooks compact.
@@ -94,20 +101,20 @@ To capture long-range repetitions without leaving the sub-byte bitstream, `Codec
 
 All multi-byte integers are little-endian.
 
-| Offset | Size | Field | Description |
-|--------|------|-------|-------------|
-| 0 | 4 | `magic` | ASCII `"ECDC"` |
-| 4 | 1 | `version` | Format version (`1` prefix-free, `2` arithmetic/range/fuzzy, `3` neural) |
-| 5 | 1 | `flags` | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words); Bit 5 (`0x20`): `LZ77_ENABLED` |
-| 6 | 1 | `order` | Markov order $k$ |
-| 7 | 1 | `max_code_len` | Max codeword length (`1..=24`) |
-| 8 | 1 | `root_bits` | Root decode table width (`4..=12`) |
-| 9 | 3 | `reserved` | Zero bytes (v1); `[strategy_id, cdf_bits, 0]` (v2/v3) |
-| 12 | 4 | `vocab_size` | Token or Word dictionary size (`0` for Bytes/Utf8) |
-| 16 | 4 | `num_states` | Total Markov states ($\ge 1$) |
-| 20 | 4 | `single_sym_count` | Number of 1-symbol fallback context mappings |
-| 24 | 0 or 11 | `lz77_config` | Present only when `flags & 0x20 != 0`: `(window_size: u32, min_match: u16, max_match: u16, max_chain: u16, lz_flags: u8)` |
-| … | variable | `single_sym_states` | `single_sym_count` pairs of `(sym: u32, state_id: u32)` |
-| … | variable | `word_dictionary` | Present only when Alphabet=`3` (`Words`): `vocab_size` entries of `(len: u8, bytes[len])` |
-| … | variable | `states[0..num_states]` | Per-state leaf list (leaf tags: `0`=Eos, `1`=Symbol, `2`=Interval, `3`=Escape, `4`=Match) + transition list |
-| EOF-4 | 4 | `crc32` | IEEE 802.3 CRC-32 checksum over all preceding bytes |
+| Offset | Size     | Field                   | Description                                                                                                                                                                                    |
+| ------ | -------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | 4        | `magic`                 | ASCII `"ECDC"`                                                                                                                                                                                 |
+| 4      | 1        | `version`               | Format version (`1` prefix-free, `2` arithmetic/range/fuzzy, `3` neural)                                                                                                                       |
+| 5      | 1        | `flags`                 | Bit 0: `EOS_DELIMITED`; Bits 1..2: Strategy (`0`=Huffman, `1`=GilbertMoore, `2`=GarsiaWachs); Bits 3..4: Alphabet (`0`=Bytes, `1`=Utf8, `2`=Tokens, `3`=Words); Bit 5 (`0x20`): `LZ77_ENABLED` |
+| 6      | 1        | `order`                 | Markov order $k$                                                                                                                                                                               |
+| 7      | 1        | `max_code_len`          | Max codeword length (`1..=24`)                                                                                                                                                                 |
+| 8      | 1        | `root_bits`             | Root decode table width (`4..=12`)                                                                                                                                                             |
+| 9      | 3        | `reserved`              | Zero bytes (v1); `[strategy_id, cdf_bits, 0]` (v2/v3)                                                                                                                                          |
+| 12     | 4        | `vocab_size`            | Token or Word dictionary size (`0` for Bytes/Utf8)                                                                                                                                             |
+| 16     | 4        | `num_states`            | Total Markov states ($\ge 1$)                                                                                                                                                                  |
+| 20     | 4        | `single_sym_count`      | Number of 1-symbol fallback context mappings                                                                                                                                                   |
+| 24     | 0 or 11  | `lz77_config`           | Present only when `flags & 0x20 != 0`: `(window_size: u32, min_match: u16, max_match: u16, max_chain: u16, lz_flags: u8)`                                                                      |
+| …      | variable | `single_sym_states`     | `single_sym_count` pairs of `(sym: u32, state_id: u32)`                                                                                                                                        |
+| …      | variable | `word_dictionary`       | Present only when Alphabet=`3` (`Words`): `vocab_size` entries of `(len: u8, bytes[len])`                                                                                                      |
+| …      | variable | `states[0..num_states]` | Per-state leaf list (leaf tags: `0`=Eos, `1`=Symbol, `2`=Interval, `3`=Escape, `4`=Match) + transition list                                                                                    |
+| EOF-4  | 4        | `crc32`                 | IEEE 802.3 CRC-32 checksum over all preceding bytes                                                                                                                                            |
