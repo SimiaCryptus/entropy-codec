@@ -412,7 +412,22 @@ fn pread_exact(file: &std::fs::File, offset: u64, buf: &mut [u8]) -> Result<(), 
         }
         Ok(())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileExt;
+        let mut done = 0usize;
+        while done < buf.len() {
+            let n = file
+                .seek_read(&mut buf[done..], offset + done as u64)
+                .map_err(|_| CodecError::InvalidFormat("failed to read source file"))?;
+            if n == 0 {
+                return Err(CodecError::UnexpectedEof);
+            }
+            done += n;
+        }
+        Ok(())
+    }
+    #[cfg(all(not(unix), not(windows)))]
     {
         use std::io::{Read, Seek, SeekFrom};
         let mut f = file
