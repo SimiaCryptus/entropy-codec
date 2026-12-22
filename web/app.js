@@ -61,6 +61,20 @@ let paretoCtrl = null;
 let histogramCtrl = null;
 let workshopCtrl = null;
 let benchCtrl = null;
+let wikiDemoLoadPromise = null;
+
+function ensureWikiDemoLoaded() {
+  if (state.wikiSource || state.treeStore) return Promise.resolve();
+  if (!wikiDemoLoadPromise) {
+    wikiDemoLoadPromise = activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), {
+      silentOnMissing: true,
+      isReferenceDemo: true,
+    }).finally(() => {
+      wikiDemoLoadPromise = null;
+    });
+  }
+  return wikiDemoLoadPromise;
+}
 
 function toast(msg, isError = false) {
   const el = $('toast');
@@ -116,6 +130,9 @@ function setWorkspace(ws, { pushHash = true } = {}) {
   $('ws-lab').hidden = ws !== 'lab';
   $('ws-bench').hidden = ws !== 'bench';
 
+  if ((ws === 'explorer' || ws === 'article') && !state.wikiSource && !state.treeStore) {
+    void ensureWikiDemoLoaded();
+  }
   if (ws === 'explorer' && state.expTab === 'embeddings') {
     setTimeout(() => embCtrl?.resize(), 30);
   }
@@ -1129,11 +1146,21 @@ async function boot() {
       // No root manifest.json; fall back to Wikipedia reference demo
     }
   }
-  if (!loaded) {
-    await activateWikiSource(new ExplodedUrlSource(DEFAULT_WIKI_URL), {
-      silentOnMissing: true,
-      isReferenceDemo: true,
-    });
+  const isWikiPath = /^\/wiki(?:\/|$)/i.test(window.location.pathname);
+  const rawHash = (window.location.hash || '').replace(/^#/, '');
+  const hashParams = rawHash.includes('=') ? new URLSearchParams(rawHash) : null;
+  const hashView = hashParams ? hashParams.get('view') : null;
+  const wantsWikiOnBoot =
+    isWikiPath ||
+    (!qs.has('codec') &&
+      Boolean(rawHash) &&
+      (hashView === 'explorer' ||
+        hashView === 'article' ||
+        (!rawHash.includes('=') && rawHash !== 'workbench' && rawHash !== 'workshop')));
+  if (!loaded && wantsWikiOnBoot) {
+    await ensureWikiDemoLoaded();
+  } else if (!loaded && !rawHash) {
+    setWorkspace('bench', { pushHash: false });
   }
   applyHashFromUrl();
   window.addEventListener('hashchange', () => applyHashFromUrl());

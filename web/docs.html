@@ -289,8 +289,11 @@
       }
 
       async function loadDoc() {
+        const pathMatch = window.location.pathname.match(/^\/docs\/([^/]+)\/?$/);
         const id = (
-          new URLSearchParams(window.location.search).get('doc') || 'onboarding'
+          (pathMatch && pathMatch[1]) ||
+          new URLSearchParams(window.location.search).get('doc') ||
+          'onboarding'
         ).toLowerCase();
         const doc = DOCS.find((d) => d.id === id) || DOCS[0];
 
@@ -299,7 +302,7 @@
         for (const d of DOCS) {
           const a = document.createElement('a');
           a.className = `docs-nav-link ${d.id === doc.id ? 'active' : ''}`;
-          a.href = `./docs.html?doc=${encodeURIComponent(d.id)}`;
+          a.href = `/docs/${encodeURIComponent(d.id)}/`;
           a.innerHTML = `<span>${escapeHtml(d.title)}</span><small>${escapeHtml(d.subtitle)}</small>`;
           nav.appendChild(a);
         }
@@ -307,12 +310,13 @@
         document.title = `${doc.title} — Entropy Codec Studio`;
         document.getElementById('doc-title').textContent = doc.title;
         document.getElementById('doc-subtitle').textContent = doc.subtitle;
+        const docFetchUrl = doc.file.startsWith('./') ? '/' + doc.file.slice(2) : doc.file;
         document.getElementById('doc-file-badge').textContent = doc.file.replace(/^\.\//, '');
-        document.getElementById('raw-md-link').href = doc.file;
+        document.getElementById('raw-md-link').href = docFetchUrl;
 
         const body = document.getElementById('doc-body');
         try {
-          const res = await fetch(doc.file);
+          const res = await fetch(docFetchUrl);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           currentMarkdown = await res.text();
           body.innerHTML = renderMarkdown(currentMarkdown);

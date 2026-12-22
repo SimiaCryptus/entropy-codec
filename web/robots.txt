@@ -1,0 +1,3 @@
+# robots.txt for Entropy Codec (https://ecdc.cognotik.com)
+User-agent: *
+Allow: /
