@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0f17" />
     <title>Entropy Codec Studio (ecdc) — Interactive Compression Lab</title>
     <meta
@@ -61,7 +61,15 @@
   <body>
     <header class="topbar studio-topbar">
       <div class="brand">
-        <button type="button" class="btn small" id="btn-toggle-sidebar" title="Toggle Tree Sidebar">
+        <button
+          type="button"
+          class="btn small"
+          id="btn-toggle-sidebar"
+          title="Collapse Tree Sidebar"
+          aria-label="Toggle Tree Sidebar"
+          aria-expanded="true"
+          aria-controls="studio-sidebar"
+        >
           &#9776;
         </button>
         <img src="./favicon.svg" alt="" width="24" height="24" class="brand-icon" />
@@ -85,20 +93,56 @@
         <div id="search-results" class="search-dropdown" hidden></div>
       </div>
 
-      <nav class="workspace-nav" aria-label="Studio workspaces">
-        <button type="button" class="btn small active" data-ws="explorer" id="nav-ws-explorer">
+      <div class="workspace-nav" role="tablist" aria-label="Studio workspaces">
+        <button
+          type="button"
+          class="btn small active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="ws-explorer"
+          tabindex="0"
+          data-ws="explorer"
+          id="nav-ws-explorer"
+        >
           Explorer
         </button>
-        <button type="button" class="btn small" data-ws="article" id="nav-ws-article">
+        <button
+          type="button"
+          class="btn small"
+          role="tab"
+          aria-selected="false"
+          aria-controls="ws-article"
+          tabindex="-1"
+          data-ws="article"
+          id="nav-ws-article"
+        >
           Record
         </button>
-        <button type="button" class="btn small" data-ws="lab" id="nav-ws-lab">
+        <button
+          type="button"
+          class="btn small"
+          role="tab"
+          aria-selected="false"
+          aria-controls="ws-lab"
+          tabindex="-1"
+          data-ws="lab"
+          id="nav-ws-lab"
+        >
           Codec Lab <span id="topbar-basket-badge" class="mini-badge">0</span>
         </button>
-        <button type="button" class="btn small" data-ws="bench" id="nav-ws-bench">
+        <button
+          type="button"
+          class="btn small"
+          role="tab"
+          aria-selected="false"
+          aria-controls="ws-bench"
+          tabindex="-1"
+          data-ws="bench"
+          id="nav-ws-bench"
+        >
           Test Bench
         </button>
-      </nav>
+      </div>
 
       <div class="codec-pill-bar">
         <span id="active-codec-pill" class="badge" title="Currently active studio codec"
@@ -170,6 +214,10 @@
               rel="noopener noreferrer"
               >Cognotik Tools &#8599;</a
             >
+            <hr class="docs-menu-sep" role="separator" />
+            <button type="button" role="menuitem" class="docs-menu-item" id="btn-reset-layout">
+              Reset layout
+            </button>
           </div>
         </details>
         <button type="button" class="btn small" id="btn-install-pwa" hidden>Install</button>
@@ -206,7 +254,7 @@
 
     <div class="studio-shell" id="studio-shell">
       <!-- Persistent Left Sidebar: Wiki Entropy Tree -->
-      <aside class="studio-sidebar" id="studio-sidebar">
+      <aside class="studio-sidebar" id="studio-sidebar" aria-label="Entropy tree sidebar">
         <div class="sidebar-toolbar">
           <div class="toolbar-row">
             <div class="segmented" role="group" aria-label="Hierarchy view">
@@ -234,10 +282,29 @@
         </div>
       </aside>
 
+      <div
+        id="sidebar-splitter"
+        class="studio-splitter"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-controls="studio-sidebar"
+        aria-valuemin="180"
+        aria-valuemax="520"
+        aria-valuenow="310"
+        tabindex="0"
+      ></div>
+
       <!-- Main Content Area (4 Workspaces) -->
-      <main class="studio-main" id="drop-zone">
+      <main class="studio-main" id="drop-zone" aria-label="Workspace">
         <!-- Workspace 1: Explorer (Cluster Browser + 3D Embeddings) -->
-        <section id="ws-explorer" class="workspace-view active">
+        <section
+          id="ws-explorer"
+          class="workspace-view active"
+          role="tabpanel"
+          aria-labelledby="nav-ws-explorer"
+          tabindex="0"
+        >
           <div class="node-header-card">
             <div class="node-title-row">
               <div>
@@ -362,7 +429,14 @@
         </section>
 
         <!-- Workspace 2: Article Reader -->
-        <section id="ws-article" class="workspace-view" hidden>
+        <section
+          id="ws-article"
+          class="workspace-view"
+          role="tabpanel"
+          aria-labelledby="nav-ws-article"
+          tabindex="0"
+          hidden
+        >
           <div id="article-empty" class="card" style="text-align: center; padding: 36px">
             <h2 id="record-empty-title">No Record Selected</h2>
             <p class="muted" id="record-empty-hint">
@@ -418,12 +492,26 @@
         </section>
 
         <!-- Workspace 3: Custom Codec Lab -->
-        <section id="ws-lab" class="workspace-view" hidden>
+        <section
+          id="ws-lab"
+          class="workspace-view"
+          role="tabpanel"
+          aria-labelledby="nav-ws-lab"
+          tabindex="0"
+          hidden
+        >
           <div id="custom-codec-view" class="workshop-shell"></div>
         </section>
 
         <!-- Workspace 4: Codec Test Bench -->
-        <section id="ws-bench" class="workspace-view" hidden>
+        <section
+          id="ws-bench"
+          class="workspace-view"
+          role="tabpanel"
+          aria-labelledby="nav-ws-bench"
+          tabindex="0"
+          hidden
+        >
           <div id="bench-view" class="bench-shell"></div>
         </section>
       </main>
