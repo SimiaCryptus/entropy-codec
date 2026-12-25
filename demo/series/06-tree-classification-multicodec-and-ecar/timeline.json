@@ -3,8 +3,8 @@
   "slug": "06-tree-classification-multicodec-and-ecar",
   "title": "Episode 6: Tree Classification, Multi-Codec & .ecar Archives",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:25:31.740Z",
-  "clockOriginEpochMs": 1797614654541,
+  "generatedAt": "2026-12-25T14:18:40.961Z",
+  "clockOriginEpochMs": 1798208242008,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,35 +13,35 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 71440,
-    "rawVideoDurationMs": 70920
+    "durationMs": 72840,
+    "rawVideoDurationMs": 72320
   },
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2514,
-      "durationMs": 2514,
+      "endMs": 2470,
+      "durationMs": 2470,
       "label": "Tree Classification, Multi-Codec & .ecar"
     },
     "gameplay": {
-      "startMs": 2514,
-      "endMs": 67201,
-      "durationMs": 64687,
+      "startMs": 2470,
+      "endMs": 68609,
+      "durationMs": 66139,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 67201,
-      "endMs": 71082,
-      "durationMs": 3881,
+      "startMs": 68609,
+      "endMs": 72491,
+      "durationMs": 3882,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "Tree Classification, Multi-Codec & Archive Packing",
         "status": "passed",
-        "startMs": 2514,
-        "endMs": 71084,
-        "durationMs": 68570
+        "startMs": 2471,
+        "endMs": 72492,
+        "durationMs": 70021
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Tree Classification, Multi-Codec & .ecar",
       "startMs": 0,
-      "endMs": 2514,
+      "endMs": 2470,
       "box": {
         "x": 165.1,
         "y": 274.5,
@@ -65,17 +65,19 @@
         "badge": "EPISODE 06 · CLASSIFY & PACK",
         "title": "Tree Classification, Multi-Codec & .ecar",
         "subtitle": "Top-down & flat cross-entropy routing, cross-codec PCA, cyclic .ecic interleaving, and .ecar archives.",
-        "commands": ["ecar pack articles/ -o wiki-subset.ecar"],
+        "commands": [
+          "ecar pack articles/ -o wiki-subset.ecar"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2514
+      "durationMs": 2470
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2873,
-      "endMs": 14633,
+      "startMs": 2808,
+      "endMs": 14568,
       "durationMs": 11760,
       "data": {
         "cueIndex": 1,
@@ -88,20 +90,20 @@
     {
       "kind": "click",
       "label": "btn-node-seed-pos",
-      "startMs": 15817,
-      "endMs": 16243,
+      "startMs": 15761,
+      "endMs": 16176,
       "point": {
-        "x": 414.4,
+        "x": 420.4,
         "y": 239.5,
-        "normX": 0.2878,
+        "normX": 0.2919,
         "normY": 0.2395
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 226,
         "width": 130.7,
         "height": 27,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.226,
         "normWidth": 0.0908,
         "normHeight": 0.027
@@ -114,16 +116,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15110
+        "glideStartMs": 15043
       },
       "id": 3,
-      "durationMs": 426
+      "durationMs": 415
     },
     {
       "kind": "click",
       "label": "nav-ws-bench",
-      "startMs": 16956,
-      "endMs": 17392,
+      "startMs": 16882,
+      "endMs": 17312,
       "point": {
         "x": 1284.2,
         "y": 24,
@@ -144,32 +146,33 @@
         "tag": "button",
         "id": "nav-ws-bench",
         "className": "btn small",
+        "role": "tab",
         "text": "Test Bench"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 16243
+        "glideStartMs": 16176
       },
       "id": 4,
-      "durationMs": 436
+      "durationMs": 430
     },
     {
       "kind": "click",
       "label": "Classify (Tree & Lang)",
-      "startMs": 18122,
-      "endMs": 18531,
+      "startMs": 17988,
+      "endMs": 18396,
       "point": {
-        "x": 1040.9,
+        "x": 1046.9,
         "y": 285.5,
-        "normX": 0.7228,
+        "normX": 0.727,
         "normY": 0.2855
       },
       "box": {
-        "x": 959,
+        "x": 965,
         "y": 271,
         "width": 163.7,
         "height": 29,
-        "normX": 0.666,
+        "normX": 0.6701,
         "normY": 0.271,
         "normWidth": 0.1137,
         "normHeight": 0.029
@@ -181,16 +184,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 17392
+        "glideStartMs": 17312
       },
       "id": 5,
-      "durationMs": 409
+      "durationMs": 408
     },
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 18531,
-      "endMs": 30931,
+      "startMs": 18396,
+      "endMs": 30796,
       "durationMs": 12400,
       "data": {
         "cueIndex": 2,
@@ -203,22 +206,22 @@
     {
       "kind": "select",
       "label": "b-cls-mode",
-      "startMs": 18531,
-      "endMs": 19686,
+      "startMs": 18397,
+      "endMs": 19490,
       "point": {
-        "x": 875,
+        "x": 878,
         "y": 411.5,
-        "normX": 0.6076,
+        "normX": 0.6097,
         "normY": 0.4115
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 397,
-        "width": 1052,
+        "width": 1046,
         "height": 29,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.397,
-        "normWidth": 0.7306,
+        "normWidth": 0.7264,
         "normHeight": 0.029
       },
       "target": {
@@ -230,27 +233,27 @@
         "value": "tree-hier"
       },
       "id": 7,
-      "durationMs": 1155
+      "durationMs": 1093
     },
     {
       "kind": "click",
       "label": "b-cls-input",
-      "startMs": 20427,
-      "endMs": 20645,
+      "startMs": 20239,
+      "endMs": 20444,
       "point": {
-        "x": 875,
+        "x": 878,
         "y": 482.5,
-        "normX": 0.6076,
+        "normX": 0.6097,
         "normY": 0.4825
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 436,
-        "width": 1052,
+        "width": 1046,
         "height": 93,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.436,
-        "normWidth": 0.7306,
+        "normWidth": 0.7264,
         "normHeight": 0.093
       },
       "target": {
@@ -260,30 +263,30 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19725
+        "glideStartMs": 19528
       },
       "id": 8,
-      "durationMs": 218
+      "durationMs": 205
     },
     {
       "kind": "type",
       "label": "b-cls-input",
-      "startMs": 20645,
-      "endMs": 20996,
+      "startMs": 20444,
+      "endMs": 20791,
       "point": {
-        "x": 875,
+        "x": 878,
         "y": 482.5,
-        "normX": 0.6076,
+        "normX": 0.6097,
         "normY": 0.4825
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 436,
-        "width": 1052,
+        "width": 1046,
         "height": 93,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.436,
-        "normWidth": 0.7306,
+        "normWidth": 0.7264,
         "normHeight": 0.093
       },
       "target": {
@@ -295,25 +298,25 @@
         "text": "A supermassive black hole warps spacetime near its event horizon, powering relativistic jets and high-redshift quasar emission."
       },
       "id": 9,
-      "durationMs": 351
+      "durationMs": 347
     },
     {
       "kind": "click",
       "label": "b-btn-classify",
-      "startMs": 21715,
-      "endMs": 22203,
+      "startMs": 21491,
+      "endMs": 21970,
       "point": {
-        "x": 402.3,
+        "x": 408.3,
         "y": 560,
-        "normX": 0.2794,
+        "normX": 0.2836,
         "normY": 0.56
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 544,
         "width": 106.7,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.544,
         "normWidth": 0.0741,
         "normHeight": 0.032
@@ -326,16 +329,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20996
+        "glideStartMs": 20791
       },
       "id": 10,
-      "durationMs": 488
+      "durationMs": 479
     },
     {
       "kind": "screenshot",
       "label": "01-tree-hierarchical",
-      "startMs": 31415,
-      "endMs": 31582,
+      "startMs": 31279,
+      "endMs": 31827,
       "data": {
         "slug": "01-tree-hierarchical",
         "narrative": "Hierarchical top-down tree routing tracing unseen astrophysics text down the entropy tree.",
@@ -343,13 +346,13 @@
         "index": 1
       },
       "id": 11,
-      "durationMs": 167
+      "durationMs": 548
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 31582,
-      "endMs": 41342,
+      "startMs": 31827,
+      "endMs": 41587,
       "durationMs": 9760,
       "data": {
         "cueIndex": 3,
@@ -362,22 +365,22 @@
     {
       "kind": "select",
       "label": "b-cls-mode",
-      "startMs": 31582,
-      "endMs": 32718,
+      "startMs": 31827,
+      "endMs": 32974,
       "point": {
-        "x": 875,
+        "x": 878,
         "y": 411.5,
-        "normX": 0.6076,
+        "normX": 0.6097,
         "normY": 0.4115
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 397,
-        "width": 1052,
+        "width": 1046,
         "height": 29,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.397,
-        "normWidth": 0.7306,
+        "normWidth": 0.7264,
         "normHeight": 0.029
       },
       "target": {
@@ -389,25 +392,25 @@
         "value": "tree-flat"
       },
       "id": 13,
-      "durationMs": 1136
+      "durationMs": 1147
     },
     {
       "kind": "click",
       "label": "b-btn-classify",
-      "startMs": 33429,
-      "endMs": 33880,
+      "startMs": 33687,
+      "endMs": 34107,
       "point": {
-        "x": 402.3,
+        "x": 408.3,
         "y": 560,
-        "normX": 0.2794,
+        "normX": 0.2836,
         "normY": 0.56
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 544,
         "width": 106.7,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.544,
         "normWidth": 0.0741,
         "normHeight": 0.032
@@ -420,16 +423,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 32718
+        "glideStartMs": 32974
       },
       "id": 14,
-      "durationMs": 451
+      "durationMs": 420
     },
     {
       "kind": "screenshot",
       "label": "02-tree-flat-ranking",
-      "startMs": 41832,
-      "endMs": 42003,
+      "startMs": 42073,
+      "endMs": 42683,
       "data": {
         "slug": "02-tree-flat-ranking",
         "narrative": "Flat global leaf ranking with Winner vs. Runner-Up bit-length histograms.",
@@ -437,13 +440,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 171
+      "durationMs": 610
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 42003,
-      "endMs": 53843,
+      "startMs": 42683,
+      "endMs": 54523,
       "durationMs": 11840,
       "data": {
         "cueIndex": 4,
@@ -456,20 +459,20 @@
     {
       "kind": "click",
       "label": "Multi-Codec (.ecic)",
-      "startMs": 42717,
-      "endMs": 43164,
+      "startMs": 43404,
+      "endMs": 43844,
       "point": {
-        "x": 1200,
+        "x": 1206,
         "y": 285.5,
-        "normX": 0.8333,
+        "normX": 0.8375,
         "normY": 0.2855
       },
       "box": {
-        "x": 1128.7,
+        "x": 1134.7,
         "y": 271,
         "width": 142.5,
         "height": 29,
-        "normX": 0.7838,
+        "normX": 0.788,
         "normY": 0.271,
         "normWidth": 0.099,
         "normHeight": 0.029
@@ -481,28 +484,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 42003
+        "glideStartMs": 42683
       },
       "id": 17,
-      "durationMs": 447
+      "durationMs": 440
     },
     {
       "kind": "click",
       "label": "b-mc-demo",
-      "startMs": 43883,
-      "endMs": 44341,
+      "startMs": 44569,
+      "endMs": 45042,
       "point": {
-        "x": 649.2,
+        "x": 655.2,
         "y": 411.9,
-        "normX": 0.4509,
+        "normX": 0.455,
         "normY": 0.4119
       },
       "box": {
-        "x": 575.8,
+        "x": 581.8,
         "y": 398.4,
         "width": 146.8,
         "height": 27,
-        "normX": 0.3999,
+        "normX": 0.4041,
         "normY": 0.3984,
         "normWidth": 0.1019,
         "normHeight": 0.027
@@ -515,28 +518,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 43164
+        "glideStartMs": 43844
       },
       "id": 18,
-      "durationMs": 458
+      "durationMs": 473
     },
     {
       "kind": "click",
       "label": "b-mc-opt",
-      "startMs": 45082,
-      "endMs": 45533,
+      "startMs": 45787,
+      "endMs": 46252,
       "point": {
-        "x": 1088,
+        "x": 1091,
         "y": 533.9,
-        "normX": 0.7556,
+        "normX": 0.7576,
         "normY": 0.5339
       },
       "box": {
-        "x": 1009.5,
+        "x": 1012.5,
         "y": 520.4,
         "width": 157,
         "height": 27,
-        "normX": 0.7011,
+        "normX": 0.7031,
         "normY": 0.5204,
         "normWidth": 0.109,
         "normHeight": 0.027
@@ -549,16 +552,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 44363
+        "glideStartMs": 45061
       },
       "id": 19,
-      "durationMs": 451
+      "durationMs": 465
     },
     {
       "kind": "screenshot",
       "label": "03-multicodec-interleave",
-      "startMs": 54344,
-      "endMs": 54518,
+      "startMs": 55013,
+      "endMs": 55568,
       "data": {
         "slug": "03-multicodec-interleave",
         "narrative": "Cross-codec streaming PCA spectrum and cyclic .ecic interleaving with orthogonal LZ77.",
@@ -566,13 +569,13 @@
         "index": 3
       },
       "id": 20,
-      "durationMs": 174
+      "durationMs": 555
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 54518,
-      "endMs": 66518,
+      "startMs": 55568,
+      "endMs": 67568,
       "durationMs": 12000,
       "data": {
         "cueIndex": 5,
@@ -585,20 +588,20 @@
     {
       "kind": "click",
       "label": "Archive (.ecar)",
-      "startMs": 55242,
-      "endMs": 55685,
+      "startMs": 56298,
+      "endMs": 56735,
       "point": {
-        "x": 1335.8,
+        "x": 1341.8,
         "y": 285.5,
-        "normX": 0.9276,
+        "normX": 0.9318,
         "normY": 0.2855
       },
       "box": {
-        "x": 1277.3,
+        "x": 1283.3,
         "y": 271,
         "width": 117.1,
         "height": 29,
-        "normX": 0.887,
+        "normX": 0.8911,
         "normY": 0.271,
         "normWidth": 0.0813,
         "normHeight": 0.029
@@ -610,28 +613,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 54518
+        "glideStartMs": 55568
       },
       "id": 22,
-      "durationMs": 443
+      "durationMs": 437
     },
     {
       "kind": "click",
       "label": "b-ecar-add-basket",
-      "startMs": 56406,
-      "endMs": 56832,
+      "startMs": 57459,
+      "endMs": 57900,
       "point": {
-        "x": 435.2,
+        "x": 441.2,
         "y": 531.9,
-        "normX": 0.3022,
+        "normX": 0.3064,
         "normY": 0.5319
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 518.4,
         "width": 172.3,
         "height": 27,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.5184,
         "normWidth": 0.1197,
         "normHeight": 0.027
@@ -644,28 +647,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 55685
+        "glideStartMs": 56735
       },
       "id": 23,
-      "durationMs": 426
+      "durationMs": 441
     },
     {
       "kind": "click",
       "label": "b-ecar-pack",
-      "startMs": 57572,
-      "endMs": 58030,
+      "startMs": 58632,
+      "endMs": 59079,
       "point": {
-        "x": 429.8,
+        "x": 435.8,
         "y": 566.9,
-        "normX": 0.2985,
+        "normX": 0.3026,
         "normY": 0.5669
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 553.4,
         "width": 161.6,
         "height": 27,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.5534,
         "normWidth": 0.1122,
         "normHeight": 0.027
@@ -678,16 +681,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 56853
+        "glideStartMs": 57924
       },
       "id": 24,
-      "durationMs": 458
+      "durationMs": 447
     },
     {
       "kind": "screenshot",
       "label": "04-ecar-packed",
-      "startMs": 67018,
-      "endMs": 67185,
+      "startMs": 68060,
+      "endMs": 68594,
       "data": {
         "slug": "04-ecar-packed",
         "narrative": "Self-contained .ecar archive packed from curated Wikipedia articles with Markov filename coding.",
@@ -695,22 +698,22 @@
         "index": 4
       },
       "id": 25,
-      "durationMs": 167
+      "durationMs": 534
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 67201,
-      "endMs": 71082,
+      "startMs": 68609,
+      "endMs": 72491,
       "box": {
-        "x": 166.1,
-        "y": 228.5,
-        "width": 1107.8,
-        "height": 569.2,
-        "normX": 0.1154,
-        "normY": 0.2285,
-        "normWidth": 0.7693,
-        "normHeight": 0.5692
+        "x": 167.2,
+        "y": 231.4,
+        "width": 1105.6,
+        "height": 568.1,
+        "normX": 0.1161,
+        "normY": 0.2314,
+        "normWidth": 0.7678,
+        "normHeight": 0.5681
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -718,18 +721,18 @@
         "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
         "theme": "system",
         "qrBox": {
-          "x": 946.9,
-          "y": 369.8,
-          "width": 255.6,
-          "height": 282.4,
-          "normX": 0.6576,
-          "normY": 0.3698,
-          "normWidth": 0.1775,
-          "normHeight": 0.2824
+          "x": 946.5,
+          "y": 372.2,
+          "width": 255.2,
+          "height": 281.9,
+          "normX": 0.6573,
+          "normY": 0.3722,
+          "normWidth": 0.1772,
+          "normHeight": 0.2819
         }
       },
       "id": 26,
-      "durationMs": 3881
+      "durationMs": 3882
     }
   ]
 }

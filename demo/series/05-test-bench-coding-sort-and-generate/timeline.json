@@ -3,8 +3,8 @@
   "slug": "05-test-bench-coding-sort-and-generate",
   "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:24:14.449Z",
-  "clockOriginEpochMs": 1797614585354,
+  "generatedAt": "2026-12-25T14:17:21.919Z",
+  "clockOriginEpochMs": 1798208170935,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,25 +13,25 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 63880,
-    "rawVideoDurationMs": 63360
+    "durationMs": 65400,
+    "rawVideoDurationMs": 64880
   },
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2514,
-      "durationMs": 2514,
+      "endMs": 2477,
+      "durationMs": 2477,
       "label": "Encode, Sort-Preservation & Generate"
     },
     "gameplay": {
-      "startMs": 2514,
-      "endMs": 59562,
-      "durationMs": 57048,
+      "startMs": 2477,
+      "endMs": 61174,
+      "durationMs": 58697,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 59562,
-      "endMs": 63437,
+      "startMs": 61174,
+      "endMs": 65049,
       "durationMs": 3875,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
@@ -39,9 +39,9 @@
       {
         "title": "Codec Test Bench — Coding, Sorting & Generation",
         "status": "passed",
-        "startMs": 2514,
-        "endMs": 63438,
-        "durationMs": 60924
+        "startMs": 2477,
+        "endMs": 65050,
+        "durationMs": 62573
       }
     ]
   },
@@ -50,7 +50,7 @@
       "kind": "splash_intro",
       "label": "Encode, Sort-Preservation & Generate",
       "startMs": 0,
-      "endMs": 2514,
+      "endMs": 2477,
       "box": {
         "x": 165.1,
         "y": 274.5,
@@ -65,17 +65,19 @@
         "badge": "EPISODE 05 · TEST BENCH",
         "title": "Encode, Sort-Preservation & Generate",
         "subtitle": "Round-trip Sorted Base64, lexicographical Wikipedia title sorting, throughput, and random-bitstream generation.",
-        "commands": ["ecdc encode --codec node-1.ecdc -f sorted-base64"],
+        "commands": [
+          "ecdc encode --codec node-1.ecdc -f sorted-base64"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2514
+      "durationMs": 2477
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2896,
-      "endMs": 12976,
+      "startMs": 2844,
+      "endMs": 12924,
       "durationMs": 10080,
       "data": {
         "cueIndex": 1,
@@ -88,8 +90,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 13454,
-      "endMs": 24894,
+      "startMs": 13396,
+      "endMs": 24836,
       "durationMs": 11440,
       "data": {
         "cueIndex": 2,
@@ -102,8 +104,8 @@
     {
       "kind": "click",
       "label": "▸ free, process 24 (50.0%) · 2.32",
-      "startMs": 14167,
-      "endMs": 14598,
+      "startMs": 14119,
+      "endMs": 14537,
       "point": {
         "x": 154.5,
         "y": 264,
@@ -127,16 +129,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13480
+        "glideStartMs": 13414
       },
       "id": 4,
-      "durationMs": 431
+      "durationMs": 418
     },
     {
       "kind": "click",
       "label": "btn-node-load-codec",
-      "startMs": 15317,
-      "endMs": 15736,
+      "startMs": 15253,
+      "endMs": 15653,
       "point": {
         "x": 1339.5,
         "y": 170.5,
@@ -161,16 +163,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 14613
+        "glideStartMs": 14555
       },
       "id": 5,
-      "durationMs": 419
+      "durationMs": 400
     },
     {
       "kind": "click",
       "label": "nav-ws-bench",
-      "startMs": 16465,
-      "endMs": 16901,
+      "startMs": 16372,
+      "endMs": 16776,
       "point": {
         "x": 1277.3,
         "y": 24,
@@ -191,20 +193,21 @@
         "tag": "button",
         "id": "nav-ws-bench",
         "className": "btn small",
+        "role": "tab",
         "text": "Test Bench"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 15754
+        "glideStartMs": 15672
       },
       "id": 6,
-      "durationMs": 436
+      "durationMs": 404
     },
     {
       "kind": "select",
       "label": "b-enc-fmt",
-      "startMs": 16901,
-      "endMs": 18004,
+      "startMs": 16776,
+      "endMs": 17893,
       "point": {
         "x": 1315,
         "y": 350.5,
@@ -231,25 +234,25 @@
         "value": "sorted-base64"
       },
       "id": 7,
-      "durationMs": 1103
+      "durationMs": 1117
     },
     {
       "kind": "click",
       "label": "b-btn-encode",
-      "startMs": 18681,
-      "endMs": 19107,
+      "startMs": 18585,
+      "endMs": 19002,
       "point": {
-        "x": 393.5,
+        "x": 399.5,
         "y": 514,
-        "normX": 0.2733,
+        "normX": 0.2774,
         "normY": 0.514
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 498,
         "width": 89,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.498,
         "normWidth": 0.0618,
         "normHeight": 0.032
@@ -262,28 +265,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 18005
+        "glideStartMs": 17893
       },
       "id": 8,
-      "durationMs": 426
+      "durationMs": 417
     },
     {
       "kind": "click",
       "label": "b-btn-roundtrip",
-      "startMs": 19836,
-      "endMs": 20252,
+      "startMs": 19696,
+      "endMs": 20104,
       "point": {
-        "x": 512.3,
+        "x": 518.3,
         "y": 514,
-        "normX": 0.3557,
+        "normX": 0.3599,
         "normY": 0.514
       },
       "box": {
-        "x": 446,
+        "x": 452,
         "y": 498,
         "width": 132.6,
         "height": 32,
-        "normX": 0.3097,
+        "normX": 0.3139,
         "normY": 0.498,
         "normWidth": 0.0921,
         "normHeight": 0.032
@@ -296,16 +299,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 19107
+        "glideStartMs": 19002
       },
       "id": 9,
-      "durationMs": 416
+      "durationMs": 408
     },
     {
       "kind": "click",
       "label": "b-btn-hist",
-      "startMs": 20922,
-      "endMs": 21348,
+      "startMs": 20803,
+      "endMs": 21210,
       "point": {
         "x": 1189.5,
         "y": 711.5,
@@ -330,16 +333,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 20252
+        "glideStartMs": 20104
       },
       "id": 10,
-      "durationMs": 426
+      "durationMs": 407
     },
     {
       "kind": "screenshot",
       "label": "01-encode-roundtrip-hist",
-      "startMs": 25380,
-      "endMs": 25542,
+      "startMs": 25319,
+      "endMs": 25846,
       "data": {
         "slug": "01-encode-roundtrip-hist",
         "narrative": "Lossless Sorted Base64 encode/decode round-trip with SVG bit-length histogram.",
@@ -347,13 +350,13 @@
         "index": 1
       },
       "id": 11,
-      "durationMs": 162
+      "durationMs": 527
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 25542,
-      "endMs": 39622,
+      "startMs": 25846,
+      "endMs": 39926,
       "durationMs": 14080,
       "data": {
         "cueIndex": 3,
@@ -366,20 +369,20 @@
     {
       "kind": "click",
       "label": "Sort-Preservation",
-      "startMs": 26244,
-      "endMs": 26656,
+      "startMs": 26558,
+      "endMs": 26977,
       "point": {
-        "x": 692.8,
+        "x": 698.8,
         "y": 285.5,
-        "normX": 0.4811,
+        "normX": 0.4852,
         "normY": 0.2855
       },
       "box": {
-        "x": 624.8,
+        "x": 630.8,
         "y": 271,
         "width": 136,
         "height": 29,
-        "normX": 0.4339,
+        "normX": 0.438,
         "normY": 0.271,
         "normWidth": 0.0945,
         "normHeight": 0.029
@@ -391,16 +394,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 25542
+        "glideStartMs": 25846
       },
       "id": 13,
-      "durationMs": 412
+      "durationMs": 419
     },
     {
       "kind": "click",
       "label": "b-sort-fill-node",
-      "startMs": 27332,
-      "endMs": 27754,
+      "startMs": 27666,
+      "endMs": 28068,
       "point": {
         "x": 1278.3,
         "y": 349.5,
@@ -425,28 +428,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 26656
+        "glideStartMs": 26977
       },
       "id": 14,
-      "durationMs": 422
+      "durationMs": 402
     },
     {
       "kind": "click",
       "label": "b-btn-sort",
-      "startMs": 28427,
-      "endMs": 28868,
+      "startMs": 28773,
+      "endMs": 29193,
       "point": {
-        "x": 456.4,
+        "x": 462.4,
         "y": 544,
-        "normX": 0.317,
+        "normX": 0.3211,
         "normY": 0.544
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 528,
         "width": 214.9,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.528,
         "normWidth": 0.1492,
         "normHeight": 0.032
@@ -459,16 +462,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 27754
+        "glideStartMs": 28068
       },
       "id": 15,
-      "durationMs": 441
+      "durationMs": 420
     },
     {
       "kind": "screenshot",
       "label": "02-sort-preservation",
-      "startMs": 40120,
-      "endMs": 40281,
+      "startMs": 40415,
+      "endMs": 41148,
       "data": {
         "slug": "02-sort-preservation",
         "narrative": "Exact lexicographical sort-order verification across real Wikipedia article titles.",
@@ -476,13 +479,13 @@
         "index": 2
       },
       "id": 16,
-      "durationMs": 161
+      "durationMs": 733
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 40281,
-      "endMs": 47481,
+      "startMs": 41148,
+      "endMs": 48348,
       "durationMs": 7200,
       "data": {
         "cueIndex": 4,
@@ -495,20 +498,20 @@
     {
       "kind": "click",
       "label": "Benchmark",
-      "startMs": 40988,
-      "endMs": 41400,
+      "startMs": 41883,
+      "endMs": 42327,
       "point": {
-        "x": 815.5,
+        "x": 821.5,
         "y": 285.5,
-        "normX": 0.5663,
+        "normX": 0.5705,
         "normY": 0.2855
       },
       "box": {
-        "x": 766.8,
+        "x": 772.8,
         "y": 271,
         "width": 97.4,
         "height": 29,
-        "normX": 0.5325,
+        "normX": 0.5366,
         "normY": 0.271,
         "normWidth": 0.0676,
         "normHeight": 0.029
@@ -520,28 +523,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 40281
+        "glideStartMs": 41148
       },
       "id": 18,
-      "durationMs": 412
+      "durationMs": 444
     },
     {
       "kind": "click",
       "label": "b-btn-bench",
-      "startMs": 42124,
-      "endMs": 42531,
+      "startMs": 43049,
+      "endMs": 43459,
       "point": {
-        "x": 414.7,
+        "x": 420.7,
         "y": 558,
-        "normX": 0.288,
+        "normX": 0.2921,
         "normY": 0.558
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 542,
         "width": 131.3,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.542,
         "normWidth": 0.0912,
         "normHeight": 0.032
@@ -554,16 +557,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 41400
+        "glideStartMs": 42327
       },
       "id": 19,
-      "durationMs": 407
+      "durationMs": 410
     },
     {
       "kind": "screenshot",
       "label": "03-benchmark",
-      "startMs": 47966,
-      "endMs": 48108,
+      "startMs": 48837,
+      "endMs": 49343,
       "data": {
         "slug": "03-benchmark",
         "narrative": "Live WebAssembly encode and decode throughput benchmark.",
@@ -571,13 +574,13 @@
         "index": 3
       },
       "id": 20,
-      "durationMs": 142
+      "durationMs": 506
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 48108,
-      "endMs": 58908,
+      "startMs": 49343,
+      "endMs": 60143,
       "durationMs": 10800,
       "data": {
         "cueIndex": 5,
@@ -590,20 +593,20 @@
     {
       "kind": "click",
       "label": "Generate",
-      "startMs": 48819,
-      "endMs": 49229,
+      "startMs": 50041,
+      "endMs": 50453,
       "point": {
-        "x": 911.6,
+        "x": 917.6,
         "y": 285.5,
-        "normX": 0.6331,
+        "normX": 0.6372,
         "normY": 0.2855
       },
       "box": {
-        "x": 870.2,
+        "x": 876.2,
         "y": 271,
         "width": 82.8,
         "height": 29,
-        "normX": 0.6043,
+        "normX": 0.6085,
         "normY": 0.271,
         "normWidth": 0.0575,
         "normHeight": 0.029
@@ -615,28 +618,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 48108
+        "glideStartMs": 49343
       },
       "id": 22,
-      "durationMs": 410
+      "durationMs": 412
     },
     {
       "kind": "click",
       "label": "b-btn-gen",
-      "startMs": 49906,
-      "endMs": 50321,
+      "startMs": 51155,
+      "endMs": 51583,
       "point": {
-        "x": 418.1,
+        "x": 424.1,
         "y": 506.9,
-        "normX": 0.2903,
+        "normX": 0.2945,
         "normY": 0.5069
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 490.9,
         "width": 138.2,
         "height": 32,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.4909,
         "normWidth": 0.096,
         "normHeight": 0.032
@@ -649,16 +652,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 49229
+        "glideStartMs": 50453
       },
       "id": 23,
-      "durationMs": 415
+      "durationMs": 428
     },
     {
       "kind": "screenshot",
       "label": "04-generate",
-      "startMs": 59400,
-      "endMs": 59547,
+      "startMs": 60628,
+      "endMs": 61162,
       "data": {
         "slug": "04-generate",
         "narrative": "Synthetic Wikipedia-style prose sampled by feeding a uniform random bitstream into the Markov decoder.",
@@ -666,13 +669,13 @@
         "index": 4
       },
       "id": 24,
-      "durationMs": 147
+      "durationMs": 534
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 59562,
-      "endMs": 63437,
+      "startMs": 61174,
+      "endMs": 65049,
       "box": {
         "x": 167.2,
         "y": 231.4,

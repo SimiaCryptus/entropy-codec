@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:25:31.972Z",
+  "generatedAt": "2026-12-25T14:18:41.177Z",
   "episodes": [
     {
       "slug": "01-wiki-entropy-tree",
       "title": "Episode 1: Unsupervised Wikipedia Entropy Tree",
-      "duration": "66.2s",
-      "durationSec": 66.24,
+      "duration": "68.0s",
+      "durationSec": 67.96,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -20,8 +20,8 @@
     {
       "slug": "02-3d-article-embeddings",
       "title": "Episode 2: 3D BPB Article Embeddings (PCA & t-SNE)",
-      "duration": "69.1s",
-      "durationSec": 69.08,
+      "duration": "71.0s",
+      "durationSec": 70.96,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -34,8 +34,8 @@
     {
       "slug": "03-article-surprisal-and-pareto",
       "title": "Episode 3: Article Reader, Surprisal Heatmap & Pareto",
-      "duration": "69.6s",
-      "durationSec": 69.6,
+      "duration": "71.1s",
+      "durationSec": 71.12,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -48,8 +48,8 @@
     {
       "slug": "04-custom-contrastive-codec-lab",
       "title": "Episode 4: Custom Contrastive Codec Lab",
-      "duration": "61.7s",
-      "durationSec": 61.68,
+      "duration": "63.1s",
+      "durationSec": 63.12,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -62,8 +62,8 @@
     {
       "slug": "05-test-bench-coding-sort-and-generate",
       "title": "Episode 5: Test Bench — Encode, Sort-Preservation & Generate",
-      "duration": "63.9s",
-      "durationSec": 63.88,
+      "duration": "65.4s",
+      "durationSec": 65.4,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,
@@ -76,8 +76,8 @@
     {
       "slug": "06-tree-classification-multicodec-and-ecar",
       "title": "Episode 6: Tree Classification, Multi-Codec & .ecar Archives",
-      "duration": "71.4s",
-      "durationSec": 71.44,
+      "duration": "72.8s",
+      "durationSec": 72.84,
       "provider": "elevenlabs",
       "cueCount": 5,
       "hasVideo": true,

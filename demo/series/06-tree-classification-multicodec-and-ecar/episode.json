@@ -3,7 +3,7 @@
   "slug": "06-tree-classification-multicodec-and-ecar",
   "title": "Episode 6: Tree Classification, Multi-Codec & .ecar Archives",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:25:31.742Z",
+  "generatedAt": "2026-12-25T14:18:40.963Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 71.44,
+    "durationSec": 72.84,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",

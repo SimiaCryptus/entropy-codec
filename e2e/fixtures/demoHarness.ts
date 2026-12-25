@@ -148,7 +148,9 @@ async function startStudioServer(): Promise<StaticServer> {
   }
 
   return {
-    url: `http://127.0.0.1:${addr.port}`,
+    // Open the Explorer workspace directly so the lazy-loaded Wikipedia
+    // reference demo (tree + article index) boots immediately.
+    url: `http://127.0.0.1:${addr.port}/#view=explorer`,
     port: addr.port,
     stop: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));

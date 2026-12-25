@@ -3,7 +3,7 @@
   "slug": "01-wiki-entropy-tree",
   "title": "Episode 1: Unsupervised Wikipedia Entropy Tree",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:19:27.990Z",
+  "generatedAt": "2026-12-25T14:12:25.883Z",
   "stats": {
     "sectionsTotal": 1,
     "sectionsPassed": 1,
@@ -17,7 +17,7 @@
     "ttsProvider": "elevenlabs",
     "ttsVoice": "eVbXsk380msCd98VvvmQ",
     "ttsModel": "eleven_v4",
-    "durationSec": 66.24,
+    "durationSec": 67.96,
     "cueCount": 5
   },
   "timelineRelPath": "timeline.json",

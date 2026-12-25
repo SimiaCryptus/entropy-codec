@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.855 --> 00:00:09.735
+00:00:02.829 --> 00:00:09.709
 Next, let's build a specialist custom codec directly from the Wikipedia hierarchy using the Custom Codec Lab.
 
 2
-00:00:10.207 --> 00:00:21.327
+00:00:10.179 --> 00:00:21.299
 Selecting a cluster in the entropy tree and clicking Seed from Tree Node loads its exemplars into our positive training basket, while Seed Sibling Node fills the contrastive negative basket.
 
 3
-00:00:21.983 --> 00:00:34.223
+00:00:22.328 --> 00:00:34.568
 We configure our codec strategy, Markov order, and optional LZ77 sliding window, then compile both the positive and contrastive negative codecs inside WebAssembly in a fraction of a second.
 
 4
-00:00:34.871 --> 00:00:45.751
+00:00:35.591 --> 00:00:46.471
 Now the Streaming Article Benefit Scanner evaluates articles across the archive, surfacing every page that compresses better under our positive model than the negative model or archive codec.
 
 5
-00:00:46.425 --> 00:00:56.825
+00:00:47.501 --> 00:00:57.901
 Because the newly trained codec is synced to the Studio's Active Codec Pill, we can immediately download it as a portable ECDC file or open it directly in the Test Bench.
 

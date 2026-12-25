@@ -1,22 +1,22 @@
 WEBVTT
 
 1
-00:00:02.819 --> 00:00:15.779
+00:00:02.790 --> 00:00:15.750
 Every Wikipedia article in the archive is stored as a compact self-extracting stream decoded on demand inside WebAssembly. Let's open Claude Shannon and inspect it under an information-theoretic microscope.
 
 2
-00:00:16.252 --> 00:00:26.972
+00:00:16.227 --> 00:00:26.947
 The Article Reader renders wikitext, infoboxes, categories, and internal wikilinks, while the breadcrumb bar at the top links straight back to the article's home cluster in the entropy tree.
 
 3
-00:00:27.621 --> 00:00:40.901
+00:00:28.007 --> 00:00:41.287
 Opening the new Surprisal tab computes exact per-symbol bit costs in WebAssembly. Predictable English phrases glow cool emerald, while rare proper nouns and wikitext markup spike into amber and red.
 
 4
-00:00:41.590 --> 00:00:52.390
+00:00:42.375 --> 00:00:53.175
 The Pareto Plot benchmarks prebuilt library codecs alongside the archive codec directly on this article, mapping the trade-off between compression ratio, throughput, and model size.
 
 5
-00:00:53.065 --> 00:01:04.665
+00:00:54.248 --> 00:01:05.848
 Finally, the Token Histogram overlays encoded bit-length distributions across strategies, showing how arithmetic and range coders concentrate probability mass below integer Huffman bounds.
 

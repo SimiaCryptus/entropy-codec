@@ -3,8 +3,8 @@
   "slug": "04-custom-contrastive-codec-lab",
   "title": "Episode 4: Custom Contrastive Codec Lab",
   "projectName": "entropy-codec",
-  "generatedAt": "2026-12-18T17:23:05.244Z",
-  "clockOriginEpochMs": 1797614518431,
+  "generatedAt": "2026-12-25T14:16:10.826Z",
+  "clockOriginEpochMs": 1798208101634,
   "viewport": {
     "width": 1440,
     "height": 1000
@@ -13,35 +13,35 @@
     "videoRelPath": "video.mp4",
     "srtRelPath": "video.srt",
     "vttRelPath": "video.vtt",
-    "durationMs": 61680,
-    "rawVideoDurationMs": 61160
+    "durationMs": 63120,
+    "rawVideoDurationMs": 62600
   },
   "segments": {
     "introSplash": {
       "startMs": 0,
-      "endMs": 2496,
-      "durationMs": 2496,
+      "endMs": 2490,
+      "durationMs": 2490,
       "label": "Custom Contrastive Codec Lab"
     },
     "gameplay": {
-      "startMs": 2496,
-      "endMs": 57475,
-      "durationMs": 54979,
+      "startMs": 2490,
+      "endMs": 58923,
+      "durationMs": 56433,
       "label": "gameplay"
     },
     "outroSplash": {
-      "startMs": 57475,
-      "endMs": 61351,
-      "durationMs": 3876,
+      "startMs": 58923,
+      "endMs": 62813,
+      "durationMs": 3890,
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio"
     },
     "sections": [
       {
         "title": "Contrastive Custom Codec Training & Scanning",
         "status": "passed",
-        "startMs": 2496,
-        "endMs": 61353,
-        "durationMs": 58857
+        "startMs": 2490,
+        "endMs": 62814,
+        "durationMs": 60324
       }
     ]
   },
@@ -50,32 +50,34 @@
       "kind": "splash_intro",
       "label": "Custom Contrastive Codec Lab",
       "startMs": 0,
-      "endMs": 2496,
+      "endMs": 2490,
       "box": {
-        "x": 165.1,
-        "y": 305.5,
-        "width": 1109.7,
-        "height": 410.9,
-        "normX": 0.1147,
-        "normY": 0.3055,
-        "normWidth": 0.7706,
-        "normHeight": 0.4109
+        "x": 164.3,
+        "y": 303.4,
+        "width": 1111.5,
+        "height": 411.6,
+        "normX": 0.1141,
+        "normY": 0.3034,
+        "normWidth": 0.7718,
+        "normHeight": 0.4116
       },
       "data": {
         "badge": "EPISODE 04 · CODEC LAB",
         "title": "Custom Contrastive Codec Lab",
         "subtitle": "Tree-seeded Pos/Neg baskets, LZ77 + Markov training in WASM, and contrastive benefit scanning.",
-        "commands": ["ecdc train corpus.txt -o specialist.ecdc --order 3 --strategy range --lz77"],
+        "commands": [
+          "ecdc train corpus.txt -o specialist.ecdc --order 3 --strategy range --lz77"
+        ],
         "theme": "system"
       },
       "id": 1,
-      "durationMs": 2496
+      "durationMs": 2490
     },
     {
       "kind": "narration",
       "label": "cue-1",
-      "startMs": 2855,
-      "endMs": 9735,
+      "startMs": 2829,
+      "endMs": 9709,
       "durationMs": 6880,
       "data": {
         "cueIndex": 1,
@@ -88,8 +90,8 @@
     {
       "kind": "narration",
       "label": "cue-2",
-      "startMs": 10207,
-      "endMs": 21327,
+      "startMs": 10179,
+      "endMs": 21299,
       "durationMs": 11120,
       "data": {
         "cueIndex": 2,
@@ -102,8 +104,8 @@
     {
       "kind": "click",
       "label": "▸ free, process 24 (50.0%) · 2.32",
-      "startMs": 10920,
-      "endMs": 11336,
+      "startMs": 10918,
+      "endMs": 11340,
       "point": {
         "x": 154.5,
         "y": 264,
@@ -127,16 +129,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 10227
+        "glideStartMs": 10199
       },
       "id": 4,
-      "durationMs": 416
+      "durationMs": 422
     },
     {
       "kind": "click",
       "label": "nav-ws-lab",
-      "startMs": 12035,
-      "endMs": 12493,
+      "startMs": 12067,
+      "endMs": 12514,
       "point": {
         "x": 1173.8,
         "y": 24,
@@ -157,32 +159,33 @@
         "tag": "button",
         "id": "nav-ws-lab",
         "className": "btn small",
+        "role": "tab",
         "text": "Codec Lab 0"
       },
       "data": {
         "button": "left",
-        "glideStartMs": 11336
+        "glideStartMs": 11340
       },
       "id": 5,
-      "durationMs": 458
+      "durationMs": 447
     },
     {
       "kind": "click",
       "label": "cc-seed-node-pos",
-      "startMs": 13214,
-      "endMs": 13643,
+      "startMs": 13267,
+      "endMs": 13698,
       "point": {
-        "x": 420.9,
+        "x": 426.9,
         "y": 345.7,
-        "normX": 0.2923,
+        "normX": 0.2964,
         "normY": 0.3457
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 332.2,
         "width": 143.7,
         "height": 27,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.3322,
         "normWidth": 0.0998,
         "normHeight": 0.027
@@ -195,28 +198,28 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 12508
+        "glideStartMs": 12534
       },
       "id": 6,
-      "durationMs": 429
+      "durationMs": 431
     },
     {
       "kind": "click",
       "label": "cc-seed-node-neg",
-      "startMs": 14332,
-      "endMs": 14751,
+      "startMs": 14473,
+      "endMs": 14916,
       "point": {
-        "x": 412.2,
+        "x": 418.2,
         "y": 781.7,
-        "normX": 0.2862,
+        "normX": 0.2904,
         "normY": 0.7817
       },
       "box": {
-        "x": 349,
+        "x": 355,
         "y": 768.2,
         "width": 126.3,
         "height": 27,
-        "normX": 0.2424,
+        "normX": 0.2465,
         "normY": 0.7682,
         "normWidth": 0.0877,
         "normHeight": 0.027
@@ -229,16 +232,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 13643
+        "glideStartMs": 13698
       },
       "id": 7,
-      "durationMs": 419
+      "durationMs": 443
     },
     {
       "kind": "screenshot",
       "label": "01-seeded-baskets",
-      "startMs": 21814,
-      "endMs": 21983,
+      "startMs": 21792,
+      "endMs": 22328,
       "data": {
         "slug": "01-seeded-baskets",
         "narrative": "Positive and Negative Wikipedia sample baskets seeded directly from sibling tree clusters.",
@@ -246,13 +249,13 @@
         "index": 1
       },
       "id": 8,
-      "durationMs": 169
+      "durationMs": 536
     },
     {
       "kind": "narration",
       "label": "cue-3",
-      "startMs": 21983,
-      "endMs": 34223,
+      "startMs": 22328,
+      "endMs": 34568,
       "durationMs": 12240,
       "data": {
         "cueIndex": 3,
@@ -265,22 +268,22 @@
     {
       "kind": "click",
       "label": "cc-name",
-      "startMs": 22682,
-      "endMs": 22877,
+      "startMs": 23080,
+      "endMs": 23287,
       "point": {
-        "x": 1110.7,
+        "x": 1112.4,
         "y": 364.7,
-        "normX": 0.7713,
+        "normX": 0.7725,
         "normY": 0.3647
       },
       "box": {
-        "x": 820.3,
+        "x": 823.8,
         "y": 350.2,
-        "width": 580.7,
+        "width": 577.2,
         "height": 29,
-        "normX": 0.5697,
+        "normX": 0.5721,
         "normY": 0.3502,
-        "normWidth": 0.4033,
+        "normWidth": 0.4009,
         "normHeight": 0.029
       },
       "target": {
@@ -289,30 +292,30 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 22016
+        "glideStartMs": 22362
       },
       "id": 10,
-      "durationMs": 195
+      "durationMs": 207
     },
     {
       "kind": "type",
       "label": "cc-name",
-      "startMs": 22877,
-      "endMs": 23223,
+      "startMs": 23287,
+      "endMs": 23634,
       "point": {
-        "x": 1110.7,
+        "x": 1112.4,
         "y": 364.7,
-        "normX": 0.7713,
+        "normX": 0.7725,
         "normY": 0.3647
       },
       "box": {
-        "x": 820.3,
+        "x": 823.8,
         "y": 350.2,
-        "width": 580.7,
+        "width": 577.2,
         "height": 29,
-        "normX": 0.5697,
+        "normX": 0.5721,
         "normY": 0.3502,
-        "normWidth": 0.4033,
+        "normWidth": 0.4009,
         "normHeight": 0.029
       },
       "target": {
@@ -323,27 +326,27 @@
         "text": "Wiki Specialist Codec"
       },
       "id": 11,
-      "durationMs": 346
+      "durationMs": 347
     },
     {
       "kind": "select",
       "label": "cc-strategy",
-      "startMs": 23223,
-      "endMs": 24322,
+      "startMs": 23634,
+      "endMs": 24765,
       "point": {
-        "x": 889.1,
+        "x": 892.2,
         "y": 424.2,
-        "normX": 0.6175,
+        "normX": 0.6196,
         "normY": 0.4242
       },
       "box": {
-        "x": 820.3,
+        "x": 823.8,
         "y": 408.2,
-        "width": 137.7,
+        "width": 136.8,
         "height": 32,
-        "normX": 0.5697,
+        "normX": 0.5721,
         "normY": 0.4082,
-        "normWidth": 0.0956,
+        "normWidth": 0.095,
         "normHeight": 0.032
       },
       "target": {
@@ -355,27 +358,27 @@
         "value": "range"
       },
       "id": 12,
-      "durationMs": 1099
+      "durationMs": 1131
     },
     {
       "kind": "select",
       "label": "cc-order",
-      "startMs": 24322,
-      "endMs": 25428,
+      "startMs": 24765,
+      "endMs": 25861,
       "point": {
-        "x": 1184.5,
+        "x": 1185.8,
         "y": 424.2,
-        "normX": 0.8226,
+        "normX": 0.8235,
         "normY": 0.4242
       },
       "box": {
-        "x": 1115.7,
+        "x": 1117.4,
         "y": 408.2,
-        "width": 137.7,
+        "width": 136.8,
         "height": 32,
-        "normX": 0.7748,
+        "normX": 0.776,
         "normY": 0.4082,
-        "normWidth": 0.0956,
+        "normWidth": 0.095,
         "normHeight": 0.032
       },
       "target": {
@@ -387,25 +390,25 @@
         "value": "3"
       },
       "id": 13,
-      "durationMs": 1106
+      "durationMs": 1096
     },
     {
       "kind": "click",
       "label": "cc-train-btn",
-      "startMs": 26138,
-      "endMs": 26538,
+      "startMs": 26579,
+      "endMs": 27000,
       "point": {
-        "x": 898.6,
+        "x": 902.1,
         "y": 573.2,
-        "normX": 0.624,
+        "normX": 0.6264,
         "normY": 0.5732
       },
       "box": {
-        "x": 820.3,
+        "x": 823.8,
         "y": 557.2,
         "width": 156.6,
         "height": 32,
-        "normX": 0.5697,
+        "normX": 0.5721,
         "normY": 0.5572,
         "normWidth": 0.1088,
         "normHeight": 0.032
@@ -418,16 +421,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 25428
+        "glideStartMs": 25861
       },
       "id": 14,
-      "durationMs": 400
+      "durationMs": 421
     },
     {
       "kind": "screenshot",
       "label": "02-trained-codecs",
-      "startMs": 34713,
-      "endMs": 34871,
+      "startMs": 35051,
+      "endMs": 35591,
       "data": {
         "slug": "02-trained-codecs",
         "narrative": "Compiled positive and contrastive negative .ecdc models synced to the top-bar Active Codec Pill.",
@@ -435,13 +438,13 @@
         "index": 2
       },
       "id": 15,
-      "durationMs": 158
+      "durationMs": 540
     },
     {
       "kind": "narration",
       "label": "cue-4",
-      "startMs": 34871,
-      "endMs": 45751,
+      "startMs": 35591,
+      "endMs": 46471,
       "durationMs": 10880,
       "data": {
         "cueIndex": 4,
@@ -454,20 +457,20 @@
     {
       "kind": "select",
       "label": "cc-scan-limit",
-      "startMs": 34871,
-      "endMs": 36002,
+      "startMs": 35591,
+      "endMs": 36718,
       "point": {
-        "x": 724.5,
+        "x": 730.5,
         "y": 1279.2,
-        "normX": 0.5031,
+        "normX": 0.5073,
         "normY": 1.2792
       },
       "box": {
-        "x": 645,
+        "x": 651,
         "y": 1263.2,
         "width": 159,
         "height": 32,
-        "normX": 0.4479,
+        "normX": 0.4521,
         "normY": 1.2632,
         "normWidth": 0.1104,
         "normHeight": 0.032
@@ -481,25 +484,25 @@
         "value": "25"
       },
       "id": 17,
-      "durationMs": 1131
+      "durationMs": 1127
     },
     {
       "kind": "select",
       "label": "cc-match-rule",
-      "startMs": 36003,
-      "endMs": 37107,
+      "startMs": 36718,
+      "endMs": 37848,
       "point": {
-        "x": 940,
+        "x": 946,
         "y": 757.2,
-        "normX": 0.6528,
+        "normX": 0.6569,
         "normY": 0.7572
       },
       "box": {
-        "x": 820,
+        "x": 826,
         "y": 741.2,
         "width": 240,
         "height": 32,
-        "normX": 0.5694,
+        "normX": 0.5736,
         "normY": 0.7412,
         "normWidth": 0.1667,
         "normHeight": 0.032
@@ -513,25 +516,25 @@
         "value": "beats-negative"
       },
       "id": 18,
-      "durationMs": 1104
+      "durationMs": 1130
     },
     {
       "kind": "click",
       "label": "cc-scan-btn",
-      "startMs": 37815,
-      "endMs": 38238,
+      "startMs": 38560,
+      "endMs": 38981,
       "point": {
-        "x": 680.6,
+        "x": 686.6,
         "y": 822.7,
-        "normX": 0.4726,
+        "normX": 0.4768,
         "normY": 0.8227
       },
       "box": {
-        "x": 605,
+        "x": 611,
         "y": 809.2,
         "width": 151.1,
         "height": 27,
-        "normX": 0.4201,
+        "normX": 0.4243,
         "normY": 0.8092,
         "normWidth": 0.1049,
         "normHeight": 0.027
@@ -544,16 +547,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 37107
+        "glideStartMs": 37848
       },
       "id": 19,
-      "durationMs": 423
+      "durationMs": 421
     },
     {
       "kind": "screenshot",
       "label": "03-benefit-scanner",
-      "startMs": 46253,
-      "endMs": 46425,
+      "startMs": 46962,
+      "endMs": 47500,
       "data": {
         "slug": "03-benefit-scanner",
         "narrative": "Streaming Article Benefit Scanner ranking archive articles by contrastive positive-vs-negative compression gain.",
@@ -561,13 +564,13 @@
         "index": 3
       },
       "id": 20,
-      "durationMs": 172
+      "durationMs": 538
     },
     {
       "kind": "narration",
       "label": "cue-5",
-      "startMs": 46425,
-      "endMs": 56825,
+      "startMs": 47501,
+      "endMs": 57901,
       "durationMs": 10400,
       "data": {
         "cueIndex": 5,
@@ -580,20 +583,20 @@
     {
       "kind": "click",
       "label": "cc-test-bench-btn",
-      "startMs": 47176,
-      "endMs": 47602,
+      "startMs": 48286,
+      "endMs": 48720,
       "point": {
-        "x": 1057.5,
+        "x": 1061,
         "y": 563.2,
-        "normX": 0.7344,
+        "normX": 0.7368,
         "normY": 0.5632
       },
       "box": {
-        "x": 976.2,
+        "x": 979.7,
         "y": 35.2,
         "width": 162.6,
         "height": 32,
-        "normX": 0.6779,
+        "normX": 0.6803,
         "normY": 0.0352,
         "normWidth": 0.1129,
         "normHeight": 0.032
@@ -606,16 +609,16 @@
       },
       "data": {
         "button": "left",
-        "glideStartMs": 46446
+        "glideStartMs": 47520
       },
       "id": 22,
-      "durationMs": 426
+      "durationMs": 434
     },
     {
       "kind": "screenshot",
       "label": "04-ready-in-bench",
-      "startMs": 57314,
-      "endMs": 57461,
+      "startMs": 58389,
+      "endMs": 58906,
       "data": {
         "slug": "04-ready-in-bench",
         "narrative": "Active custom codec handed directly into the integrated Codec Test Bench.",
@@ -623,22 +626,22 @@
         "index": 4
       },
       "id": 23,
-      "durationMs": 147
+      "durationMs": 517
     },
     {
       "kind": "splash_outro",
       "label": "Explore ecdc · Wikipedia Entropy Codec Studio",
-      "startMs": 57475,
-      "endMs": 61351,
+      "startMs": 58923,
+      "endMs": 62813,
       "box": {
-        "x": 167.2,
-        "y": 231.4,
-        "width": 1105.6,
-        "height": 568.1,
-        "normX": 0.1161,
-        "normY": 0.2314,
-        "normWidth": 0.7678,
-        "normHeight": 0.5681
+        "x": 165.1,
+        "y": 225.9,
+        "width": 1109.7,
+        "height": 570.2,
+        "normX": 0.1147,
+        "normY": 0.2259,
+        "normWidth": 0.7706,
+        "normHeight": 0.5702
       },
       "data": {
         "heading": "Explore ecdc · Wikipedia Entropy Codec Studio",
@@ -646,18 +649,18 @@
         "installCmd": "curl -fsSL https://ecdc.cognotik.com/install.sh | sh",
         "theme": "system",
         "qrBox": {
-          "x": 946.5,
-          "y": 372.2,
-          "width": 255.2,
-          "height": 281.9,
-          "normX": 0.6573,
-          "normY": 0.3722,
-          "normWidth": 0.1772,
-          "normHeight": 0.2819
+          "x": 947.3,
+          "y": 367.7,
+          "width": 256,
+          "height": 282.8,
+          "normX": 0.6578,
+          "normY": 0.3677,
+          "normWidth": 0.1778,
+          "normHeight": 0.2828
         }
       },
       "id": 24,
-      "durationMs": 3876
+      "durationMs": 3890
     }
   ]
 }
