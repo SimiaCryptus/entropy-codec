@@ -1,0 +1,29 @@
+# Entropy Codec (ecdc) — Agent Guide
+
+> Train custom n-gram Markov prefix-free codecs, analyze datasets into unsupervised entropy trees and 3D BPB embeddings, inspect surprisal heatmaps, and browse `.ecar` archives from the CLI, Node.js Agent Kit, or WebAssembly Studio.
+
+## Agent Onboarding
+
+- [Onboarding & Agent Kit Guide (Markdown)](https://ecdc.cognotik.com/onboarding.md): Quick start, dataset manifest schema, AI agent verification loop, and Studio UI handoff.
+- [Documentation Reader (HTML)](https://ecdc.cognotik.com/docs.html): Interactive browser reader for all Entropy Codec documentation.
+
+## Agent Entry Points
+
+- [Native CLI Installer](https://ecdc.cognotik.com/install.sh): Install `ecdc` and `ecar` (`curl -fsSL https://ecdc.cognotik.com/install.sh | sh`).
+- [Standalone Node.js Analysis Kit](https://ecdc.cognotik.com/ecdc-analyze.mjs): Zero-dependency Node.js 18+ analysis script (`curl -fsSL https://ecdc.cognotik.com/ecdc-analyze.mjs -o ecdc-analyze.mjs`).
+- [Entropy Codec Studio](https://ecdc.cognotik.com/): Interactive WebAssembly codec trainer, compressor, and Wikipedia reference demo.
+
+## Documentation
+
+- [CLI Reference](https://ecdc.cognotik.com/docs/cli.md): `train`, `encode`, `decode`, `sfx`, `analyze`, `bank-analyze`, `interleave-*`, `mix-*`, `ui`, and `line-tree`.
+- [Line-Tree Spec](https://ecdc.cognotik.com/docs/line-tree.md): Recursive PPM clustering, `.ltidx`/`.ltmap`/`.ltemb` binary formats, and CLI flags.
+- [Model & Algorithms](https://ecdc.cognotik.com/docs/model.md): Pruned n-gram Markov models, Huffman, Garsia-Wachs, Gilbert-Moore, Arithmetic/Range, LZ77, and Neural codecs.
+- [Composable Architecture](https://ecdc.cognotik.com/docs/composable-architecture.md): Orthogonal strategy slots and Pareto frontier tradeoffs.
+- [Format Specification](https://ecdc.cognotik.com/docs/format.md): `.ecdc` and `.ecar` binary format specifications.
+- [Embedding Guide](https://ecdc.cognotik.com/docs/embedding.md): Embedding the WASM codec runtime.
+
+## Related
+
+- [llms.txt](https://ecdc.cognotik.com/llms.txt): Site discovery index for LLMs.
+- [Tool Overview](https://tools.cognotik.com/entropy-codec/): Standalone overview, demos, and showcase video on Cognotik Tools.
+- [Source Repository](https://github.com/acharneski/entropy-codec): Open-source repository for Entropy Codec.

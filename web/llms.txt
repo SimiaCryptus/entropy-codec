@@ -1,0 +1,18 @@
+# Entropy Codec
+
+> Train custom n-gram Markov prefix-free codecs in your browser. Compress with Huffman or sort-preserving Garsia-Wachs and Gilbert-Moore codes, inspect surprisal heatmaps, and browse .ecar archives.
+
+## Main Pages
+
+- [Entropy Codec Studio](https://ecdc.cognotik.com/): Interactive WebAssembly codec trainer, compressor, and surprisal analyzer.
+- [Documentation](https://ecdc.cognotik.com/docs.html): Reference documentation for Markov codecs, prefix-free algorithms, and .ecar archives.
+- [Onboarding Guide](https://ecdc.cognotik.com/onboarding.md): Quick-start Markdown guide to training codecs and using the CLI/WASM runtime.
+- [CLI Installer](https://ecdc.cognotik.com/install.sh): Shell installer for the native `ecdc` CLI.
+- [Tool Overview](https://tools.cognotik.com/entropy-codec/): Standalone overview and showcase video on Cognotik Tools.
+- [Demo Series](https://tools.cognotik.com/entropy-codec/demos/): Narrated Playwright walkthrough episodes.
+- [Showcase Video](https://tools.cognotik.com/entropy-codec/video/): Full narrated showcase video.
+
+## Related
+
+- [Cognotik Tools Hub](https://tools.cognotik.com/): Directory of all Cognotik open-source browser tools.
+- [Source Repository](https://github.com/acharneski/entropy-codec): Open-source repository for Entropy Codec.
